@@ -1067,12 +1067,18 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         if (tag.contains(NBT_SALE_PERCENT)) {
             salePercent = tag.getDouble(NBT_SALE_PERCENT);
             saleEndGameTick = tag.getLong(NBT_SALE_END_TIMESTAMP);
+            saleActiveClient = tag.getBoolean("SaleActive");
         } else {
             salePercent = null;
             saleEndGameTick = 0L;
+            saleActiveClient = false;
         }
 
         tickCounter = 0;
+        if (level != null && level.isClientSide) {
+            updateOfferSlot();
+            visualManager.refreshPaymentFeedbackSnapshot(paymentHandler);
+        }
     }
 
     @Override

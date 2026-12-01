@@ -160,6 +160,10 @@ public record UpdateSettingsPacket(
                         new AccessSettings(newAdminShopEnabled, newOwnerId, newOwnerName, newAdditionalOwners, newAccessMode, newAccessList),
                         packet.notificationSettings());
 
+                if (newAdminShopEnabled) {
+                    RegistriesInit.SHOP_ADMIN_MODE_TRIGGER.get().trigger(player);
+                }
+
                 if (villager.npcEnabled()) {
                     RegistriesInit.SHOP_NPC_TRIGGER.get().trigger(player);
                 }

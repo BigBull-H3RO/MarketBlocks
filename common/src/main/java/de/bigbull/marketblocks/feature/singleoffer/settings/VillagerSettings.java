@@ -89,7 +89,7 @@ public record VillagerSettings(
                 VillagerVisualProfession.fromSerialized(tag.getString(KEY_PROFESSION)),
                 !tag.contains(KEY_PURCHASE_PARTICLES) || tag.getBoolean(KEY_PURCHASE_PARTICLES),
                 !tag.contains(KEY_PURCHASE_SOUNDS) || tag.getBoolean(KEY_PURCHASE_SOUNDS),
-                !tag.contains(KEY_PAYMENT_SLOT_SOUNDS) || tag.getBoolean(KEY_PAYMENT_SLOT_SOUNDS),
+                tag.getBoolean(KEY_PAYMENT_SLOT_SOUNDS),
                 tag.getBoolean(KEY_USE_PLAYER_SKIN),
                 tag.getString(KEY_PLAYER_SKIN_NAME)
         );

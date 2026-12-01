@@ -626,19 +626,11 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         // 1. General Settings
         GeneralSettings serverGeneral = be.getGeneralSettings();
         if (generalDraft == null || !hadGeneralChanges) {
-            String typedName = nameFocused && generalDraft != null ? generalDraft.shopName() : null;
             generalDraft = new GeneralSettings.Draft(serverGeneral);
-            if (typedName != null) {
-                generalDraft.setShopName(typedName);
-            } else if (nameField != null) {
+            if (nameField != null && !nameFocused) {
                 nameField.setValue(serverGeneral.shopName());
-            }
-        } else {
-            if (!nameFocused) {
-                generalDraft.setShopName(serverGeneral.shopName());
-                if (nameField != null) {
-                    nameField.setValue(serverGeneral.shopName());
-                }
+            } else if (nameField != null) {
+                generalDraft.setShopName(nameField.getValue());
             }
         }
         originalGeneral = serverGeneral;
@@ -647,31 +639,16 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         // 2. Villager Settings
         VillagerSettings serverVillager = be.getVillagerSettings();
         if (villagerDraft == null || !hadVillagerChanges) {
-            String typedNpc = npcNameFocused && villagerDraft != null ? villagerDraft.npcName() : null;
-            String typedSkin = playerSkinFocused && villagerDraft != null ? villagerDraft.playerSkinName() : null;
             villagerDraft = new VillagerSettings.Draft(serverVillager);
-            if (typedNpc != null) {
-                villagerDraft.setNpcName(typedNpc);
-            } else if (npcNameField != null) {
+            if (npcNameField != null && !npcNameFocused) {
                 npcNameField.setValue(serverVillager.npcName());
+            } else if (npcNameField != null) {
+                villagerDraft.setNpcName(npcNameField.getValue());
             }
-            if (typedSkin != null) {
-                villagerDraft.setPlayerSkinName(typedSkin);
-            } else if (playerSkinNameField != null) {
+            if (playerSkinNameField != null && !playerSkinFocused) {
                 playerSkinNameField.setValue(serverVillager.playerSkinName());
-            }
-        } else {
-            if (!npcNameFocused) {
-                villagerDraft.setNpcName(serverVillager.npcName());
-                if (npcNameField != null) {
-                    npcNameField.setValue(serverVillager.npcName());
-                }
-            }
-            if (!playerSkinFocused) {
-                villagerDraft.setPlayerSkinName(serverVillager.playerSkinName());
-                if (playerSkinNameField != null) {
-                    playerSkinNameField.setValue(serverVillager.playerSkinName());
-                }
+            } else if (playerSkinNameField != null) {
+                villagerDraft.setPlayerSkinName(playerSkinNameField.getValue());
             }
         }
         originalVillager = serverVillager;
