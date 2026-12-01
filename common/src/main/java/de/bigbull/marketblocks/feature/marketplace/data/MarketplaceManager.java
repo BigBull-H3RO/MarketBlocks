@@ -1,23 +1,26 @@
 package de.bigbull.marketblocks.feature.marketplace.data;
 
-import de.bigbull.marketblocks.platform.Services;
-
-import java.util.concurrent.TimeUnit;
-
-import com.google.gson.*;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.config.MarketplaceConfig;
-import de.bigbull.marketblocks.network.NetworkHandler;
-import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSyncPacket;
+import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
 import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenuProvider;
-import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSyncPacket;
+import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
+import de.bigbull.marketblocks.network.NetworkHandler;
+import de.bigbull.marketblocks.platform.Services;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -25,34 +28,46 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
- * Central management instance for the blockless marketplace.
+ * Central server-side manager for marketplace data, purchases, and viewer synchronization.
  */
 public final class MarketplaceManager {
     private static final Logger LOGGER = Constants.LOG;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-        private static final String FILE_NAME = "marketplace.json";
-    private static final String EDIT_MODE_FLAG_FILE = "edit_mode.flag";
+    private static final String FILE_NAME = "marketplace.json";
     private static final String BACKUP_FILE_SUFFIX = ".bak";
     private static final String TEMP_FILE_SUFFIX = ".tmp";
     private static final int AUTO_SAVE_TICKS = 20 * 60;
     private static final int RUNTIME_UPKEEP_INTERVAL_TICKS = 20;
+    private static final double MIN_DECAY_DELTA = 1e-4;
     public static final int MAX_PAGE_NAME_LENGTH = 64;
     public static final int MAX_PAGES = 100;
     public static final int MAX_OFFERS_PER_PAGE = 50;
@@ -67,20 +82,18 @@ public final class MarketplaceManager {
     private ExecutorService ioExecutor;
     private MarketplaceData data = MarketplaceData.empty();
     private RegistryAccess registryAccess;
-    private MinecraftServer server;
+    private volatile MinecraftServer server;
     private Path configFile;
-    private Path editModeFile;
     private boolean dirty;
     private boolean initialized;
-    private volatile boolean globalEditModeEnabled = false;
-    private final java.util.Set<UUID> activeEditModePlayers = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private final Set<UUID> activeEditModePlayers = Collections.synchronizedSet(new HashSet<>());
     private int ticksSinceSave;
     private int ticksSinceRuntimeUpkeep;
     private long lastRuntimeUpkeepGameTime = Long.MIN_VALUE;
     private long lastRuntimeUpkeepDay = Long.MIN_VALUE;
 
-    private static final int BUYER_BATCH_WINDOW_TICKS = 40; // 2 seconds delay
-    private static final int BUYER_MAX_BATCH_TICKS = 100;   // 5 seconds max window
+    private static final int BUYER_BATCH_WINDOW_TICKS = 40;
+    private static final int BUYER_MAX_BATCH_TICKS = 100;
 
     private static class PendingMarketplacePurchase {
         private final UUID playerId;
@@ -100,7 +113,9 @@ public final class MarketplaceManager {
         }
 
         public boolean canMerge(UUID otherPlayerId, ItemStack otherItem) {
-            if (!this.playerId.equals(otherPlayerId)) return false;
+            if (!this.playerId.equals(otherPlayerId)) {
+                return false;
+            }
             return ItemStack.isSameItemSameComponents(this.resultItem, otherItem);
         }
 
@@ -118,7 +133,7 @@ public final class MarketplaceManager {
     public void initialize(MinecraftServer server) {
         synchronized (lock) {
             if (initialized) {
-                LOGGER.warn("MarketplaceManager was already initialized! Shutting down previous instance safely.");
+                LOGGER.warn("MarketplaceManager was already initialized; shutting down previous instance.");
                 shutdown();
             }
             if (ioExecutor == null || ioExecutor.isShutdown()) {
@@ -128,20 +143,11 @@ public final class MarketplaceManager {
             this.registryAccess = server.registryAccess();
             Path dir = server.getWorldPath(LevelResource.ROOT).resolve("marketblocks");
             this.configFile = dir.resolve(FILE_NAME);
-            this.editModeFile = dir.resolve(EDIT_MODE_FLAG_FILE);
             if (!Files.exists(dir)) {
                 try {
                     Files.createDirectories(dir);
                 } catch (IOException e) {
                     LOGGER.error("Could not create directory {}", dir, e);
-                }
-            }
-            if (Files.exists(this.editModeFile)) {
-                try {
-                    String content = Files.readString(this.editModeFile).trim();
-                    this.globalEditModeEnabled = Boolean.parseBoolean(content);
-                } catch (IOException e) {
-                    LOGGER.error("Could not read edit mode flag file {}", this.editModeFile, e);
                 }
             }
             loadFromDisk();
@@ -154,8 +160,10 @@ public final class MarketplaceManager {
 
     public void shutdown() {
         List<PendingMarketplacePurchase> pendingToFlush = null;
+        MinecraftServer serverRef = null;
         synchronized (lock) {
             if (initialized) {
+                serverRef = this.server;
                 if (!pendingBuyerPurchases.isEmpty()) {
                     pendingToFlush = new ArrayList<>(pendingBuyerPurchases.values());
                     pendingBuyerPurchases.clear();
@@ -165,10 +173,10 @@ public final class MarketplaceManager {
                     ioExecutor.shutdown();
                     try {
                         if (!ioExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
-                            Constants.LOG.warn("Marketplace ioExecutor did not terminate in time.");
+                            LOGGER.warn("Marketplace ioExecutor did not terminate in time.");
                         }
                     } catch (InterruptedException e) {
-                        Constants.LOG.error("Interrupted while waiting for ioExecutor shutdown", e);
+                        LOGGER.error("Interrupted while waiting for ioExecutor shutdown", e);
                         Thread.currentThread().interrupt();
                     }
                 }
@@ -176,16 +184,17 @@ public final class MarketplaceManager {
                 registryAccess = null;
                 server = null;
                 configFile = null;
-                editModeFile = null;
                 initialized = false;
-                globalEditModeEnabled = false;
+                dirty = false;
+                ticksSinceSave = 0;
                 ticksSinceRuntimeUpkeep = 0;
+                activeEditModePlayers.clear();
                 resetRuntimeUpkeepMarkers();
             }
         }
         if (pendingToFlush != null) {
             for (PendingMarketplacePurchase p : pendingToFlush) {
-                flushPendingBuyerPurchase(p);
+                flushPendingBuyerPurchase(p, serverRef);
             }
         }
     }
@@ -223,7 +232,9 @@ public final class MarketplaceManager {
                     p.remainingTicks--;
                     p.totalElapsedTicks++;
                     if (p.remainingTicks <= 0 || p.totalElapsedTicks >= BUYER_MAX_BATCH_TICKS) {
-                        if (toFlush == null) toFlush = new ArrayList<>();
+                        if (toFlush == null) {
+                            toFlush = new ArrayList<>();
+                        }
                         toFlush.add(p);
                         it.remove();
                     }
@@ -232,8 +243,9 @@ public final class MarketplaceManager {
         }
         dispatchViewerSyncBatch(viewerSyncBatch);
         if (toFlush != null) {
+            MinecraftServer serverRef = this.server;
             for (PendingMarketplacePurchase p : toFlush) {
-                flushPendingBuyerPurchase(p);
+                flushPendingBuyerPurchase(p, serverRef);
             }
         }
     }
@@ -244,12 +256,15 @@ public final class MarketplaceManager {
         }
     }
 
-    /**
-     * Variant for GUI-based purchases (items are in slots, not in the player inventory).
-     * Checks limits, restock and price state; payment must be deducted by the caller (Menu).
-     */
+    public int pageCount() {
+        synchronized (lock) {
+            return data.internalPages().size();
+        }
+    }
+
+    // Validates limits and applies runtime updates; payment items are deducted by MarketplaceMenu.
     public boolean processPurchaseTransactionSlotBased(ServerPlayer player, UUID offerId, int amount) {
-        boolean shouldSyncViewers = false;
+        ItemStack purchasedResult = null;
         synchronized (lock) {
             ensureInitialized();
             MarketplaceOffer offer = findOffer(offerId);
@@ -281,9 +296,10 @@ public final class MarketplaceManager {
 
             if (!limit.isUnlimited()) {
                 if (limit.stockLimit().isPresent()) {
-                    int remainingStock = state.stockRemaining().orElse(limit.stockLimit().get()) - amount;
-                    stateBuilder.stockRemaining(Math.max(0, remainingStock));
-                    if (limit.restockSeconds().isPresent()) {
+                    int maxStock = limit.stockLimit().get();
+                    int previousStock = state.stockRemaining().orElse(maxStock);
+                    stateBuilder.stockRemaining(Math.max(0, previousStock - amount));
+                    if (limit.restockSeconds().isPresent() && (previousStock >= maxStock || state.lastRestockGameTime() <= 0L)) {
                         stateBuilder.lastRestockGameTime(gameTime);
                     }
                 }
@@ -291,7 +307,7 @@ public final class MarketplaceManager {
                     if (isGlobalDailyLimit()) {
                         stateBuilder.purchasedTodayGlobal(state.purchasedTodayGlobal() + amount);
                     } else {
-                        Map<UUID, Integer> updated = new java.util.HashMap<>(state.purchasedTodayByPlayer());
+                        Map<UUID, Integer> updated = new HashMap<>(state.purchasedTodayByPlayer());
                         updated.put(player.getUUID(), state.purchasedTodayForPlayer(player.getUUID()) + amount);
                         stateBuilder.purchasedTodayByPlayer(updated);
                     }
@@ -301,29 +317,29 @@ public final class MarketplaceManager {
 
             if (offer.pricing().enabled()) {
                 long currentTimeMs = System.currentTimeMillis();
-                double heated = MarketplaceRuntimeMath.addPurchaseHeat(state.temperature(), offer.pricing().volatility(), amount);
+                double currentTemp = state.lastTemperatureUpdateGameTime() > 0L
+                        ? MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
+                                state.temperature(), offer.pricing().volatility(),
+                                state.lastTemperatureUpdateGameTime(), currentTimeMs)
+                        : state.temperature();
+                double heated = MarketplaceRuntimeMath.addPurchaseHeat(currentTemp, offer.pricing().volatility(), amount);
                 stateBuilder.temperature(heated).lastTemperatureUpdateGameTime(currentTimeMs);
             }
 
             stateBuilder.lifetimePurchases(state.lifetimePurchases() + amount);
 
             offer.setRuntimeState(stateBuilder.build());
+            purchasedResult = offer.result();
             markDirty();
-            shouldSyncViewers = true;
 
             RegistriesInit.MARKETPLACE_BUY_TRIGGER.get().trigger(player);
         }
-        if (shouldSyncViewers) {
-            if (MarketplaceConfig.BUYER_CHAT_MESSAGE.get()) {
-                MarketplaceOffer offer = findOffer(offerId);
-                if (offer != null) {
-                    int totalItemsBought = amount * offer.result().getCount();
-                    queuePendingBuyerPurchase(player, offer.result(), totalItemsBought);
-                }
-            }
-            syncOpenViewers(player);
+
+        if (MarketplaceConfig.BUYER_CHAT_MESSAGE.get() && purchasedResult != null && !purchasedResult.isEmpty()) {
+            queuePendingBuyerPurchase(player, purchasedResult, amount * purchasedResult.getCount());
         }
-        return shouldSyncViewers;
+        syncOpenViewers(player);
+        return true;
     }
 
     public int getMaximumPurchasableNow(UUID offerId, UUID playerId) {
@@ -357,9 +373,9 @@ public final class MarketplaceManager {
     private record ViewerSyncTarget(ServerPlayer player, boolean requireOpenMenu, boolean canEdit, CompoundTag encodedOfferViewStates) {
     }
 
-    private record ViewerSyncBatch(CompoundTag encodedSnapshot, int pageCount, boolean globalEditModeEnabled, List<ViewerSyncTarget> targets) {
+    private record ViewerSyncBatch(CompoundTag encodedSnapshot, int pageCount, List<ViewerSyncTarget> targets) {
         private static ViewerSyncBatch empty() {
-            return new ViewerSyncBatch(null, 0, false, List.of());
+            return new ViewerSyncBatch(null, 0, List.of());
         }
     }
 
@@ -389,20 +405,23 @@ public final class MarketplaceManager {
         return player != null && player.hasPermissions(2);
     }
 
-    public boolean isGlobalEditModeEnabled() {
-        return !activeEditModePlayers.isEmpty() || globalEditModeEnabled;
+    public boolean canMutate(ServerPlayer player) {
+        return canEdit(player) && isEditModeEnabled(player);
     }
 
     public boolean isEditModeEnabled(UUID playerId) {
-        if (playerId == null) return false;
-        if (server != null && server.getPlayerList().getPlayer(playerId) == null) {
+        if (playerId == null) {
+            return false;
+        }
+        MinecraftServer currentServer = this.server;
+        if (currentServer != null && currentServer.getPlayerList().getPlayer(playerId) == null) {
             activeEditModePlayers.remove(playerId);
             return false;
         }
         return activeEditModePlayers.contains(playerId);
     }
 
-    public boolean isEditModeEnabled(net.minecraft.world.entity.player.Player player) {
+    public boolean isEditModeEnabled(Player player) {
         if (player == null || !player.hasPermissions(2)) {
             return false;
         }
@@ -416,7 +435,9 @@ public final class MarketplaceManager {
     }
 
     public void setEditMode(ServerPlayer player, boolean enabled) {
-        if (player == null) return;
+        if (player == null) {
+            return;
+        }
         if (enabled) {
             activeEditModePlayers.add(player.getUUID());
         } else {
@@ -425,63 +446,15 @@ public final class MarketplaceManager {
         onPlayerEditModeChanged(player, enabled);
     }
 
-    public void clearPlayerEditMode(UUID playerId) {
-        if (playerId != null) {
-            activeEditModePlayers.remove(playerId);
-        }
-    }
-
     private void onPlayerEditModeChanged(ServerPlayer player, boolean enabled) {
-        if (player.containerMenu instanceof de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu singleOfferMenu) {
+        if (player.containerMenu instanceof SingleOfferShopMenu singleOfferMenu) {
             singleOfferMenu.broadcastChanges();
         }
         if (player.containerMenu instanceof MarketplaceMenu marketplaceMenu) {
-            if (!enabled && marketplaceMenu.isEditor()) {
-                marketplaceMenu.setEditMode(false);
-            }
+            marketplaceMenu.updateEditPermissions(canEdit(player), enabled);
             marketplaceMenu.broadcastChanges();
+            syncOpenViewers(player);
         }
-    }
-
-    public void setGlobalEditModeEnabled(boolean enabled) {
-        ViewerSyncBatch viewerSyncBatch = ViewerSyncBatch.empty();
-        synchronized (lock) {
-            boolean changed = this.globalEditModeEnabled != enabled;
-            this.globalEditModeEnabled = enabled;
-
-            if (this.editModeFile != null && changed) {
-                Path flagFile = this.editModeFile;
-                if (ioExecutor != null && !ioExecutor.isShutdown()) {
-                    ioExecutor.execute(() -> {
-                        try {
-                            Files.writeString(flagFile, String.valueOf(enabled));
-                        } catch (IOException e) {
-                            LOGGER.error("Could not write edit mode flag file {}", flagFile, e);
-                        }
-                    });
-                } else {
-                    try {
-                        Files.writeString(flagFile, String.valueOf(enabled));
-                    } catch (IOException e) {
-                        LOGGER.error("Could not write edit mode flag file {}", flagFile, e);
-                    }
-                }
-            }
-
-            if (!initialized || !changed) {
-                return;
-            }
-
-            if (!enabled && server != null) {
-                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                    if (player.containerMenu instanceof MarketplaceMenu menu && menu.isEditor()) {
-                        menu.setEditMode(false);
-                    }
-                }
-            }
-            viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
-        }
-        dispatchViewerSyncBatch(viewerSyncBatch);
     }
 
     public boolean isOfferOnPage(UUID offerId, int pageIndex) {
@@ -505,7 +478,7 @@ public final class MarketplaceManager {
                 return MutationResult.failure(validation.errorMessage());
             }
 
-            MarketplacePage page = new MarketplacePage(validation.value(), Optional.empty(), Collections.emptyList());
+            MarketplacePage page = new MarketplacePage(validation.value(), Collections.emptyList());
             data.internalPages().add(page);
             markDirty();
             return MutationResult.success(page.copy());
@@ -558,12 +531,13 @@ public final class MarketplaceManager {
     }
 
     public boolean moveOffer(UUID offerId, String targetPageName, int direction) {
+        if (offerId == null || (direction != -1 && direction != 1)) {
+            return false;
+        }
         synchronized (lock) {
             ensureInitialized();
-            if (offerId == null) return false;
 
             MarketplacePage sourcePage = null;
-            MarketplaceOffer offer = null;
             int oldIndex = -1;
 
             for (MarketplacePage page : data.internalPages()) {
@@ -571,12 +545,13 @@ public final class MarketplaceManager {
                 if (idx >= 0) {
                     sourcePage = page;
                     oldIndex = idx;
-                    offer = page.internalOffers().get(idx);
                     break;
                 }
             }
 
-            if (offer == null) return false;
+            if (sourcePage == null) {
+                return false;
+            }
             if (targetPageName != null && !sourcePage.name().equalsIgnoreCase(targetPageName)) {
                 return false;
             }
@@ -595,7 +570,9 @@ public final class MarketplaceManager {
     public boolean deleteOffer(UUID offerId) {
         synchronized (lock) {
             ensureInitialized();
-            if (offerId == null) return false;
+            if (offerId == null) {
+                return false;
+            }
             for (MarketplacePage page : data.internalPages()) {
                 int idx = page.findOfferIndex(offerId);
                 if (idx >= 0) {
@@ -612,7 +589,9 @@ public final class MarketplaceManager {
         synchronized (lock) {
             ensureInitialized();
             MarketplaceOffer offer = findOffer(offerId);
-            if (offer == null) return false;
+            if (offer == null) {
+                return false;
+            }
             offer.setLimits(limit);
             applyRuntimeUpkeep(offer, currentGameTime(), currentDay());
             markDirty();
@@ -624,7 +603,9 @@ public final class MarketplaceManager {
         synchronized (lock) {
             ensureInitialized();
             MarketplaceOffer offer = findOffer(offerId);
-            if (offer == null) return false;
+            if (offer == null) {
+                return false;
+            }
             offer.setPricing(pricing);
             markDirty();
             return true;
@@ -636,10 +617,11 @@ public final class MarketplaceManager {
         synchronized (lock) {
             ensureInitialized();
             MarketplaceOffer offer = findOffer(offerId);
-            if (offer == null) return false;
+            if (offer == null) {
+                return false;
+            }
             long endTimestamp = durationMillis > 0 ? System.currentTimeMillis() + durationMillis : 0L;
-            MarketplaceOfferRuntimeState state = offer.runtimeState().withSale(salePercent, endTimestamp);
-            offer.setRuntimeState(state);
+            offer.setRuntimeState(offer.runtimeState().withSale(salePercent, endTimestamp));
             markDirty();
             viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
         }
@@ -652,9 +634,10 @@ public final class MarketplaceManager {
     }
 
     public boolean resetLimitsForPlayer(UUID playerId) {
+        ViewerSyncBatch viewerSyncBatch = ViewerSyncBatch.empty();
+        boolean changed = false;
         synchronized (lock) {
             ensureInitialized();
-            boolean changed = false;
             for (MarketplacePage page : data.internalPages()) {
                 for (MarketplaceOffer offer : page.internalOffers()) {
                     MarketplaceOfferRuntimeState state = offer.runtimeState();
@@ -666,13 +649,17 @@ public final class MarketplaceManager {
             }
             if (changed) {
                 markDirty();
+                viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
             }
-            return changed;
         }
+        dispatchViewerSyncBatch(viewerSyncBatch);
+        return changed;
     }
 
     public MarketplaceOffer findOffer(UUID offerId) {
-        if (offerId == null) return null;
+        if (offerId == null) {
+            return null;
+        }
         synchronized (lock) {
             for (MarketplacePage page : data.internalPages()) {
                 int idx = page.findOfferIndex(offerId);
@@ -698,17 +685,18 @@ public final class MarketplaceManager {
     }
 
     public void openShop(ServerPlayer player) {
-        if (player == null) return;
+        if (player == null) {
+            return;
+        }
         if (!MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
             player.sendSystemMessage(Component.translatable("message.marketblocks.marketplace.disabled")
                     .withStyle(ChatFormatting.RED));
             return;
         }
-        MarketplaceData snapshot;
         CompoundTag encodedSnapshot;
         Map<UUID, MarketplaceOfferViewState> offerViewStates;
         boolean playerCanEdit;
-        boolean globalEditModeEnabled;
+        boolean editModeEnabled;
         synchronized (lock) {
             ensureInitialized();
             long gameTime = currentGameTime();
@@ -716,36 +704,38 @@ public final class MarketplaceManager {
             if (applyRuntimeUpkeepIfNeeded(gameTime, day)) {
                 markDirty();
             }
-            snapshot = data.copy();
-            encodedSnapshot = encodeSnapshot(snapshot);
+            encodedSnapshot = encodeSnapshot(data.copy());
             offerViewStates = isGlobalDailyLimit()
                     ? buildOfferViewStates(null, gameTime)
                     : buildOfferViewStates(player, gameTime);
-            globalEditModeEnabled = isEditModeEnabled(player);
+            editModeEnabled = isEditModeEnabled(player);
             playerCanEdit = canEdit(player);
         }
-        MarketplaceMenuProvider provider = new MarketplaceMenuProvider(playerCanEdit, globalEditModeEnabled);
+        MarketplaceMenuProvider provider = new MarketplaceMenuProvider(playerCanEdit, editModeEnabled);
         Services.PLATFORM.openMenu(player, provider, (RegistryFriendlyByteBuf buf) -> {
             buf.writeBoolean(playerCanEdit);
-            buf.writeBoolean(globalEditModeEnabled);
+            buf.writeBoolean(editModeEnabled);
         });
-        sendSnapshot(player, encodedSnapshot, offerViewStates, playerCanEdit, globalEditModeEnabled);
+        sendSnapshot(player, encodedSnapshot, offerViewStates, playerCanEdit, editModeEnabled);
+        RegistriesInit.MARKETPLACE_OPEN_TRIGGER.get().trigger(player);
     }
 
     public void onPlayerLogin(ServerPlayer player) {
-        if (player == null) return;
-        if (!player.getTags().contains("marketblocks.seen_marketplace_hint")) {
+        if (player == null) {
+            return;
+        }
+        if (MarketplaceConfig.ENABLE_MARKETPLACE.get()
+                && MarketplaceConfig.SHOW_FIRST_JOIN_HINT.get()
+                && !player.getTags().contains("marketblocks.seen_marketplace_hint")) {
             player.addTag("marketblocks.seen_marketplace_hint");
-            if (MarketplaceConfig.ENABLE_MARKETPLACE.get() && MarketplaceConfig.SHOW_FIRST_JOIN_HINT.get()) {
-                MutableComponent keyComponent = Component.keybind("key.marketblocks.open_marketplace")
-                        .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
-                MutableComponent hint = Component.translatable("message.marketblocks.marketplace.first_join_hint", keyComponent)
-                        .withStyle(style -> style.withColor(ChatFormatting.GRAY)
-                                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/marketblocks marketplace"))
-                                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
-                                        Component.translatable("message.marketblocks.marketplace.first_join_hint.tooltip"))));
-                player.sendSystemMessage(hint);
-            }
+            MutableComponent keyComponent = Component.keybind("key.marketblocks.open_marketplace")
+                    .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
+            MutableComponent hint = Component.translatable("message.marketblocks.marketplace.first_join_hint", keyComponent)
+                    .withStyle(style -> style.withColor(ChatFormatting.GRAY)
+                            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/marketblocks marketplace"))
+                            .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                    Component.translatable("message.marketblocks.marketplace.first_join_hint.tooltip"))));
+            player.sendSystemMessage(hint);
         }
     }
 
@@ -765,21 +755,21 @@ public final class MarketplaceManager {
             pendingBuyerPurchases.put(uuid, new PendingMarketplacePurchase(uuid, player.getDisplayName(), result, totalItems));
         }
         if (flushed != null) {
-            flushPendingBuyerPurchase(flushed);
+            flushPendingBuyerPurchase(flushed, this.server);
         }
     }
 
-    private void flushPendingBuyerPurchase(PendingMarketplacePurchase pending) {
-        if (server == null || pending.totalCount <= 0 || !MarketplaceConfig.BUYER_CHAT_MESSAGE.get()) {
+    private void flushPendingBuyerPurchase(PendingMarketplacePurchase pending, MinecraftServer serverRef) {
+        if (serverRef == null || pending.totalCount <= 0 || !MarketplaceConfig.BUYER_CHAT_MESSAGE.get()) {
             return;
         }
         if (MarketplaceConfig.BROADCAST_PURCHASE_TO_ALL.get()) {
             Component msg = Component.translatable("message.marketblocks.purchase_success.global",
                     pending.playerDisplayName, pending.totalCount, pending.resultItem.getHoverName())
                     .withStyle(ChatFormatting.GREEN);
-            server.getPlayerList().broadcastSystemMessage(msg, false);
+            serverRef.getPlayerList().broadcastSystemMessage(msg, false);
         } else {
-            ServerPlayer target = server.getPlayerList().getPlayer(pending.playerId);
+            ServerPlayer target = serverRef.getPlayerList().getPlayer(pending.playerId);
             if (target != null) {
                 Component msg = Component.translatable("message.marketblocks.purchase_success",
                         pending.totalCount, pending.resultItem.getHoverName())
@@ -790,7 +780,9 @@ public final class MarketplaceManager {
     }
 
     public void syncOpenViewers(ServerPlayer source) {
-        if (source == null) return;
+        if (source == null) {
+            return;
+        }
         ViewerSyncBatch viewerSyncBatch;
         synchronized (lock) {
             long gameTime = currentGameTime();
@@ -816,12 +808,12 @@ public final class MarketplaceManager {
     }
 
     private void sendSnapshot(ServerPlayer player, CompoundTag encodedSnapshot, Map<UUID, MarketplaceOfferViewState> offerViewStates,
-                              boolean canEditFlag, boolean globalEditModeEnabled) {
-        sendSnapshot(player, encodedSnapshot, MarketplaceSyncPacket.encodeOfferViewStates(offerViewStates), canEditFlag, globalEditModeEnabled);
+                              boolean canEditFlag, boolean editModeEnabled) {
+        sendSnapshot(player, encodedSnapshot, MarketplaceSyncPacket.encodeOfferViewStates(offerViewStates), canEditFlag, editModeEnabled);
     }
 
     private void sendSnapshot(ServerPlayer player, CompoundTag encodedSnapshot, CompoundTag encodedOfferViewStates,
-                              boolean canEditFlag, boolean globalEditModeEnabled) {
+                              boolean canEditFlag, boolean editModeEnabled) {
         if (player == null || encodedSnapshot == null) {
             return;
         }
@@ -829,7 +821,7 @@ public final class MarketplaceManager {
                 encodedSnapshot,
                 encodedOfferViewStates == null ? new CompoundTag() : encodedOfferViewStates,
                 canEditFlag,
-                globalEditModeEnabled));
+                editModeEnabled));
     }
 
     private ViewerSyncBatch collectSyncBatchForSourceLocked(ServerPlayer source, long gameTime) {
@@ -868,11 +860,6 @@ public final class MarketplaceManager {
         return collectSyncBatchLocked(null, openViewers, gameTime);
     }
 
-    /**
-     * Shared sync-batch builder. When {@code source} is non-null, it is added as a non-full-sync
-     * target and {@code otherViewers} receive full syncs. When {@code source} is null, all
-     * {@code otherViewers} receive full syncs.
-     */
     private ViewerSyncBatch collectSyncBatchLocked(ServerPlayer source, List<ServerPlayer> otherViewers, long gameTime) {
         MarketplaceData snapshot = data.copy();
         CompoundTag encodedSnapshot = encodeSnapshot(snapshot);
@@ -881,7 +868,6 @@ public final class MarketplaceManager {
         }
 
         int pageCount = snapshot.size();
-        boolean globalEditModeEnabled = isGlobalEditModeEnabled();
         Map<UUID, MarketplaceOfferViewState> sharedStates = isGlobalDailyLimit()
                 ? buildOfferViewStates(null, gameTime)
                 : null;
@@ -914,7 +900,7 @@ public final class MarketplaceManager {
             ));
         }
 
-        return new ViewerSyncBatch(encodedSnapshot, pageCount, globalEditModeEnabled, targets);
+        return new ViewerSyncBatch(encodedSnapshot, pageCount, targets);
     }
 
     private void dispatchViewerSyncBatch(ViewerSyncBatch batch) {
@@ -934,6 +920,7 @@ public final class MarketplaceManager {
             }
             if (menu != null) {
                 menu.clampSelectedPage(batch.pageCount());
+                menu.refreshCurrentTradingOffer();
                 menu.slotsChanged(menu.templateContainer());
             }
             sendSnapshot(player, batch.encodedSnapshot(), target.encodedOfferViewStates(), target.canEdit(), isEditModeEnabled(player));
@@ -958,7 +945,11 @@ public final class MarketplaceManager {
         ViewerSyncBatch viewerSyncBatch;
         synchronized (lock) {
             loadFromDisk();
-            viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
+            long gameTime = currentGameTime();
+            if (applyRuntimeUpkeepIfNeeded(gameTime, currentDay())) {
+                markDirty();
+            }
+            viewerSyncBatch = collectOpenViewerSyncBatchLocked(gameTime);
         }
         dispatchViewerSyncBatch(viewerSyncBatch);
     }
@@ -1077,7 +1068,7 @@ public final class MarketplaceManager {
             LOGGER.error("Error loading marketplace file {}: {}", file,
                     result.error().map(DataResult.Error::message).orElse("unknown parse error"));
             return Optional.empty();
-        } catch (IOException ex) {
+        } catch (IOException | JsonParseException | IllegalArgumentException ex) {
             LOGGER.error("Could not read marketplace file {}", file, ex);
             return Optional.empty();
         }
@@ -1102,8 +1093,10 @@ public final class MarketplaceManager {
     }
 
     private void markDirty() {
-        dirty = true;
-        ticksSinceSave = 0;
+        if (!dirty) {
+            dirty = true;
+            ticksSinceSave = 0;
+        }
     }
 
     private void ensureInitialized() {
@@ -1133,10 +1126,11 @@ public final class MarketplaceManager {
     }
 
     private long currentGameTime() {
-        if (server == null) {
+        MinecraftServer currentServer = this.server;
+        if (currentServer == null) {
             return 0L;
         }
-        return server.overworld().getGameTime();
+        return currentServer.overworld().getGameTime();
     }
 
     private long currentDay() {
@@ -1182,12 +1176,6 @@ public final class MarketplaceManager {
         return changed;
     }
 
-    /**
-     * Updates an offer's runtime state by processing temporal upkeep mechanics such as
-     * daily purchase limit resets, stock replenishment (restocks), and demand pricing decays.
-     * This method evaluates changes strictly via timestamps/day counters and ensures
-     * idempotency by returning whether changes were actually necessary.
-     */
     private boolean applyRuntimeUpkeep(MarketplaceOffer offer, long gameTime, long day) {
         if (offer == null) {
             return false;
@@ -1209,16 +1197,13 @@ public final class MarketplaceManager {
                     .lastDailyResetDay(0L);
         }
 
-        // Build an intermediate snapshot so stock logic reads the correct current values
-        MarketplaceOfferRuntimeState intermediate = b.build();
-
         if (!limit.isUnlimited() && limit.stockLimit().isPresent()) {
             int maxStock = limit.stockLimit().get();
-            int currentStock = intermediate.stockRemaining().orElse(maxStock);
+            int currentStock = state.stockRemaining().orElse(maxStock);
             if (currentStock > maxStock) {
                 b.stockRemaining(maxStock);
                 currentStock = maxStock;
-            } else if (intermediate.stockRemaining().isEmpty()) {
+            } else if (state.stockRemaining().isEmpty()) {
                 b.stockRemaining(currentStock);
             }
 
@@ -1226,7 +1211,7 @@ public final class MarketplaceManager {
                 MarketplaceRuntimeMath.RestockResult restockResult = MarketplaceRuntimeMath.applyRestock(
                         currentStock,
                         maxStock,
-                        intermediate.lastRestockGameTime(),
+                        state.lastRestockGameTime(),
                         gameTime,
                         limit.restockSeconds().get());
                 if (restockResult.changed()) {
@@ -1235,35 +1220,41 @@ public final class MarketplaceManager {
                 }
             }
         } else {
-            if (intermediate.stockRemaining().isPresent()) {
+            if (state.stockRemaining().isPresent()) {
                 b.stockRemaining(null);
             }
-            if (intermediate.lastRestockGameTime() != 0L) {
+            if (state.lastRestockGameTime() != 0L) {
                 b.lastRestockGameTime(0L);
             }
         }
 
         if (offer.pricing().enabled()) {
             long currentTimeMs = System.currentTimeMillis();
-            double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                    intermediate.temperature(),
-                    offer.pricing().volatility(),
-                    intermediate.lastTemperatureUpdateGameTime() <= 0 ? currentTimeMs : intermediate.lastTemperatureUpdateGameTime(),
-                    currentTimeMs);
-            if (Double.compare(decayedTemp, intermediate.temperature()) != 0) {
-                b.temperature(decayedTemp);
+            if (state.lastTemperatureUpdateGameTime() <= 0L) {
+                b.lastTemperatureUpdateGameTime(currentTimeMs);
+            } else {
+                double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
+                        state.temperature(),
+                        offer.pricing().volatility(),
+                        state.lastTemperatureUpdateGameTime(),
+                        currentTimeMs);
+                // Only commit meaningful temperature decay to avoid rewriting state and syncing viewers every second.
+                boolean meaningfulDecay = Math.abs(decayedTemp - state.temperature()) >= MIN_DECAY_DELTA
+                        || (decayedTemp == MarketplaceRuntimeMath.MIN_TEMPERATURE && state.temperature() > MarketplaceRuntimeMath.MIN_TEMPERATURE);
+                if (meaningfulDecay) {
+                    b.temperature(decayedTemp).lastTemperatureUpdateGameTime(currentTimeMs);
+                }
             }
-            b.lastTemperatureUpdateGameTime(currentTimeMs);
         } else {
-            if (Double.compare(intermediate.temperature(), 0.0) != 0) {
+            if (Double.compare(state.temperature(), 0.0) != 0) {
                 b.temperature(0.0);
             }
-            if (intermediate.lastTemperatureUpdateGameTime() != 0L) {
+            if (state.lastTemperatureUpdateGameTime() != 0L) {
                 b.lastTemperatureUpdateGameTime(0L);
             }
         }
 
-        if (intermediate.salePercent().isPresent() && intermediate.saleEndTimestamp() > 0L && System.currentTimeMillis() >= intermediate.saleEndTimestamp()) {
+        if (state.salePercent().isPresent() && state.saleEndTimestamp() > 0L && System.currentTimeMillis() >= state.saleEndTimestamp()) {
             b.salePercent(null).saleEndTimestamp(0L);
         }
 
@@ -1316,5 +1307,4 @@ public final class MarketplaceManager {
                 restockSecondsRemaining,
                 offer.currentPriceMultiplier());
     }
-
 }

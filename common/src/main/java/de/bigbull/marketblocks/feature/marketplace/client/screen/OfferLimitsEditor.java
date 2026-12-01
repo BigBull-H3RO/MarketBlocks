@@ -1,13 +1,11 @@
 package de.bigbull.marketblocks.feature.marketplace.client.screen;
 
-import de.bigbull.marketblocks.network.NetworkHandler;
-import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceUpdateOfferLimitsPacket;
 import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
+import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceUpdateOfferLimitsPacket;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
 import java.util.UUID;
@@ -22,65 +20,43 @@ public class OfferLimitsEditor extends BaseModalScreen {
     private static final String POSITIVE_INT_PATTERN = "\\d{1,9}";
 
     private final UUID offerId;
-    private final OfferLimit currentLimit;
+    private String dailyValue;
+    private String stockValue;
+    private String restockValue;
 
     private EditBox dailyLimitInput;
     private EditBox stockLimitInput;
     private EditBox restockSecondsInput;
 
     public OfferLimitsEditor(Screen parent, UUID offerId, OfferLimit currentLimit) {
-        this(parent, offerId, currentLimit, -1, -1);
-    }
-
-    public OfferLimitsEditor(Screen parent, UUID offerId, OfferLimit currentLimit, int preferredLeft,
-            int preferredCenterY) {
-        super(Component.translatable("gui.marketblocks.marketplace.editor.limits.title"), parent, PANEL_WIDTH,
-                PANEL_HEIGHT, preferredLeft, preferredCenterY);
+        super(Component.translatable("gui.marketblocks.marketplace.editor.limits.title"), parent, PANEL_WIDTH, PANEL_HEIGHT);
+        OfferLimit safeLimit = currentLimit != null ? currentLimit : OfferLimit.unlimited();
         this.offerId = offerId;
-        this.currentLimit = currentLimit != null ? currentLimit : OfferLimit.unlimited();
+        this.dailyValue = safeLimit.dailyLimit().map(String::valueOf).orElse("");
+        this.stockValue = safeLimit.stockLimit().map(String::valueOf).orElse("");
+        this.restockValue = safeLimit.restockSeconds().map(String::valueOf).orElse("");
     }
 
     @Override
     protected void init() {
         initModalBounds();
 
-        createLimitInputs();
-        createActionButtons();
-        setInitialFocus(dailyLimitInput);
-    }
-
-    private void createLimitInputs() {
         int inputX = panelLeft + INPUT_X_OFFSET;
         int rowStartY = panelTop + INPUT_START_Y_OFFSET;
 
-        this.dailyLimitInput = createPositiveIntInput(inputX, rowStartY,
-                currentLimit.dailyLimit().map(String::valueOf).orElse(""));
-        this.stockLimitInput = createPositiveIntInput(inputX, rowStartY + ROW_SPACING,
-                currentLimit.stockLimit().map(String::valueOf).orElse(""));
-        this.restockSecondsInput = createPositiveIntInput(inputX, rowStartY + (ROW_SPACING * 2),
-                currentLimit.restockSeconds().map(String::valueOf).orElse(""));
+        this.dailyLimitInput = createFilteredInput(inputX, rowStartY, dailyValue, OfferLimitsEditor::isPositiveIntInput);
+        this.dailyLimitInput.setResponder(v -> dailyValue = v);
+        this.stockLimitInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, stockValue, OfferLimitsEditor::isPositiveIntInput);
+        this.stockLimitInput.setResponder(v -> stockValue = v);
+        this.restockSecondsInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), restockValue, OfferLimitsEditor::isPositiveIntInput);
+        this.restockSecondsInput.setResponder(v -> restockValue = v);
+
+        createActionButtons(26, 84, PANEL_HEIGHT - 28, Component.translatable("gui.marketblocks.save"), this::saveLimits);
+        setInitialFocus(dailyLimitInput);
     }
 
-    private EditBox createPositiveIntInput(int x, int y, String value) {
-        EditBox input = new EditBox(this.font, x, y, INPUT_WIDTH, INPUT_HEIGHT, Component.literal(""));
-        input.setFilter(raw -> raw.isEmpty() || raw.matches(POSITIVE_INT_PATTERN));
-        input.setValue(value);
-        this.addRenderableWidget(input);
-        return input;
-    }
-
-    private void createActionButtons() {
-        Button saveLimitsButton = Button
-                .builder(Component.translatable("gui.marketblocks.save"), button -> saveLimits())
-                .bounds(panelLeft + 26, panelTop + PANEL_HEIGHT - 28, 84, 20)
-                .build();
-        this.addRenderableWidget(saveLimitsButton);
-
-        this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL,
-                button -> this.onClose())
-                .bounds(panelLeft + PANEL_WIDTH - 110, panelTop + PANEL_HEIGHT - 28, 84, 20)
-                .build());
-
+    private static boolean isPositiveIntInput(String raw) {
+        return raw.isEmpty() || raw.matches(POSITIVE_INT_PATTERN);
     }
 
     private void saveLimits() {
@@ -88,7 +64,7 @@ public class OfferLimitsEditor extends BaseModalScreen {
             OfferLimit newLimit = buildUpdatedLimit();
             NetworkHandler.sendToServer(new MarketplaceUpdateOfferLimitsPacket(offerId, newLimit));
             this.onClose();
-        } catch (NumberFormatException e) {
+        } catch (IllegalArgumentException e) {
             notifyClient(Component.translatable("message.marketblocks.marketplace.limits.invalid_positive_int"));
         }
     }
@@ -108,25 +84,32 @@ public class OfferLimitsEditor extends BaseModalScreen {
             return null;
         }
         int parsed = Integer.parseInt(value);
-        return parsed > 0 ? parsed : null;
+        if (parsed <= 0) {
+            throw new IllegalArgumentException("Limit must be > 0");
+        }
+        return parsed;
     }
 
     @Override
     protected void renderPanelForeground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         int labelX = panelLeft + LABEL_X_OFFSET;
         int rowStartY = panelTop + LABEL_START_Y_OFFSET;
-        guiGraphics.drawString(this.font, Component.translatable("gui.marketblocks.marketplace.editor.limits.daily"),
-                labelX, rowStartY, 0xCFCFCF, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.marketblocks.marketplace.editor.limits.stock"),
-                labelX, rowStartY + ROW_SPACING, 0xCFCFCF, false);
-        guiGraphics.drawString(this.font, Component.translatable("gui.marketblocks.marketplace.editor.limits.restock"),
-                labelX, rowStartY + (ROW_SPACING * 2), 0xCFCFCF, false);
+        int maxLabelW = (panelLeft + INPUT_X_OFFSET) - labelX - 6;
 
-        renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY,
-                "gui.marketblocks.marketplace.editor.limits.daily.tooltip");
-        renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY + ROW_SPACING,
-                "gui.marketblocks.marketplace.editor.limits.stock.tooltip");
-        renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY + (ROW_SPACING * 2),
-                "gui.marketblocks.marketplace.editor.limits.restock.tooltip");
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.daily",
+                "gui.marketblocks.marketplace.editor.limits.daily.tooltip", labelX, rowStartY, maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.stock",
+                "gui.marketblocks.marketplace.editor.limits.stock.tooltip", labelX, rowStartY + ROW_SPACING, maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.restock",
+                "gui.marketblocks.marketplace.editor.limits.restock.tooltip", labelX, rowStartY + (ROW_SPACING * 2), maxLabelW, mouseX, mouseY);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (isConfirmKey(keyCode)) {
+            saveLimits();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 }

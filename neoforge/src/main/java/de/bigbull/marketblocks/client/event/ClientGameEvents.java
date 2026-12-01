@@ -43,6 +43,7 @@ public final class ClientGameEvents {
     @SubscribeEvent
     public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         TomlConfigManager.onClientDisconnect();
+        de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState.reset();
     }
 
     @SubscribeEvent

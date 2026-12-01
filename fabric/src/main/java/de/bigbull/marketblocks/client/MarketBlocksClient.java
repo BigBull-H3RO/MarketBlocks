@@ -107,7 +107,7 @@ public class MarketBlocksClient implements ClientModInitializer {
             MarketplaceSyncPacket.handle(payload, makeContext(context));
         });
         ClientPlayNetworking.registerGlobalReceiver(LinkedBlocksSyncPacket.TYPE, (payload, context) -> {
-            payload.handle(makeContext(context));
+            LinkedBlocksSyncPacket.handle(payload, makeContext(context));
         });
         ClientPlayNetworking.registerGlobalReceiver(TradeBookOpenPacket.TYPE, (payload, context) -> {
             TradeBookOpenPacket.handle(payload, makeContext(context));
@@ -121,6 +121,7 @@ public class MarketBlocksClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             TomlConfigManager.onClientDisconnect();
+            de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState.reset();
         });
     }
 

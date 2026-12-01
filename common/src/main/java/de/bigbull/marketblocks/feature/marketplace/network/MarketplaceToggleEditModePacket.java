@@ -1,14 +1,15 @@
 package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 public record MarketplaceToggleEditModePacket(boolean enable) implements CustomPacketPayload {
     public static final Type<MarketplaceToggleEditModePacket> TYPE = new Type<>(
@@ -27,10 +28,14 @@ public record MarketplaceToggleEditModePacket(boolean enable) implements CustomP
 
     public static void handle(MarketplaceToggleEditModePacket packet, PacketContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof MarketplaceMenu menu) {
-                if (player.hasPermissions(2) && de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager.get().isEditModeEnabled(player)) {
-                    menu.setEditMode(packet.enable());
-                }
+            if (!(context.player() instanceof ServerPlayer player) || !(player.containerMenu instanceof MarketplaceMenu menu)) {
+                return;
+            }
+            boolean canEdit = MarketplaceManager.get().canEdit(player);
+            boolean editModeEnabled = MarketplaceManager.get().isEditModeEnabled(player);
+            menu.updateEditPermissions(canEdit, editModeEnabled);
+            if (!packet.enable() || (canEdit && editModeEnabled)) {
+                menu.setEditMode(packet.enable());
             }
         });
     }

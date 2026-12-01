@@ -4,7 +4,14 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.UUIDUtil;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Persistent runtime state of a marketplace offer.
@@ -15,6 +22,7 @@ public final class MarketplaceOfferRuntimeState {
             Codec.INT.fieldOf("purchased_today").forGetter(PlayerDailyPurchase::purchasedToday)
     ).apply(instance, PlayerDailyPurchase::new));
 
+    // Keep the legacy JSON key name "last_temperature_update_game_time" (stores epoch ms) for save compatibility.
     public static final Codec<MarketplaceOfferRuntimeState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.INT.optionalFieldOf("stock_remaining").forGetter(MarketplaceOfferRuntimeState::stockRemaining),
             Codec.INT.fieldOf("purchased_today").orElse(0).forGetter(MarketplaceOfferRuntimeState::purchasedTodayGlobal),
@@ -37,7 +45,8 @@ public final class MarketplaceOfferRuntimeState {
                     lifetimePurchases,
                     toPlayerPurchaseMap(playerPurchases),
                     salePercent.orElse(null),
-                    saleEndTimestamp)));
+                    saleEndTimestamp,
+                    true)));
 
     private final Optional<Integer> stockRemaining;
     private final int purchasedTodayGlobal;
@@ -51,31 +60,30 @@ public final class MarketplaceOfferRuntimeState {
     private final long saleEndTimestamp;
 
     public MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
-                                       double temperature) {
-        this(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime, temperature, 0L, 0, Collections.emptyMap(), null, 0L);
+                                        double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases,
+                                        Map<UUID, Integer> purchasedTodayByPlayer, Double salePercent, long saleEndTimestamp) {
+        this(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime, temperature,
+                lastTemperatureUpdateGameTime, lifetimePurchases, sanitizePlayerPurchases(purchasedTodayByPlayer),
+                salePercent, saleEndTimestamp, true);
     }
 
-    public MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
-                                       double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases, Map<UUID, Integer> purchasedTodayByPlayer) {
-        this(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime, temperature, lastTemperatureUpdateGameTime, lifetimePurchases, purchasedTodayByPlayer, null, 0L);
-    }
-
-    public MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
-                                       double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases, Map<UUID, Integer> purchasedTodayByPlayer, Double salePercent, long saleEndTimestamp) {
+    private MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
+                                         double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases,
+                                         Map<UUID, Integer> sanitizedPurchases, Double salePercent, long saleEndTimestamp, boolean preSanitized) {
         this.stockRemaining = Optional.ofNullable(stockRemaining).filter(value -> value >= 0);
         this.purchasedTodayGlobal = Math.max(0, purchasedTodayGlobal);
         this.lastDailyResetDay = Math.max(0L, lastDailyResetDay);
         this.lastRestockGameTime = Math.max(0L, lastRestockGameTime);
-        this.temperature = Math.max(-1.0, Math.min(1.0, temperature));
+        this.temperature = MarketplaceRuntimeMath.clampTemperature(temperature);
         this.lastTemperatureUpdateGameTime = Math.max(0L, lastTemperatureUpdateGameTime);
         this.lifetimePurchases = Math.max(0, lifetimePurchases);
-        this.purchasedTodayByPlayer = sanitizePlayerPurchases(purchasedTodayByPlayer);
-        this.salePercent = Optional.ofNullable(salePercent);
+        this.purchasedTodayByPlayer = sanitizedPurchases;
+        this.salePercent = Optional.ofNullable(salePercent).filter(Double::isFinite);
         this.saleEndTimestamp = Math.max(0L, saleEndTimestamp);
     }
 
     public static MarketplaceOfferRuntimeState empty() {
-        return new MarketplaceOfferRuntimeState(null, 0, 0L, 0L, 0.0, 0L, 0, Collections.emptyMap(), null, 0L);
+        return new MarketplaceOfferRuntimeState(null, 0, 0L, 0L, 0.0, 0L, 0, Collections.emptyMap(), null, 0L, true);
     }
 
     public Optional<Integer> stockRemaining() {
@@ -135,14 +143,6 @@ public final class MarketplaceOfferRuntimeState {
         return System.currentTimeMillis() < saleEndTimestamp;
     }
 
-    public MarketplaceOfferRuntimeState withStockRemaining(Integer stockRemaining) {
-        return toBuilder().stockRemaining(stockRemaining).build();
-    }
-
-    public MarketplaceOfferRuntimeState withPurchasedTodayGlobal(int purchasedTodayGlobal) {
-        return toBuilder().purchasedTodayGlobal(purchasedTodayGlobal).build();
-    }
-
     public MarketplaceOfferRuntimeState withPurchasedTodayForPlayer(UUID playerId, int purchasedToday) {
         Map<UUID, Integer> updated = new HashMap<>(purchasedTodayByPlayer);
         if (playerId != null) {
@@ -155,46 +155,14 @@ public final class MarketplaceOfferRuntimeState {
         return toBuilder().purchasedTodayByPlayer(updated).build();
     }
 
-    public MarketplaceOfferRuntimeState withClearedPlayerPurchases() {
-        return toBuilder().purchasedTodayByPlayer(Collections.emptyMap()).build();
-    }
-
-    public MarketplaceOfferRuntimeState withLastDailyResetDay(long lastDailyResetDay) {
-        return toBuilder().lastDailyResetDay(lastDailyResetDay).build();
-    }
-
-    public MarketplaceOfferRuntimeState withLastRestockGameTime(long lastRestockGameTime) {
-        return toBuilder().lastRestockGameTime(lastRestockGameTime).build();
-    }
-
-    public MarketplaceOfferRuntimeState withTemperature(double temperature) {
-        return toBuilder().temperature(temperature).build();
-    }
-
-    public MarketplaceOfferRuntimeState withLastTemperatureUpdateGameTime(long lastTemperatureUpdateGameTime) {
-        return toBuilder().lastTemperatureUpdateGameTime(lastTemperatureUpdateGameTime).build();
-    }
-
-    public MarketplaceOfferRuntimeState withLifetimePurchases(int lifetimePurchases) {
-        return toBuilder().lifetimePurchases(lifetimePurchases).build();
-    }
-
     public MarketplaceOfferRuntimeState withSale(Double salePercent, long saleEndTimestamp) {
         return toBuilder().salePercent(salePercent).saleEndTimestamp(saleEndTimestamp).build();
     }
 
-    /**
-     * Creates a mutable builder initialized with the current state.
-     * Use this for batch updates to avoid intermediate object allocation.
-     */
     public Builder toBuilder() {
         return new Builder(this);
     }
 
-    /**
-     * Mutable builder for {@link MarketplaceOfferRuntimeState}.
-     * Allows chaining multiple mutations before creating a single new immutable instance.
-     */
     public static final class Builder {
         private Integer stockRemaining;
         private int purchasedTodayGlobal;
@@ -291,10 +259,10 @@ public final class MarketplaceOfferRuntimeState {
 
     @Override
     public int hashCode() {
-        return Objects.hash(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime, temperature, lastTemperatureUpdateGameTime, lifetimePurchases, purchasedTodayByPlayer, salePercent, saleEndTimestamp);
+        return Objects.hash(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime,
+                temperature, lastTemperatureUpdateGameTime, lifetimePurchases, purchasedTodayByPlayer, salePercent, saleEndTimestamp);
     }
 
     private record PlayerDailyPurchase(UUID playerId, int purchasedToday) {
     }
 }
-

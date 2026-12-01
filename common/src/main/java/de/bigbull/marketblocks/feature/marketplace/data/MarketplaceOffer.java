@@ -6,8 +6,12 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.world.item.ItemStack;
 
-
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Represents a single trade offer within the marketplace.
@@ -30,7 +34,7 @@ public final class MarketplaceOffer {
     )));
 
     private final UUID id;
-    private ItemStack result;
+    private final ItemStack result;
     private final List<ItemStack> payments;
     private OfferLimit limits;
     private DemandPricing pricing;
@@ -43,8 +47,12 @@ public final class MarketplaceOffer {
     public MarketplaceOffer(UUID id, ItemStack result, List<ItemStack> payments, OfferLimit limits, DemandPricing pricing, MarketplaceOfferRuntimeState runtimeState) {
         this.id = id == null ? UUID.randomUUID() : id;
         this.result = sanitiseStack(result);
-        List<ItemStack> sanitized = payments == null ? Collections.emptyList() : payments;
-        this.payments = new ArrayList<>(sanitized.stream().map(MarketplaceOffer::sanitiseStack).toList());
+        this.payments = new ArrayList<>(2);
+        if (payments != null) {
+            for (int i = 0; i < Math.min(2, payments.size()); i++) {
+                this.payments.add(sanitiseStack(payments.get(i)));
+            }
+        }
         while (this.payments.size() < 2) {
             this.payments.add(ItemStack.EMPTY);
         }
@@ -65,10 +73,6 @@ public final class MarketplaceOffer {
         return result.copy();
     }
 
-    public List<ItemStack> payments() {
-        return payments.stream().map(ItemStack::copy).toList();
-    }
-
     private List<ItemStack> paymentsForSerialization() {
         return payments.stream()
                 .filter(stack -> !stack.isEmpty())
@@ -76,35 +80,12 @@ public final class MarketplaceOffer {
                 .toList();
     }
 
-    /**
-     * Returns the payment items without any demand multiplier applied.
-     */
     public List<ItemStack> originalPayments() {
-        return payments();
+        return payments.stream().map(ItemStack::copy).toList();
     }
 
-    /**
-     * Returns the payment items with the current demand multiplier applied to each item's count.
-     * Empty (air) slots are preserved as-is.
-     */
     public List<ItemStack> effectivePayments() {
-        if (runtimeState.isSaleActive() && runtimeState.salePercent().isPresent()) {
-            double percent = runtimeState.salePercent().get();
-            double multiplier = MarketplaceRuntimeMath.computeSaleMultiplier(percent);
-            List<ItemStack> effective = new ArrayList<>(payments.size());
-            for (ItemStack payment : payments) {
-                if (payment.isEmpty()) {
-                    effective.add(ItemStack.EMPTY);
-                    continue;
-                }
-                ItemStack adjusted = payment.copy();
-                adjusted.setCount(MarketplaceRuntimeMath.scalePaymentCount(payment.getCount(), multiplier));
-                effective.add(adjusted);
-            }
-            return Collections.unmodifiableList(effective);
-        }
-
-        double multiplier = MarketplaceRuntimeMath.computeDemandMultiplier(pricing(), runtimeState.temperature());
+        double multiplier = currentPriceMultiplier();
         List<ItemStack> effective = new ArrayList<>(payments.size());
         for (ItemStack payment : payments) {
             if (payment.isEmpty()) {
@@ -112,41 +93,30 @@ public final class MarketplaceOffer {
                 continue;
             }
             ItemStack adjusted = payment.copy();
-            adjusted.setCount(MarketplaceRuntimeMath.scalePaymentCount(payment.getCount(), multiplier));
+            int scaled = MarketplaceRuntimeMath.scalePaymentCount(payment.getCount(), multiplier);
+            adjusted.setCount(Math.min(payment.getMaxStackSize(), scaled));
             effective.add(adjusted);
         }
         return Collections.unmodifiableList(effective);
     }
 
-    /** Returns the current demand-based price multiplier (1.0 when demand pricing is disabled). */
     public double currentPriceMultiplier() {
         if (runtimeState.isSaleActive() && runtimeState.salePercent().isPresent()) {
             return MarketplaceRuntimeMath.computeSaleMultiplier(runtimeState.salePercent().get());
         }
-        return MarketplaceRuntimeMath.computeDemandMultiplier(pricing(), runtimeState.temperature());
+        return MarketplaceRuntimeMath.computeDemandMultiplier(pricing, runtimeState.temperature());
     }
 
-        public OfferLimit limits() {
+    public OfferLimit limits() {
         return limits;
     }
 
-        public DemandPricing pricing() {
+    public DemandPricing pricing() {
         return pricing;
     }
 
     public MarketplaceOfferRuntimeState runtimeState() {
         return runtimeState;
-    }
-
-    public void setResult(ItemStack result) {
-        this.result = sanitiseStack(result);
-    }
-
-    public void setPayment(int index, ItemStack payment) {
-        if (index < 0 || index >= payments.size()) {
-            throw new IndexOutOfBoundsException("Invalid payment index: " + index);
-        }
-        payments.set(index, sanitiseStack(payment));
     }
 
     public void setLimits(OfferLimit limits) {
@@ -161,11 +131,6 @@ public final class MarketplaceOffer {
         this.runtimeState = runtimeState == null ? MarketplaceOfferRuntimeState.empty() : runtimeState;
     }
 
-    /**
-     * Validates that this offer has a non-empty result item and at least one non-empty payment item.
-     *
-     * @return success if valid, or an error {@link com.mojang.serialization.DataResult} otherwise
-     */
     public DataResult<Void> validate() {
         if (result.isEmpty()) {
             return DataResult.error(() -> "A marketplace offer must have a result item");
@@ -189,7 +154,7 @@ public final class MarketplaceOffer {
             return false;
         }
         return Objects.equals(id, other.id)
-                && itemStacksEqualIncludingCount(result, other.result)
+                && ItemStack.matches(result, other.result)
                 && comparePayments(other)
                 && Objects.equals(limits, other.limits)
                 && Objects.equals(pricing, other.pricing)
@@ -201,7 +166,7 @@ public final class MarketplaceOffer {
             return false;
         }
         for (int i = 0; i < payments.size(); i++) {
-            if (!itemStacksEqualIncludingCount(payments.get(i), other.payments.get(i))) {
+            if (!ItemStack.matches(payments.get(i), other.payments.get(i))) {
                 return false;
             }
         }
@@ -216,11 +181,6 @@ public final class MarketplaceOffer {
             resultHash = 31 * resultHash + stackHashIncludingCount(payment);
         }
         return resultHash;
-    }
-
-    private static boolean itemStacksEqualIncludingCount(ItemStack first, ItemStack second) {
-        return ItemStack.isSameItemSameComponents(first, second)
-                && first.getCount() == second.getCount();
     }
 
     private static int stackHashIncludingCount(ItemStack stack) {

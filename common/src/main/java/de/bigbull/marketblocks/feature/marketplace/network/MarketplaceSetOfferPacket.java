@@ -2,14 +2,13 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.UUID;
 
@@ -31,11 +30,7 @@ public record MarketplaceSetOfferPacket(UUID offerId) implements CustomPacketPay
     public static void handle(MarketplaceSetOfferPacket packet, PacketContext context) {
         context.enqueueWork(() -> {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof MarketplaceMenu menu) {
-                if (MarketplaceManager.get().isOfferOnPage(packet.offerId(), menu.selectedPage())) {
-                    menu.setSelectedOffer(packet.offerId());
-                } else {
-                    menu.setCurrentTradingOffer(null);
-                }
+                menu.setSelectedOffer(packet.offerId());
             }
         });
     }

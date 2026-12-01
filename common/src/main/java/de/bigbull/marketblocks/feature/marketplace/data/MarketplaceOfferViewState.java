@@ -1,9 +1,8 @@
 package de.bigbull.marketblocks.feature.marketplace.data;
 
-import java.util.Objects;
-
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -30,7 +29,7 @@ public record MarketplaceOfferViewState(
                 .filter(candidate -> candidate >= 0);
         restockSecondsRemaining = Objects.requireNonNullElse(restockSecondsRemaining, Optional.<Integer>empty())
                 .filter(candidate -> candidate >= 0);
-        priceMultiplier = Math.max(0.0d, priceMultiplier);
+        priceMultiplier = Double.isFinite(priceMultiplier) ? Math.max(0.0d, priceMultiplier) : 1.0d;
     }
 
     public static MarketplaceOfferViewState empty() {
@@ -60,4 +59,3 @@ public record MarketplaceOfferViewState(
         );
     }
 }
-
