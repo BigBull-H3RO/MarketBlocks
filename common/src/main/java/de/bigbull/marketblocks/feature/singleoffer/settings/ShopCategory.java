@@ -5,7 +5,7 @@ package de.bigbull.marketblocks.feature.singleoffer.settings;
  * Used for filtering shops in the shop directory and search commands.
  */
 public enum ShopCategory {
-    NONE("none"),
+    GENERAL("general"),
     WEAPONS_ARMOR("weapons_armor"),
     TOOLS("tools"),
     BLOCKS("blocks"),
@@ -30,7 +30,7 @@ public enum ShopCategory {
      * Retrieves a {@link ShopCategory} by its string identifier.
      *
      * @param id The identifier to match.
-     * @return The matching category, or {@link #NONE} if not found.
+     * @return The matching category, or {@link #GENERAL} if not found.
      */
     public static ShopCategory fromId(String id) {
         for (ShopCategory category : values()) {
@@ -38,7 +38,7 @@ public enum ShopCategory {
                 return category;
             }
         }
-        return NONE;
+        return GENERAL;
     }
 
     /**

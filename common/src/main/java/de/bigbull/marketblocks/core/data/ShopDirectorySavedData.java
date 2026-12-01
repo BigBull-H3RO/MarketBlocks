@@ -122,7 +122,7 @@ public class ShopDirectorySavedData extends SavedData {
             shopTag.putString("ShopName", entry.shopName() == null ? "" : entry.shopName());
             shopTag.putString("ShopId", entry.shopId() == null ? "" : entry.shopId());
             shopTag.putBoolean("IsClosed", entry.isClosed());
-            shopTag.putString("ShopCategory", entry.shopCategory() != null ? entry.shopCategory().getId() : ShopCategory.NONE.getId());
+            shopTag.putString("ShopCategory", entry.shopCategory() != null ? entry.shopCategory().getId() : ShopCategory.GENERAL.getId());
             shopTag.putInt("TotalSales", entry.totalSales());
             shopTag.putBoolean("IsAdminShop", entry.isAdminShop());
             shopTag.putBoolean("IsMarketCrate", entry.isMarketCrate());
@@ -158,7 +158,7 @@ public class ShopDirectorySavedData extends SavedData {
                     String shopName = shopTag.getString("ShopName");
                     String shopId = shopTag.contains("ShopId") && !shopTag.getString("ShopId").isEmpty() ? shopTag.getString("ShopId") : data.generateUniqueShopId();
                     boolean isClosed = shopTag.getBoolean("IsClosed");
-                    ShopCategory shopCategory = shopTag.contains("ShopCategory") ? ShopCategory.fromId(shopTag.getString("ShopCategory")) : ShopCategory.NONE;
+                    ShopCategory shopCategory = shopTag.contains("ShopCategory") ? ShopCategory.fromId(shopTag.getString("ShopCategory")) : ShopCategory.GENERAL;
                     boolean isAdminShop = shopTag.getBoolean("IsAdminShop");
                     boolean isMarketCrate = shopTag.getBoolean("IsMarketCrate");
                     boolean hasShowcase = shopTag.getBoolean("HasShowcase");

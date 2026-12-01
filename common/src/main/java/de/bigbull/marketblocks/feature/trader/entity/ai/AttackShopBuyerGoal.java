@@ -4,17 +4,15 @@ import de.bigbull.marketblocks.feature.trader.entity.ShopBuyerEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
-import net.minecraft.world.entity.monster.Vex;
-import net.minecraft.world.entity.monster.Zoglin;
+import net.minecraft.world.entity.monster.AbstractIllager;
+import net.minecraft.world.entity.monster.Ravager;
 import net.minecraft.world.entity.monster.Zombie;
-import net.minecraft.world.entity.raid.Raider;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
 
 import java.lang.reflect.Field;
 
 /**
- * Target goal added to hostile mobs (Zombies, Raiders, Vexes, Zoglins) so that
- * they naturally target and hunt Wandering Shop Buyers like they do with vanilla
- * Villagers and Wandering Traders.
+ * Target goal that lets hostile mobs hunt Trader NPCs.
  */
 public class AttackShopBuyerGoal extends NearestAttackableTargetGoal<ShopBuyerEntity> {
 
@@ -56,12 +54,10 @@ public class AttackShopBuyerGoal extends NearestAttackableTargetGoal<ShopBuyerEn
         return null;
     }
 
-    /**
-     * Attaches this targeting goal to the given mob if it is a hostile mob that hunts traders
-     * and does not already have the goal registered.
-     */
     public static void addHostileTargetGoal(Mob mob) {
-        if (mob instanceof Zombie || mob instanceof Raider || mob instanceof Vex || mob instanceof Zoglin) {
+        boolean huntsTraders = (mob instanceof Zombie && !(mob instanceof ZombifiedPiglin))
+                || mob instanceof AbstractIllager || mob instanceof Ravager;
+        if (huntsTraders) {
             GoalSelector targetSelector = getTargetSelector(mob);
             if (targetSelector != null) {
                 boolean alreadyHasGoal = targetSelector.getAvailableGoals().stream()

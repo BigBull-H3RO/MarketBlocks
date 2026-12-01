@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.feature.trader.item;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -13,6 +14,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import de.bigbull.marketblocks.core.config.Config;
+import de.bigbull.marketblocks.core.config.MarketplaceConfig;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
@@ -25,9 +27,11 @@ import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 public class TradeBookItem extends Item {
@@ -92,8 +96,12 @@ public class TradeBookItem extends Item {
                 addShopLeaderboardPages(pages, leaderboardShops);
 
                 // === Section 5: Marketplace Leaderboard ===
-                int marketLeaderStartPage = pages.size() + 2;
-                addMarketplaceLeaderboardPages(pages, offers);
+                boolean marketplaceEnabled = MarketplaceConfig.ENABLE_MARKETPLACE.get();
+                int marketLeaderStartPage = -1;
+                if (marketplaceEnabled) {
+                        marketLeaderStartPage = pages.size() + 2;
+                        addMarketplaceLeaderboardPages(pages, offers);
+                }
 
                 // === Section 6: NPC Trends ===
                 int trendsStartPage = pages.size() + 2;
@@ -134,11 +142,13 @@ public class TradeBookItem extends Item {
                                                 shopLeaderStartPage, ChatFormatting.DARK_BLUE));
 
                 // Marketplace Leaderboard entry
-                toc.append(Component.literal("   ").withStyle(s -> s.withInsertion("TOC_ICON:market_stats")))
-                                .append(buildTocEntry(
-                                                "gui.marketblocks.trade_book.toc.market_stats",
-                                                "gui.marketblocks.trade_book.toc.market_stats.tooltip",
-                                                marketLeaderStartPage, ChatFormatting.DARK_PURPLE));
+                if (marketplaceEnabled && marketLeaderStartPage > 0) {
+                        toc.append(Component.literal("   ").withStyle(s -> s.withInsertion("TOC_ICON:market_stats")))
+                                        .append(buildTocEntry(
+                                                        "gui.marketblocks.trade_book.toc.market_stats",
+                                                        "gui.marketblocks.trade_book.toc.market_stats.tooltip",
+                                                        marketLeaderStartPage, ChatFormatting.DARK_PURPLE));
+                }
 
                 // NPC Trends entry
                 toc.append(Component.literal("   ").withStyle(s -> s.withInsertion("TOC_ICON:trends")))
@@ -231,10 +241,14 @@ public class TradeBookItem extends Item {
         private void renderShopEntry(MutableComponent page, ShopDirectorySavedData.ShopEntry shop, boolean canTeleport,
                         Map<String, TradeBookOpenPacket.ShopOfferData> offers, String prefix) {
                 String shopNameFull = ShopDirectorySavedData.formatShopName(shop.shopName(), shop.shopId());
-                String ownerFull = shop.ownerName() != null && !shop.ownerName().isEmpty()
-                                ? shop.ownerName()
-                                : Component.translatable("gui.marketblocks.trade_book.active.unknown_owner")
-                                                .getString();
+                String ownerFull;
+                if (shop.isAdminShop()) {
+                        ownerFull = Component.translatable("marketblocks.jade.status.admin_shop").getString();
+                } else if (shop.ownerName() != null && !shop.ownerName().isEmpty()) {
+                        ownerFull = shop.ownerName();
+                } else {
+                        ownerFull = Component.translatable("gui.marketblocks.trade_book.active.unknown_owner").getString();
+                }
                 String compactSales = formatCompactNumber(shop.totalSales());
 
                 boolean isClosed = shop.isClosed();
@@ -253,7 +267,7 @@ public class TradeBookItem extends Item {
                                 finalStatus = "OUTPUT_FULL";
                 }
 
-                net.minecraft.core.BlockPos pos = shop.pos().pos();
+                BlockPos pos = shop.pos().pos();
                 String dim = shop.pos().dimension().location().toString();
 
                 // Format:
@@ -406,7 +420,7 @@ public class TradeBookItem extends Item {
 
                         boolean saleActive = offer.runtimeState().isSaleActive();
                         double salePercent = offer.runtimeState().salePercent().orElse(0.0);
-                        String payload = String.format(java.util.Locale.US,
+                        String payload = String.format(Locale.US,
                                         "MARKET_TOP_ENTRY||%d||%s||%d||%s||%b||%.2f",
                                         j, resultName, offer.runtimeState().lifetimePurchases(), offerId, saleActive,
                                         salePercent);
@@ -425,11 +439,8 @@ public class TradeBookItem extends Item {
                 NpcEconomySavedData economyData = NpcEconomySavedData.get(player.serverLevel());
                 Map<Item, Double> baseValues = TraderEconomyManager.get().getBaseValues();
 
-                // Include base-value items AND any items with active saturation (recipe-scanned items)
-                java.util.Set<Item> itemSet = new java.util.LinkedHashSet<>(baseValues.keySet());
-                for (Item saturatedItem : economyData.getSaturatedItems()) {
-                        itemSet.add(saturatedItem);
-                }
+                Set<Item> itemSet = new LinkedHashSet<>(baseValues.keySet());
+                itemSet.addAll(economyData.getSaturatedItems());
                 List<Item> allItems = new ArrayList<>(itemSet);
 
                 Map<Item, Double> multiplierCache = new HashMap<>();
@@ -476,14 +487,13 @@ public class TradeBookItem extends Item {
                                         itemName = itemName.substring(0, 12) + "..";
                                 }
 
-                                // Support both base-value and recipe-scanned items
                                 Double baseValObj = baseValues.get(item);
                                 double baseVal;
                                 if (baseValObj != null) {
                                         baseVal = baseValObj;
                                 } else {
                                         Double evaluated = TraderEconomyManager.get().evaluateItem(
-                                                        item, player.serverLevel().getRecipeManager(), player.serverLevel());
+                                                        item, player.serverLevel().getRecipeManager(), null);
                                         baseVal = evaluated != null ? evaluated : 0.0;
                                 }
                                 double currentVal = baseVal * mult;

@@ -32,6 +32,7 @@ public class TraderEconomyManager {
     private final Map<Item, Double> baseValues = new HashMap<>();
     private final Set<Item> blacklist = new HashSet<>();
     private final Map<Item, Double> calculatedCache = new HashMap<>();
+    private final Set<Item> uncalculableCache = new HashSet<>();
     private final List<String> traderNames = new ArrayList<>();
 
     private Path configDir;
@@ -44,6 +45,11 @@ public class TraderEconomyManager {
         return INSTANCE;
     }
 
+    public void clearCache() {
+        calculatedCache.clear();
+        uncalculableCache.clear();
+    }
+
     public void load() {
         try {
             Files.createDirectories(configDir);
@@ -51,8 +57,8 @@ public class TraderEconomyManager {
             loadValues();
             loadBlacklist();
             loadTraderNames();
-            calculatedCache.clear();
-        } catch (IOException e) {
+            clearCache();
+        } catch (Exception e) {
             Constants.LOG.error("Failed to load trader economy config", e);
         }
     }
@@ -159,7 +165,12 @@ public class TraderEconomyManager {
         baseValues.clear();
         JsonObject obj = GSON.fromJson(Files.readString(file), JsonObject.class);
         for (String key : obj.keySet()) {
-            Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(key));
+            ResourceLocation loc = ResourceLocation.tryParse(key);
+            if (loc == null) {
+                Constants.LOG.warn("Invalid item resource location in trader_item_values.json: {}", key);
+                continue;
+            }
+            Item item = BuiltInRegistries.ITEM.get(loc);
             if (item != Items.AIR) {
                 baseValues.put(item, obj.get(key).getAsDouble());
             }
@@ -213,7 +224,12 @@ public class TraderEconomyManager {
         blacklist.clear();
         JsonArray arr = GSON.fromJson(Files.readString(file), JsonArray.class);
         for (JsonElement el : arr) {
-            Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(el.getAsString()));
+            ResourceLocation loc = ResourceLocation.tryParse(el.getAsString());
+            if (loc == null) {
+                Constants.LOG.warn("Invalid item resource location in trader_blacklist.json: {}", el.getAsString());
+                continue;
+            }
+            Item item = BuiltInRegistries.ITEM.get(loc);
             if (item != Items.AIR) {
                 blacklist.add(item);
             }
@@ -296,6 +312,7 @@ public class TraderEconomyManager {
             blacklist.add(item);
         else
             blacklist.remove(item);
+        clearCache();
         save();
     }
 
@@ -309,13 +326,13 @@ public class TraderEconomyManager {
 
     public void setValue(Item item, double value) {
         baseValues.put(item, value);
-        calculatedCache.remove(item);
+        clearCache();
         save();
     }
 
     public void removeValue(Item item) {
         baseValues.remove(item);
-        calculatedCache.remove(item);
+        clearCache();
         save();
     }
 
@@ -324,7 +341,7 @@ public class TraderEconomyManager {
      * Returns null if no value can be found or calculated.
      */
     public Double evaluateItem(Item item, RecipeManager recipeManager, ServerLevel level) {
-        if (isBlacklisted(item))
+        if (isBlacklisted(item) || uncalculableCache.contains(item))
             return null;
 
         Double base = null;
@@ -337,6 +354,8 @@ public class TraderEconomyManager {
             if (calc != null) {
                 calculatedCache.put(item, calc);
                 base = calc;
+            } else {
+                uncalculableCache.add(item);
             }
         }
 
@@ -353,18 +372,15 @@ public class TraderEconomyManager {
     }
 
     private Double calculateFromRecipe(Item target, RecipeManager recipeManager, Set<Item> visited) {
-        if (visited.contains(target))
-            return null; // Prevent infinite loops
-        visited.add(target);
+        if (!visited.add(target)) {
+            return null;
+        }
 
-        // Find a recipe that produces this item
         for (RecipeHolder<?> holder : recipeManager.getRecipes()) {
             if (holder.value() instanceof Recipe<?> recipe) {
-                // Support Crafting, Cooking (Furnace, Blasting, Smoking), and Stonecutting
                 boolean validRecipeType = recipe instanceof CraftingRecipe
                         || recipe instanceof AbstractCookingRecipe
                         || recipe instanceof SingleItemRecipe;
-
                 if (!validRecipeType) {
                     continue;
                 }
@@ -373,15 +389,16 @@ public class TraderEconomyManager {
                 try {
                     resultItem = recipe.getResultItem(null);
                 } catch (Exception e) {
-                    continue; // Skip recipes that require registry access
+                    continue;
                 }
                 if (resultItem != null && resultItem.getItem() == target) {
                     double totalValue = 0;
                     boolean valid = true;
 
                     for (Ingredient ingredient : recipe.getIngredients()) {
-                        if (ingredient.isEmpty())
+                        if (ingredient.isEmpty()) {
                             continue;
+                        }
 
                         ItemStack[] items = ingredient.getItems();
                         if (items.length == 0) {
@@ -389,18 +406,22 @@ public class TraderEconomyManager {
                             break;
                         }
 
-                        // Just take the first item of the ingredient as representative
                         Item ingItem = items[0].getItem();
+                        if (isBlacklisted(ingItem) || uncalculableCache.contains(ingItem)) {
+                            valid = false;
+                            break;
+                        }
 
                         Double ingValue = baseValues.get(ingItem);
                         if (ingValue == null) {
-                            // Recursive calculation
+                            ingValue = calculatedCache.get(ingItem);
+                        }
+                        if (ingValue == null) {
                             ingValue = calculateFromRecipe(ingItem, recipeManager, visited);
                         }
-
                         if (ingValue == null) {
                             valid = false;
-                            break; // Cannot calculate value of this ingredient
+                            break;
                         }
                         totalValue += ingValue;
                     }

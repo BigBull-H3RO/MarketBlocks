@@ -21,22 +21,19 @@ public class ShopBuyerRenderer extends MobRenderer<ShopBuyerEntity, VillagerMode
         super(context, new VillagerModel<>(context.bakeLayer(ModelLayers.WANDERING_TRADER)), 0.5F);
         this.addLayer(new CustomHeadLayer<>(this, context.getModelSet(), context.getItemInHandRenderer()));
         this.addLayer(new CrossedArmsItemLayer<>(this, context.getItemInHandRenderer()));
-        this.addLayer(new RenderLayer<ShopBuyerEntity, VillagerModel<ShopBuyerEntity>>(this) {
+        this.addLayer(new RenderLayer<>(this) {
             @Override
-            public void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, ShopBuyerEntity entity, float limbSwing, float limbSwingAmount, float partialTicks, float ageInTicks, float netHeadYaw, float headPitch) {
-                if (entity.isInvisible()) return;
-                ResourceLocation overlay = null;
-                switch (entity.getTraderRank()) {
-                    case WEALTHY:
-                        overlay = WEALTHY_OVERLAY;
-                        break;
-                    case NOBLE:
-                        overlay = NOBLE_OVERLAY;
-                        break;
-                    case CITIZEN:
-                    default:
-                        break;
+            public void render(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+                    ShopBuyerEntity entity, float limbSwing, float limbSwingAmount, float partialTicks,
+                    float ageInTicks, float netHeadYaw, float headPitch) {
+                if (entity.isInvisible()) {
+                    return;
                 }
+                ResourceLocation overlay = switch (entity.getTraderRank()) {
+                    case WEALTHY -> WEALTHY_OVERLAY;
+                    case NOBLE -> NOBLE_OVERLAY;
+                    case CITIZEN -> null;
+                };
                 if (overlay != null) {
                     renderColoredCutoutModel(this.getParentModel(), overlay, poseStack, bufferSource, packedLight, entity, -1);
                 }
@@ -46,12 +43,16 @@ public class ShopBuyerRenderer extends MobRenderer<ShopBuyerEntity, VillagerMode
 
     @Override
     public ResourceLocation getTextureLocation(ShopBuyerEntity entity) {
-        // Base texture is always the full Wandering Trader robe for all ranks
         return CITIZEN_TEXTURE;
     }
 
     @Override
     protected void scale(ShopBuyerEntity livingEntity, PoseStack poseStack, float partialTickTime) {
         poseStack.scale(0.9375F, 0.9375F, 0.9375F);
+    }
+
+    @Override
+    protected boolean shouldShowName(ShopBuyerEntity entity) {
+        return entity.hasCustomName() && entity == this.entityRenderDispatcher.crosshairPickEntity;
     }
 }

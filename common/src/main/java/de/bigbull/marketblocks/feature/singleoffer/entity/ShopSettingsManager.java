@@ -80,7 +80,7 @@ public class ShopSettingsManager {
                         : TradeStandConfig.TRADESTAND_DEFAULT_PURCHASE_SOUND.get(),
                 isMarketCrate ? MarketCrateConfig.MARKETCRATE_DEFAULT_IS_CLOSED.get()
                         : TradeStandConfig.TRADESTAND_DEFAULT_IS_CLOSED.get(),
-                ShopCategory.NONE);
+                ShopCategory.GENERAL);
     }
 
     public static VillagerSettings createDefaultVillagerSettings(boolean isMarketCrate) {

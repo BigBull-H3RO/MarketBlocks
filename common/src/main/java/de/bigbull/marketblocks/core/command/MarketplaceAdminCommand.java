@@ -43,6 +43,7 @@ import net.minecraft.world.phys.Vec3;
  * <ul>
  * <li>{@code editmode [true|false]} - toggles global edit mode</li>
  * <li>{@code reload} - reloads marketplace configurations from disk</li>
+ * <li>{@code traderdebug value <item>} - prints the Trader NPC valuation of an item</li>
  * <li>{@code resetlimits <player>} - resets lifetime and stock limits for a
  * player</li>
  * <li>{@code marketplace link [name] [tp_pos]} - links a block to the
@@ -191,6 +192,7 @@ public final class MarketplaceAdminCommand {
                                                                                         true);
                                                         return 1;
                                                 }))
+                                .then(TraderDebugCommand.build())
                                 .then(Commands.literal("resetlimits")
                                                 .then(Commands.argument("player", EntityArgument.player())
                                                                 .executes(context -> {
