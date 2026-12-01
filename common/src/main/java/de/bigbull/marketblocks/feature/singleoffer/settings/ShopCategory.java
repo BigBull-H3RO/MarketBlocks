@@ -1,8 +1,7 @@
 package de.bigbull.marketblocks.feature.singleoffer.settings;
 
 /**
- * Represents the classification category of a SingleOfferShop.
- * Used for filtering shops in the shop directory and search commands.
+ * Classification category for a single-offer shop.
  */
 public enum ShopCategory {
     GENERAL("general"),
@@ -19,19 +18,10 @@ public enum ShopCategory {
         this.id = id;
     }
 
-    /**
-     * @return The internal string identifier of the category.
-     */
     public String getId() {
         return id;
     }
 
-    /**
-     * Retrieves a {@link ShopCategory} by its string identifier.
-     *
-     * @param id The identifier to match.
-     * @return The matching category, or {@link #GENERAL} if not found.
-     */
     public static ShopCategory fromId(String id) {
         for (ShopCategory category : values()) {
             if (category.getId().equalsIgnoreCase(id)) {
@@ -41,11 +31,6 @@ public enum ShopCategory {
         return GENERAL;
     }
 
-    /**
-     * Cycles to the next category in the enum sequence.
-     *
-     * @return The next {@link ShopCategory}.
-     */
     public ShopCategory next() {
         return values()[(this.ordinal() + 1) % values().length];
     }

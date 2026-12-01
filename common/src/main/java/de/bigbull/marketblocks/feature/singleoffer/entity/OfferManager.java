@@ -29,9 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Manages the offer logic for a single-offer shop block entity.
- * Handles offer creation, validation, affordability checks, and bulk purchase
- * execution.
+ * Manages offer creation, validation, and purchase execution for a single-offer shop.
  */
 public class OfferManager {
     private final SingleOfferShopBlockEntity shopEntity;
@@ -40,16 +38,12 @@ public class OfferManager {
         this.shopEntity = shopEntity;
     }
 
-    public SingleOfferShopBlockEntity shopEntity() {
-        return shopEntity;
-    }
-
     private static final int PAYMENT_SLOT_COUNT = 2;
     private static final int RESULT_SLOT_INDEX = 2;
     private static final int TOTAL_OFFER_SLOTS = 3;
 
-    private static final int BATCH_WINDOW_TICKS = 40; // 2 seconds delay
-    private static final int MAX_BATCH_TICKS = 100;   // 5 seconds max window
+    private static final int BATCH_WINDOW_TICKS = 40;
+    private static final int MAX_BATCH_TICKS = 100;
 
     private static class PendingPurchaseNotification {
         private final UUID buyerId;
@@ -97,8 +91,8 @@ public class OfferManager {
 
     private PendingPurchaseNotification pendingPurchase;
 
-    public record OfferValidation(boolean valid, String errorKey) {
-        public static final OfferValidation VALID = new OfferValidation(true, null);
+    private record OfferValidation(boolean valid, String errorKey) {
+        private static final OfferValidation VALID = new OfferValidation(true, null);
     }
 
     public boolean applyOffer(ServerPlayer player, ItemStack payment1, ItemStack payment2, ItemStack result) {
@@ -110,7 +104,7 @@ public class OfferManager {
 
         if (!shopEntity.isAdminShopEnabled() && shopEntity.getOwnerId() == null) {
             shopEntity.setOwner(player);
-            shopEntity.lockAdjacentChests();
+            shopEntity.invalidateActiveIoNeighbors();
         }
 
         ItemStack[] slotCopies = copyOfferSlotsFromShop();
@@ -286,34 +280,13 @@ public class OfferManager {
 
         int inStock = adminShop ? Integer.MAX_VALUE : inv.countMatchingInput(result, true) / result.getCount();
 
-        int actualAmount = Math.min(maxAmount, Math.min(affordable, inStock));
-        if (actualAmount <= 0)
-            return 0;
-
-        int validAmount = adminShop ? actualAmount
-                : (actualAmount == 1 ? (inv.hasOutputSpace(p1, p2) ? 1 : 0)
-                        : inv.simulateOutputSpace(p1, p2, actualAmount));
-        actualAmount = validAmount;
-
+        int actualAmount = resolveAvailableTradeCount(Math.min(maxAmount, Math.min(affordable, inStock)), adminShop, inv, p1, p2);
         if (actualAmount <= 0) {
-            if (!adminShop)
-                inv.updateOutputFullness();
             return 0;
         }
 
         executeTrades(p1, p2, result, actualAmount, adminShop, inv);
-
-        shopEntity.incrementTotalSales(actualAmount);
-        shopEntity.incrementVisualPurchaseCounter(actualAmount);
-        shopEntity.playPurchaseXpSound(actualAmount);
-
-        appendTransactionEntry(resolveBuyerIdentity(buyer), p1, p2, result, actualAmount, shiftPurchase);
-
-        shopEntity.sync();
-        shopEntity.triggerRedstonePulse();
-        shopEntity.updateOfferSlot();
-
-        triggerNotifications(buyerIdentity, result, actualAmount, adminShop, inv, p1, p2);
+        finalizePurchase(buyerIdentity, p1, p2, result, actualAmount, shiftPurchase, adminShop, inv);
 
         int totalItemsBought = actualAmount * result.getCount();
 
@@ -331,16 +304,11 @@ public class OfferManager {
         }
 
         ServerPlayer serverBuyer = resolveServerBuyer(buyer);
-
         if (serverBuyer != null && totalItemsBought >= 64) {
             RegistriesInit.SHOP_WHOLESALER_TRIGGER.get().trigger(serverBuyer);
         }
 
         return actualAmount;
-    }
-
-    public int processNpcPurchase() {
-        return processNpcPurchase(1, "Shop Buyer");
     }
 
     public int processNpcPurchase(int maxQuantity, String buyerName) {
@@ -355,51 +323,59 @@ public class OfferManager {
         ItemStack p1 = shopEntity.getOfferPayment1();
         ItemStack p2 = shopEntity.getOfferPayment2();
         ItemStack result = shopEntity.getOfferResult();
-
         if (result.isEmpty())
             return 0;
 
         int inStock = adminShop ? maxQuantity : inv.countMatchingInput(result, true) / result.getCount();
-        int desiredAmount = Math.min(maxQuantity, inStock);
-        if (desiredAmount <= 0)
-            return 0;
-
-        int actualAmount = adminShop ? desiredAmount
-                : (desiredAmount == 1 ? (inv.hasOutputSpace(p1, p2) ? 1 : 0)
-                        : inv.simulateOutputSpace(p1, p2, desiredAmount));
+        int actualAmount = resolveAvailableTradeCount(Math.min(maxQuantity, inStock), adminShop, inv, p1, p2);
         if (actualAmount <= 0) {
-            if (!adminShop)
-                inv.updateOutputFullness();
             return 0;
         }
 
         if (!adminShop) {
-            ItemStack totalResult = multiplyStackForTrades(result, actualAmount);
-            inv.removeFromInput(totalResult);
+            inv.removeFromInput(multiplyStackForTrades(result, actualAmount));
             inv.addToOutputBatched(p1, actualAmount);
             inv.addToOutputBatched(p2, actualAmount);
         }
 
+        String finalBuyerName = (buyerName != null && !buyerName.isBlank()) ? buyerName : "Shop Buyer";
+        BuyerIdentity buyerIdentity = new BuyerIdentity(new UUID(0L, 0L), finalBuyerName);
+        finalizePurchase(buyerIdentity, p1, p2, result, actualAmount, false, adminShop, inv);
+
+        if (shopEntity.getLevel() instanceof ServerLevel serverLevel) {
+            NpcEconomySavedData.get(serverLevel).registerSale(result.getItem(), actualAmount * result.getCount(), serverLevel);
+        }
+
+        return actualAmount;
+    }
+
+    private int resolveAvailableTradeCount(int desiredAmount, boolean adminShop, ShopInventoryManager inv,
+            ItemStack p1, ItemStack p2) {
+        if (desiredAmount <= 0) {
+            return 0;
+        }
+        int validAmount = adminShop ? desiredAmount
+                : (desiredAmount == 1 ? (inv.hasOutputSpace(p1, p2) ? 1 : 0)
+                        : inv.simulateOutputSpace(p1, p2, desiredAmount));
+        if (validAmount <= 0 && !adminShop) {
+            inv.updateOutputFullness();
+        }
+        return validAmount;
+    }
+
+    private void finalizePurchase(@Nullable BuyerIdentity buyerIdentity, ItemStack p1, ItemStack p2, ItemStack result,
+            int actualAmount, boolean shiftPurchase, boolean adminShop, ShopInventoryManager inv) {
         shopEntity.incrementTotalSales(actualAmount);
         shopEntity.incrementVisualPurchaseCounter(actualAmount);
         shopEntity.playPurchaseXpSound(actualAmount);
 
-        String finalBuyerName = (buyerName != null && !buyerName.isBlank()) ? buyerName : "Shop Buyer";
-        BuyerIdentity buyerIdentity = new BuyerIdentity(new UUID(0L, 0L), finalBuyerName);
-        appendTransactionEntry(buyerIdentity, p1, p2, result, actualAmount, false);
+        appendTransactionEntry(buyerIdentity, p1, p2, result, actualAmount, shiftPurchase);
 
         shopEntity.sync();
         shopEntity.triggerRedstonePulse();
         shopEntity.updateOfferSlot();
 
         triggerNotifications(buyerIdentity, result, actualAmount, adminShop, inv, p1, p2);
-
-        if (shopEntity.getLevel() instanceof ServerLevel serverLevel) {
-            int totalPurchasedItems = actualAmount * result.getCount();
-            NpcEconomySavedData.get(serverLevel).registerSale(result.getItem(), totalPurchasedItems, serverLevel);
-        }
-
-        return actualAmount;
     }
 
     private void triggerNotifications(@Nullable BuyerIdentity buyer, ItemStack result, int tradeCount,
@@ -487,7 +463,6 @@ public class OfferManager {
             return;
         }
 
-        // 1. Owner notification
         if (notification.notifyOwner) {
             String shopName = shopEntity.getGeneralSettings().shopName();
             if (shopName == null || shopName.isEmpty())
@@ -500,7 +475,6 @@ public class OfferManager {
             sendToOwners(serverLevel, notification.notifyCoOwners, msg);
         }
 
-        // 2. Wholesaler advancement check for accumulated items
         if (notification.isPlayerBuyer && notification.buyerId != null && notification.totalCount >= 64) {
             ServerPlayer serverBuyer = serverLevel.getServer().getPlayerList().getPlayer(notification.buyerId);
             if (serverBuyer != null) {
@@ -508,7 +482,6 @@ public class OfferManager {
             }
         }
 
-        // 3. Buyer chat message & server broadcast
         if (notification.isPlayerBuyer && notification.notifyBuyer && SingleOfferConfig.BUYER_CHAT_MESSAGE.get()) {
             ServerPlayer serverBuyer = notification.buyerId != null
                     ? serverLevel.getServer().getPlayerList().getPlayer(notification.buyerId)
@@ -639,13 +612,13 @@ public class OfferManager {
                 serverLevel.dimension(),
                 shopEntity.getBlockPos(),
                 entry,
-                100);
+                ShopTransactionLogSavedData.DEFAULT_MAX_ENTRIES_PER_SHOP);
     }
 
     private record BuyerIdentity(UUID uuid, String name) {
     }
 
-        private @Nullable ServerPlayer resolveServerBuyer(@Nullable Player directBuyer) {
+    private @Nullable ServerPlayer resolveServerBuyer(@Nullable Player directBuyer) {
         if (directBuyer instanceof ServerPlayer serverBuyer) {
             return serverBuyer;
         }
@@ -659,7 +632,7 @@ public class OfferManager {
         return null;
     }
 
-private @Nullable BuyerIdentity resolveBuyerIdentity(@Nullable Player directBuyer) {
+    private @Nullable BuyerIdentity resolveBuyerIdentity(@Nullable Player directBuyer) {
         if (directBuyer != null) {
             return new BuyerIdentity(directBuyer.getUUID(), directBuyer.getGameProfile().getName());
         }

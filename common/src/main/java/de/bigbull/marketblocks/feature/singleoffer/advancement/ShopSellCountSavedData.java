@@ -13,8 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Persistent per-player sell count tracker for the "Trade Tycoon" advancement.
- * Stored per-world so the count survives server restarts.
+ * Stores per-player cumulative shop sales for advancement tracking.
  */
 public class ShopSellCountSavedData extends SavedData {
     public static final String DATA_NAME = Constants.MOD_ID + "_sell_counts";
@@ -30,17 +29,10 @@ public class ShopSellCountSavedData extends SavedData {
                 DATA_NAME);
     }
 
-    /**
-     * Increments the sell count for the given player and returns the new total.
-     */
     public int incrementAndGet(UUID playerId, int amount) {
         int newCount = sellCounts.merge(playerId, amount, Integer::sum);
         setDirty();
         return newCount;
-    }
-
-    public int getCount(UUID playerId) {
-        return sellCounts.getOrDefault(playerId, 0);
     }
 
     @Override

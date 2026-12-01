@@ -1,58 +1,56 @@
 package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 
-import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.Font;
-import net.minecraft.Util;
-
-import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Pair;
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.client.gui.AdminModeToggleButton;
+import de.bigbull.marketblocks.client.gui.CustomSlider;
+import de.bigbull.marketblocks.client.gui.GuiConstants;
+import de.bigbull.marketblocks.client.gui.IconButton;
+import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
-import de.bigbull.marketblocks.network.NetworkHandler;
+import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
+import de.bigbull.marketblocks.feature.singleoffer.block.ShopVisualType;
+import de.bigbull.marketblocks.feature.singleoffer.entity.ShopSettingsManager;
+import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
+import de.bigbull.marketblocks.feature.singleoffer.menu.ShopTab;
+import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
 import de.bigbull.marketblocks.feature.singleoffer.network.AutoFillPaymentPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.ClearTransactionLogPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.CreateOfferPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.DeleteOfferPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.UpdateSettingsPacket;
-import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
-import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
-import de.bigbull.marketblocks.feature.singleoffer.entity.ShopSettingsManager;
-import de.bigbull.marketblocks.feature.singleoffer.block.ShopVisualType;
-import de.bigbull.marketblocks.feature.singleoffer.menu.ShopTab;
-import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
-import de.bigbull.marketblocks.feature.visual.npc.ShopVisualPlacementValidator;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode;
-import de.bigbull.marketblocks.feature.singleoffer.settings.IoSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.GeneralSettings;
+import de.bigbull.marketblocks.feature.singleoffer.settings.IoSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.NotificationSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.OfferItemSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.VillagerSettings;
+import de.bigbull.marketblocks.feature.visual.npc.ShopVisualPlacementValidator;
 import de.bigbull.marketblocks.feature.visual.npc.VisualNpcPlacementResult;
-import de.bigbull.marketblocks.client.gui.AdminModeToggleButton;
-import de.bigbull.marketblocks.client.gui.GuiConstants;
-import de.bigbull.marketblocks.client.gui.IconButton;
-import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
- * Main GUI screen for the single-offer shop.
- * Handles the display of the offer, inventory, log, and settings tabs.
+ * Main container screen for the single-offer shop.
  */
 public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleOfferShopMenu> {
     private static final ResourceLocation OFFERS_BG = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
@@ -99,15 +97,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private boolean lastHasOffer;
     private int lastMenuFlags;
     private boolean lastAdminShop;
-    private SettingsCategory activeSettingsCategory = getFirstEnabledCategory();
-
-    private static SettingsCategory getFirstEnabledCategory() {
-        for (SettingsCategory cat : SettingsCategory.values()) {
-            if (cat.isEnabled())
-                return cat;
-        }
-        return SettingsCategory.GENERAL;
-    }
+    private SettingsCategory activeSettingsCategory = SettingsCategory.GENERAL;
 
     private OfferTemplateButton offerButton;
     private EditBox nameField;
@@ -116,8 +106,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
 
     private List<IconButton> categoryTabs = new ArrayList<>();
 
-    private boolean saved;
-    private String originalName;
     private GeneralSettings originalGeneral;
     private VillagerSettings originalVillager;
     private OfferItemSettings originalOfferItem;
@@ -263,7 +251,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private void buildCurrentTabUI() {
         switch (menu.getActiveTab()) {
             case OFFERS -> buildOffersUI();
-            case INVENTORY -> buildInventoryUI();
+            case INVENTORY -> {
+            }
             case SETTINGS -> buildSettingsUI();
             case LOG -> buildLogUI();
         }
@@ -292,9 +281,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         }
     }
 
-    private void buildInventoryUI() {
-    }
-
     private void buildLogUI() {
         if (menu.isPrimaryOwner()) {
             addRenderableWidget(new IconButton(
@@ -313,8 +299,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private void buildSettingsUI() {
         SingleOfferShopBlockEntity be = menu.getBlockEntity();
 
-        if (originalName == null)
-            originalName = be.getShopName();
         ensureSettingsDrafts(be);
         visualPlacementResult = resolveVisualPlacementResult(be);
 
@@ -329,43 +313,36 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                     this::switchSettingsCategory);
         } else {
             categoryTabs.clear();
-            activeSettingsCategory = getFirstEnabledCategory();
+            activeSettingsCategory = SettingsCategory.GENERAL;
         }
+
+        nameField = null;
+        npcNameField = null;
+        playerSkinNameField = null;
 
         switch (activeSettingsCategory) {
             case GENERAL -> {
-                nameField = isOwner ? SingleOfferSettingsSections.buildGeneralSection(this, generalDraft, this::markDirty) : null;
-                npcNameField = null;
-                playerSkinNameField = null;
+                if (isOwner) {
+                    nameField = SingleOfferSettingsSections.buildGeneralSection(this, generalDraft, this::markDirty);
+                }
                 if (canToggleAdminShop) {
                     buildAdminShopToggleButton(be);
                 }
             }
             case IO -> {
-                nameField = null;
-                npcNameField = null;
-                playerSkinNameField = null;
                 if (isOwner) {
                     SingleOfferSettingsSections.buildIoSection(this, ioDraft, this::markDirty);
                 }
             }
             case VILLAGER -> {
-                nameField = null;
                 if (isOwner) {
                     SingleOfferSettingsSections.VillagerSectionWidgets widgets = SingleOfferSettingsSections
-                            .buildVillagerSection(this, villagerDraft, visualPlacementResult, this::markDirty,
-                                    this::rebuildUI);
+                            .buildVillagerSection(this, villagerDraft, visualPlacementResult, this::markDirty);
                     npcNameField = widgets.npcNameField();
                     playerSkinNameField = widgets.playerSkinNameField();
-                } else {
-                    npcNameField = null;
-                    playerSkinNameField = null;
                 }
             }
             case VISUALS -> {
-                nameField = null;
-                npcNameField = null;
-                playerSkinNameField = null;
                 if (isOwner) {
                     ShopVisualType visualType = ShopVisualType.from(be.getBlockState().getBlock());
                     if (visualType != ShopVisualType.UNKNOWN) {
@@ -375,20 +352,13 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                 }
             }
             case ACCESS -> {
-                nameField = null;
-                npcNameField = null;
-                playerSkinNameField = null;
                 if (menu.isPrimaryOwner()) {
                     SingleOfferSettingsSections.buildAccessSection(this, accessDraft, ownerListPanel,
-                            menu.isPrimaryOwner(), this::saveListPanelToDraft, this::rebuildUI, this::markDirty);
+                            true, this::saveListPanelToDraft, this::rebuildUI, this::markDirty);
                 }
             }
-            case NOTIFICATIONS -> {
-                nameField = null;
-                npcNameField = null;
-                playerSkinNameField = null;
-                buildSettingsNotificationSection(be);
-            }
+            case NOTIFICATIONS -> SingleOfferSettingsSections.buildNotificationSection(
+                    this, notificationDraft, this::markDirty);
         }
 
         if (isOwner) {
@@ -412,40 +382,18 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
 
     private void resetCurrentCategorySettings() {
         SingleOfferShopBlockEntity be = menu.getBlockEntity();
-        ShopSettingsManager sm = be != null ? be.getSettingsManager() : null;
-        boolean isMarketCrate = sm != null ? sm.isMarketCrate()
-                : (be != null && ShopVisualType.from(be.getBlockState().getBlock()) == ShopVisualType.MARKET_CRATE);
+        ShopSettingsManager sm = be.getSettingsManager();
 
         switch (activeSettingsCategory) {
             case GENERAL -> {
-                GeneralSettings def = sm != null ? sm.createDefaultGeneralSettings()
-                        : ShopSettingsManager.createDefaultGeneralSettings(isMarketCrate);
-                generalDraft = new GeneralSettings.Draft(def);
-                if (nameField != null) {
-                    nameField.setValue(def.shopName());
-                }
+                generalDraft = new GeneralSettings.Draft(sm.createDefaultGeneralSettings());
                 if (accessDraft != null && originalAccess != null) {
                     accessDraft.setAdminShopEnabled(originalAccess.adminShopEnabled());
                 }
             }
-            case IO -> {
-                IoSettings def = sm != null ? sm.createDefaultIoSettings()
-                        : ShopSettingsManager.createDefaultIoSettings(isMarketCrate);
-                ioDraft = new IoSettings.Draft(def);
-            }
-            case VILLAGER -> {
-                VillagerSettings def = sm != null ? sm.createDefaultVillagerSettings()
-                        : ShopSettingsManager.createDefaultVillagerSettings(isMarketCrate);
-                villagerDraft = new VillagerSettings.Draft(def);
-                if (npcNameField != null) {
-                    npcNameField.setValue(def.npcName());
-                }
-            }
-            case VISUALS -> {
-                OfferItemSettings def = sm != null ? sm.createDefaultOfferItemSettings()
-                        : ShopSettingsManager.createDefaultOfferItemSettings(isMarketCrate);
-                offerItemDraft = new OfferItemSettings.Draft(def);
-            }
+            case IO -> ioDraft = new IoSettings.Draft(sm.createDefaultIoSettings());
+            case VILLAGER -> villagerDraft = new VillagerSettings.Draft(sm.createDefaultVillagerSettings());
+            case VISUALS -> offerItemDraft = new OfferItemSettings.Draft(sm.createDefaultOfferItemSettings());
             case ACCESS -> {
                 if (!menu.isPrimaryOwner()) {
                     return;
@@ -457,11 +405,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                         adminEnabled, ownerId, ownerName, Map.of(), AccessMode.WHITELIST, Map.of()));
                 ownerListPanel.clearData();
             }
-            case NOTIFICATIONS -> {
-                NotificationSettings def = sm != null ? sm.createDefaultNotificationSettings()
-                        : ShopSettingsManager.createDefaultNotificationSettings(isMarketCrate);
-                notificationDraft = new NotificationSettings.Draft(def);
-            }
+            case NOTIFICATIONS -> notificationDraft = new NotificationSettings.Draft(sm.createDefaultNotificationSettings());
         }
         markDirty();
         rebuildUI();
@@ -470,12 +414,15 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private void buildSaveButton(SingleOfferShopBlockEntity be) {
         saveButton = addRenderableWidget(Button.builder(Component.translatable("gui.marketblocks.save"), b -> {
             ensureSettingsDrafts(be);
-            if (nameField != null)
+            if (nameField != null) {
                 generalDraft.setShopName(nameField.getValue());
-            if (npcNameField != null)
+            }
+            if (npcNameField != null) {
                 villagerDraft.setNpcName(npcNameField.getValue());
-            if (playerSkinNameField != null)
+            }
+            if (playerSkinNameField != null) {
                 villagerDraft.setPlayerSkinName(playerSkinNameField.getValue());
+            }
 
             GeneralSettings general = generalDraft.toSettings();
             VillagerSettings villager = villagerDraft.toSettings();
@@ -487,8 +434,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             }
 
             AccessSettings access = accessDraft.toSettings();
-            NotificationSettings notifications = notificationDraft
-                    .toSettings();
+            NotificationSettings notifications = notificationDraft.toSettings();
 
             be.setGeneralSettings(general, false);
             be.setVillagerSettings(villager, false);
@@ -500,14 +446,12 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             NetworkHandler.sendToServer(new UpdateSettingsPacket(
                     be.getBlockPos(), io, general, villager, offerItem, access, notifications));
 
-            originalName = general.shopName();
             originalGeneral = general;
             originalVillager = villager;
             originalOfferItem = offerItem;
             originalIo = io;
             originalAccess = access;
             originalNotification = notifications;
-            saved = true;
             lastAdminShop = be.isAdminShopEnabled();
             lastSettingsVersion = be.getSettingsVersion();
             updateSaveButtonState();
@@ -517,30 +461,31 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void saveListPanelToDraft() {
-        if (!menu.isPrimaryOwner() || ownerListPanel == null || accessDraft == null)
+        if (!menu.isPrimaryOwner() || accessDraft == null) {
             return;
+        }
         ownerListPanel.flushToDraft(accessDraft);
-    }
-
-    private void buildSettingsNotificationSection(SingleOfferShopBlockEntity be) {
-        SingleOfferSettingsSections.buildNotificationSection(this, notificationDraft, this::markDirty);
     }
 
     private void switchSettingsCategory(SettingsCategory category) {
         if (!menu.isPrimaryOwner() && category == SettingsCategory.ACCESS) {
             return;
         }
-        if (activeSettingsCategory == category)
+        if (activeSettingsCategory == category) {
             return;
+        }
         if (activeSettingsCategory == SettingsCategory.ACCESS) {
             saveListPanelToDraft();
         }
-        if (generalDraft != null && nameField != null)
+        if (generalDraft != null && nameField != null) {
             generalDraft.setShopName(nameField.getValue());
-        if (villagerDraft != null && npcNameField != null)
+        }
+        if (villagerDraft != null && npcNameField != null) {
             villagerDraft.setNpcName(npcNameField.getValue());
-        if (villagerDraft != null && playerSkinNameField != null)
+        }
+        if (villagerDraft != null && playerSkinNameField != null) {
             villagerDraft.setPlayerSkinName(playerSkinNameField.getValue());
+        }
         activeSettingsCategory = category;
         rebuildUI();
     }
@@ -609,8 +554,9 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void syncServerSettings(SingleOfferShopBlockEntity be) {
-        if (be == null)
+        if (be == null) {
             return;
+        }
 
         boolean nameFocused = nameField != null && nameField.isFocused();
         boolean npcNameFocused = npcNameField != null && npcNameField.isFocused();
@@ -623,7 +569,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         boolean hadAccessChanges = hasUnsavedChangesInAccess();
         boolean hadNotificationChanges = hasUnsavedChangesInNotification();
 
-        // 1. General Settings
         GeneralSettings serverGeneral = be.getGeneralSettings();
         if (generalDraft == null || !hadGeneralChanges) {
             generalDraft = new GeneralSettings.Draft(serverGeneral);
@@ -634,9 +579,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             }
         }
         originalGeneral = serverGeneral;
-        originalName = serverGeneral.shopName();
 
-        // 2. Villager Settings
         VillagerSettings serverVillager = be.getVillagerSettings();
         if (villagerDraft == null || !hadVillagerChanges) {
             villagerDraft = new VillagerSettings.Draft(serverVillager);
@@ -653,26 +596,22 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         }
         originalVillager = serverVillager;
 
-        // 3. OfferItem Settings
         originalOfferItem = be.getOfferItemSettings();
         if (offerItemDraft == null || !hadOfferItemChanges) {
             offerItemDraft = new OfferItemSettings.Draft(originalOfferItem);
         }
 
-        // 4. Io Settings
         originalIo = be.getIoSettings();
         if (ioDraft == null || !hadIoChanges) {
             ioDraft = new IoSettings.Draft(originalIo);
         }
 
-        // 5. Access Settings
         originalAccess = be.getAccessSettings();
         if (accessDraft == null || !hadAccessChanges) {
             accessDraft = new AccessSettings.Draft(originalAccess);
             ownerListPanel.syncWithDraft(accessDraft);
         }
 
-        // 6. Notification Settings
         originalNotification = be.getNotificationSettings();
         if (notificationDraft == null || !hadNotificationChanges) {
             notificationDraft = new NotificationSettings.Draft(originalNotification);
@@ -697,7 +636,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void markDirty() {
-        saved = false;
         updateSaveButtonState();
     }
 
@@ -714,12 +652,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         originalIo = null;
         originalAccess = null;
         originalNotification = null;
-        originalName = null;
         nameField = null;
         npcNameField = null;
         playerSkinNameField = null;
         ownerListPanel.clearData();
-        saved = false;
         updateSaveButtonState();
     }
 
@@ -742,12 +678,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void buildAdminShopToggleButton(SingleOfferShopBlockEntity be) {
-        int x = leftPos + 12;
-        int y = topPos + 120;
-        int w = 152;
-        int h = 18;
         boolean initial = accessDraft != null ? accessDraft.adminShopEnabled() : be.isAdminShopEnabled();
-        addSettingsWidget(new AdminModeToggleButton(x, y, w, h, font, initial, (btn, next) -> {
+        addSettingsWidget(new AdminModeToggleButton(leftPos + 12, topPos + 120, 152, 18, font, initial, (btn, next) -> {
             if (accessDraft != null) {
                 accessDraft.setAdminShopEnabled(next);
                 if (!next && accessDraft.ownerId() == null && minecraft != null && minecraft.player != null) {
@@ -804,8 +736,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                 Component fullTitle = (name != null && !name.isEmpty()) ? Component.literal(name)
                         : be.getBlockState().getBlock().getName();
                 int badgeW = font.width(Component.translatable("gui.marketblocks.admin_shop.badge")) + 8;
-                int maxTitleW = showAdminBadge ? (imageWidth - badgeW - 8 - 8 - 4)
-                        : (!menu.isOwner() && hasOwner ? (imageWidth - OWNER_HEAD_X_OFFSET - 8 - 4)
+                int maxTitleW = showAdminBadge ? (imageWidth - badgeW - 20)
+                        : (!menu.isOwner() && hasOwner ? (imageWidth - OWNER_HEAD_X_OFFSET - 12)
                                 : (imageWidth - 16));
                 if (font.width(fullTitle) > maxTitleW && isHovering(8, 6, maxTitleW, font.lineHeight, mouseX, mouseY)) {
                     graphics.renderTooltip(font, fullTitle, mouseX, mouseY);
@@ -818,8 +750,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                     } else if (!be.isAdminShopEnabled()) {
                         if (!be.hasResultItemInInput(false)) {
                             graphics.renderTooltip(font, Component.translatable("gui.marketblocks.out_of_stock"),
-                                    mouseX,
-                                    mouseY);
+                                    mouseX, mouseY);
                         } else if (be.isOutputSpaceMissing()) {
                             graphics.renderTooltip(font, Component.translatable("gui.marketblocks.output_full"), mouseX,
                                     mouseY);
@@ -832,8 +763,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                     menu.getTransactionLogEntries());
 
             int count = menu.getTransactionLogEntries().size();
-            int numW = font.width(String.valueOf(count));
-            int badgeW = Math.max(18, numW + 8);
+            int badgeW = Math.max(18, font.width(String.valueOf(count)) + 8);
             int badgeH = 14;
             int badgeX = imageWidth - 7 - badgeW;
             int badgeY = imageHeight - 21;
@@ -849,8 +779,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
 
     @Override
     public boolean keyPressed(int pKeyCode, int pScanCode, int pModifiers) {
-        if (this.getFocused() instanceof EditBox editBox
-                && editBox.canConsumeInput()) {
+        if (this.getFocused() instanceof EditBox editBox && editBox.canConsumeInput()) {
             if (pKeyCode == 256) {
                 this.setFocused(null);
                 return true;
@@ -948,38 +877,51 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             }
         }
 
-        if (activeSettingsCategory == SettingsCategory.ACCESS && menu.isPrimaryOwner()) {
-            SingleOfferSettingsSections.renderAccessBg(graphics, font, leftPos, topPos,
-                    ownerListPanel.getListMode(),
-                    accessDraft != null ? accessDraft.accessMode() : AccessMode.WHITELIST,
-                    ownerListPanel.collectSelectedOwners().size(),
-                    SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get());
-            ownerListPanel.renderBackground(graphics, font, leftPos, topPos, mouseX, mouseY);
+        if (activeSettingsCategory == null) {
+            return;
         }
 
-        if (menu.isOwner() && activeSettingsCategory == SettingsCategory.GENERAL) {
-            SingleOfferSettingsSections.renderGeneralBg(graphics, font, leftPos, topPos);
-        }
-
-        if (menu.isOwner() && activeSettingsCategory == SettingsCategory.VILLAGER) {
-            boolean enabled = villagerDraft != null && villagerDraft.npcEnabled();
-            boolean canSpawn = visualPlacementResult == null || visualPlacementResult.canSpawn();
-            SingleOfferSettingsSections.renderVillagerBg(graphics, font, leftPos, topPos, enabled, canSpawn);
-        }
-
-        if (menu.isOwner() && activeSettingsCategory == SettingsCategory.VISUALS) {
-            ShopVisualType visualType = ShopVisualType.from(menu.getBlockEntity().getBlockState().getBlock());
-            boolean enabled = offerItemDraft != null && offerItemDraft.visible();
-            SingleOfferSettingsSections.renderVisualsBg(graphics, font, visualType, leftPos, topPos, enabled);
-        }
-
-        if (menu.isOwner() && activeSettingsCategory == SettingsCategory.NOTIFICATIONS) {
-            SingleOfferSettingsSections.renderNotificationsBg(graphics, font, leftPos, topPos);
-        }
-
-        if (menu.isOwner() && activeSettingsCategory == SettingsCategory.IO) {
-            boolean enabled = ioDraft != null && ioDraft.allowIo();
-            SingleOfferSettingsSections.renderIoBg(graphics, font, leftPos, topPos, enabled);
+        switch (activeSettingsCategory) {
+            case GENERAL -> {
+                if (menu.isOwner()) {
+                    SingleOfferSettingsSections.renderGeneralBg(graphics, font, leftPos, topPos);
+                }
+            }
+            case IO -> {
+                if (menu.isOwner()) {
+                    SingleOfferSettingsSections.renderIoBg(graphics, font, leftPos, topPos,
+                            ioDraft != null && ioDraft.allowIo());
+                }
+            }
+            case VILLAGER -> {
+                if (menu.isOwner()) {
+                    boolean enabled = villagerDraft != null && villagerDraft.npcEnabled();
+                    boolean canSpawn = visualPlacementResult == null || visualPlacementResult.canSpawn();
+                    SingleOfferSettingsSections.renderVillagerBg(graphics, font, leftPos, topPos, enabled, canSpawn);
+                }
+            }
+            case VISUALS -> {
+                if (menu.isOwner()) {
+                    ShopVisualType visualType = ShopVisualType.from(menu.getBlockEntity().getBlockState().getBlock());
+                    SingleOfferSettingsSections.renderVisualsBg(graphics, font, visualType, leftPos, topPos,
+                            offerItemDraft != null && offerItemDraft.visible());
+                }
+            }
+            case ACCESS -> {
+                if (menu.isPrimaryOwner()) {
+                    SingleOfferSettingsSections.renderAccessBg(graphics, font, leftPos, topPos,
+                            ownerListPanel.getListMode(),
+                            accessDraft != null ? accessDraft.accessMode() : AccessMode.WHITELIST,
+                            ownerListPanel.countSelectedOwners(),
+                            SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get());
+                    ownerListPanel.renderBackground(graphics, font, leftPos, topPos, mouseX, mouseY);
+                }
+            }
+            case NOTIFICATIONS -> {
+                if (menu.isOwner()) {
+                    SingleOfferSettingsSections.renderNotificationsBg(graphics, font, leftPos, topPos);
+                }
+            }
         }
     }
 
@@ -1023,11 +965,11 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH, 0xFF8A38D0);
             graphics.fill(badgeX + 1, badgeY + 1, badgeX + badgeW - 1, badgeY + badgeH - 1, 0xFF2E1840);
             graphics.drawString(font, badgeText, badgeX + 4, badgeY + 2, 0xFFE0A0FF, false);
-            maxTitleWidth = badgeX - 8 - 4;
+            maxTitleWidth = badgeX - 12;
         } else if (!menu.isOwner() && hasOwner) {
             renderOwnerHead(graphics, be.getOwnerId(), be.getOwnerName(), imageWidth - OWNER_HEAD_X_OFFSET,
                     OWNER_HEAD_Y_OFFSET);
-            maxTitleWidth = (imageWidth - OWNER_HEAD_X_OFFSET) - 8 - 4;
+            maxTitleWidth = imageWidth - OWNER_HEAD_X_OFFSET - 12;
         } else {
             maxTitleWidth = imageWidth - 16;
         }
@@ -1035,44 +977,22 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         String name = be.getShopName();
         Component fullTitle = (name != null && !name.isEmpty()) ? Component.literal(name)
                 : be.getBlockState().getBlock().getName();
-        Component displayTitle;
-        if (font.width(fullTitle) > maxTitleWidth) {
-            displayTitle = Component.literal(
-                    font.plainSubstrByWidth(fullTitle.getString(), Math.max(0, maxTitleWidth - font.width("...")))
-                            + "...");
-        } else {
-            displayTitle = fullTitle;
-        }
+        Component displayTitle = font.width(fullTitle) > maxTitleWidth
+                ? Component.literal(ShopUiHelper.truncate(font, fullTitle.getString(), maxTitleWidth))
+                : fullTitle;
         graphics.drawString(font, displayTitle, 8, 6, 4210752, false);
-
         graphics.drawString(font, playerInventoryTitle, 8, GuiConstants.PLAYER_INV_LABEL_Y, 4210752, false);
     }
 
     private void renderOwnerHead(GuiGraphics graphics, UUID id, String name, int x, int y) {
-        Minecraft client = Minecraft.getInstance();
-        GameProfile profile = new GameProfile(id != null ? id : Util.NIL_UUID, name != null ? name : "");
-        ResourceLocation skinTexture = client.getSkinManager().getInsecureSkin(profile).texture();
-
         graphics.fill(x - 1, y - 1, x + 9, y + 9, 0xFF2A2A2A);
         graphics.fill(x, y, x + 8, y + 8, 0xFF181818);
-        graphics.blit(skinTexture, x, y, 8, 8, 8.0F, 8.0F, 8, 8, 64, 64);
-        graphics.blit(skinTexture, x, y, 8, 8, 40.0F, 8.0F, 8, 8, 64, 64);
+        ShopUiHelper.renderPlayerHead(graphics, id, name, x, y);
     }
 
     private void renderInventoryLabels(GuiGraphics graphics) {
-        SingleOfferShopBlockEntity be = menu.getBlockEntity();
         graphics.drawString(font, Component.translatable("gui.marketblocks.input"), 8, 6, 4210752, false);
         graphics.drawString(font, Component.translatable("gui.marketblocks.output"), 98, 6, 4210752, false);
-        renderOwnerInfo(graphics, be, menu.isOwner(), imageWidth);
-        if (be.isAdminShopEnabled()) {
-            Component info = Component.translatable("gui.marketblocks.inventory_admin_disabled");
-            int w = font.width(info);
-            graphics.drawString(font, info, (imageWidth - w) / 2, 84, 0x808080, false);
-        } else if (!menu.isOwner()) {
-            Component info = Component.translatable("gui.marketblocks.inventory_owner_only");
-            int w = font.width(info);
-            graphics.drawString(font, info, (imageWidth - w) / 2, 84, 0x808080, false);
-        }
         graphics.drawString(font, playerInventoryTitle, 8, GuiConstants.PLAYER_INV_LABEL_Y, 4210752, false);
     }
 
@@ -1083,34 +1003,22 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         return switch (category) {
             case GENERAL -> {
                 Component statusLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.general.status_label"));
-                yield Math.max(20, (150 - font.width(statusLabel) - 4) - 8);
+                yield Math.max(20, 138 - font.width(statusLabel));
             }
             case IO -> {
                 Component ioLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.io.status_label"));
-                yield Math.max(20, (130 - font.width(ioLabel) - 4) - 8);
+                yield Math.max(20, 118 - font.width(ioLabel));
             }
             case VILLAGER -> {
                 Component npcLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.visuals.npc_short"));
-                int right = 130 - font.width(npcLabel) - 4;
-                yield Math.max(20, right - 8);
+                yield Math.max(20, 118 - font.width(npcLabel));
             }
             case VISUALS -> {
                 Component displayLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.visuals.display"));
-                yield Math.max(20, (130 - font.width(displayLabel) - 4) - 8);
+                yield Math.max(20, 118 - font.width(displayLabel));
             }
             default -> imageWidth - 16;
         };
-    }
-
-    private Component truncateHeaderTitle(Component title, int maxWidth) {
-        if (font.width(title) <= maxWidth) {
-            return title;
-        }
-        String dots = "...";
-        int dotsWidth = font.width(dots);
-        int maxTextWidth = Math.max(0, maxWidth - dotsWidth);
-        FormattedText head = font.getSplitter().headByWidth(title, maxTextWidth, Style.EMPTY);
-        return Component.literal(head.getString() + dots);
     }
 
     private void renderSettingsLabels(GuiGraphics graphics) {
@@ -1118,20 +1026,15 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         Component fullHeaderTitle = activeSettingsCategory != null ? activeSettingsCategory.headerTitle()
                 : Component.translatable("gui.marketblocks.settings_title");
         int maxHeaderW = getSettingsHeaderAvailableWidth(activeSettingsCategory);
-        Component headerTitle = truncateHeaderTitle(fullHeaderTitle, maxHeaderW);
+        Component headerTitle = font.width(fullHeaderTitle) > maxHeaderW
+                ? Component.literal(ShopUiHelper.truncate(font, fullHeaderTitle.getString(), maxHeaderW))
+                : fullHeaderTitle;
         graphics.drawString(font, headerTitle, 8, 6, 4210752, false);
         renderOwnerInfo(graphics, be, menu.isOwner(), imageWidth);
-        if (!menu.isOwner() && !canToggleAdminShop()) {
-            Component info = Component.translatable("gui.marketblocks.settings_owner_only");
-            int w = font.width(info);
-            graphics.drawString(font, info, (imageWidth - w) / 2, 84, 0x808080, false);
-        }
     }
 
     private void renderLogLabels(GuiGraphics graphics) {
-        SingleOfferShopBlockEntity be = menu.getBlockEntity();
         graphics.drawString(font, Component.translatable("gui.marketblocks.log_title"), 8, 6, 4210752, false);
-        renderOwnerInfo(graphics, be, menu.isOwner(), imageWidth);
 
         boolean isLoaded = menu.isTransactionLogLoaded();
         int count = menu.getTransactionLogEntries().size();
@@ -1144,23 +1047,16 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         int badgeX = imageWidth - 7 - badgeW;
         int badgeY = imageHeight - 21;
 
-        // Label
         int labelW = font.width(label);
         int labelX = badgeX - 4 - labelW;
         int labelY = badgeY + (badgeH - font.lineHeight) / 2 + 1;
         graphics.drawString(font, label, labelX, labelY, 4210752, false);
 
-        // Badge Inset & Border (Access Settings / Slider style)
-        graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH, 0xFF222222);
-        graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + 1, 0xFF373737);
-        graphics.fill(badgeX, badgeY + badgeH - 1, badgeX + badgeW, badgeY + badgeH, 0xFF373737);
-        graphics.fill(badgeX, badgeY + 1, badgeX + 1, badgeY + badgeH - 1, 0xFF373737);
-        graphics.fill(badgeX + badgeW - 1, badgeY + 1, badgeX + badgeW, badgeY + badgeH - 1, 0xFF373737);
+        ShopUiHelper.drawInsetBox(graphics, badgeX, badgeY, badgeW, badgeH, 0xFF222222, 0xFF373737);
 
-        // Value
         int textX = badgeX + (badgeW - numW) / 2;
         int textY = badgeY + (badgeH - font.lineHeight) / 2 + 1;
-        int textColor = isLoaded ? (count > 0 ? 0x55FF55 : 0x808080) : 0x808080;
+        int textColor = isLoaded && count > 0 ? 0x55FF55 : 0x808080;
         graphics.drawString(font, countComp, textX, textY, textColor, false);
     }
 
@@ -1181,8 +1077,9 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         }
         if (menu.getActiveTab() == ShopTab.SETTINGS && activeSettingsCategory == SettingsCategory.ACCESS
                 && menu.isPrimaryOwner()) {
-            if (ownerListPanel.onMouseClicked(mouseX, mouseY, leftPos))
+            if (ownerListPanel.onMouseClicked(mouseX, mouseY, leftPos)) {
                 return true;
+            }
         }
         return super.mouseClicked(mouseX, mouseY, button);
     }
@@ -1196,8 +1093,9 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         }
         if (menu.getActiveTab() == ShopTab.SETTINGS && activeSettingsCategory == SettingsCategory.ACCESS
                 && menu.isPrimaryOwner()) {
-            if (ownerListPanel.onMouseDragged(mouseY))
+            if (ownerListPanel.onMouseDragged(mouseY)) {
                 return true;
+            }
         }
         if (this.getFocused() != null && this.isDragging() && button == 0) {
             if (this.getFocused().mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
@@ -1205,7 +1103,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             }
         }
         for (var child : this.children()) {
-            if (child instanceof de.bigbull.marketblocks.client.gui.CustomSlider slider && slider.isDragging()) {
+            if (child instanceof CustomSlider slider && slider.isDragging()) {
                 if (slider.mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
                     return true;
                 }
@@ -1232,8 +1130,9 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         }
         if (menu.getActiveTab() == ShopTab.SETTINGS && activeSettingsCategory == SettingsCategory.ACCESS
                 && menu.isPrimaryOwner()) {
-            if (ownerListPanel.onMouseScrolled(mouseX, mouseY, scrollY, leftPos))
+            if (ownerListPanel.onMouseScrolled(mouseX, mouseY, scrollY, leftPos)) {
                 return true;
+            }
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
@@ -1276,36 +1175,26 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
 
     private void onOfferClicked() {
         SingleOfferShopBlockEntity be = menu.getBlockEntity();
-        if (be.hasOffer()) {
-            if (be.isClosed() && !menu.isOwner() && !menu.isOperator()) {
-                return;
-            }
-            NetworkHandler.sendToServer(new AutoFillPaymentPacket(be.getBlockPos()));
+        if (!be.hasOffer()) {
             return;
         }
-        if (menu.canManageOffer()) {
-            for (int i = 0; i < 3; i++)
-                menu.slots.get(i).set(ItemStack.EMPTY);
+        if (be.isClosed() && !menu.isOwner() && !menu.isOperator()) {
+            return;
         }
+        NetworkHandler.sendToServer(new AutoFillPaymentPacket(be.getBlockPos()));
     }
 
     private Pair<ItemStack, ItemStack> normalizePayments(ItemStack p1, ItemStack p2) {
-        if (p1.isEmpty() && !p2.isEmpty())
+        if (p1.isEmpty() && !p2.isEmpty()) {
             return Pair.of(p2, ItemStack.EMPTY);
+        }
         return Pair.of(p1, p2);
     }
 
-    @Override
-    public void onClose() {
-        if (!saved) {
-            discardUnsavedSettings();
-        }
-        super.onClose();
-    }
-
     private VisualNpcPlacementResult resolveVisualPlacementResult(SingleOfferShopBlockEntity be) {
-        if (be.getLevel() == null)
+        if (be.getLevel() == null) {
             return VisualNpcPlacementResult.OK;
+        }
         return ShopVisualPlacementValidator
                 .validate(be.getLevel(), be.getBlockPos(), be.getBlockState().getValue(BaseShopBlock.FACING)).result();
     }
@@ -1316,14 +1205,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
 
     void removeSettingsWidget(AbstractWidget widget) {
         removeWidget(widget);
-    }
-
-    int settingsLeftPos() {
-        return leftPos;
-    }
-
-    int settingsTopPos() {
-        return topPos;
     }
 
     Font settingsFont() {

@@ -1,6 +1,5 @@
 package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 
-import com.mojang.authlib.GameProfile;
 import de.bigbull.marketblocks.client.gui.CompactCheckbox;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessSettings;
@@ -22,8 +21,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Encapsulates owner list data, rendering and scrolling for the access settings section.
- * Features a dark inset list frame, 8x8 player skin heads, and compact checkboxes.
+ * Scrollable player list panel used in the shop access settings tab.
  */
 public class SingleOfferOwnerListPanel {
     public enum ListMode {
@@ -38,10 +36,6 @@ public class SingleOfferOwnerListPanel {
 
         public Component title() {
             return Component.translatable(key);
-        }
-
-        public ListMode next() {
-            return this == OWNERS ? ACCESS_LIST : OWNERS;
         }
     }
 
@@ -93,14 +87,6 @@ public class SingleOfferOwnerListPanel {
         }
     }
 
-    public Map<UUID, String> getStoredNames() {
-        return storedNames;
-    }
-
-    public boolean isListDisabled() {
-        return listDisabled;
-    }
-
     public void prepareAndRender(SingleOfferShopScreen host,
             AccessSettings.Draft accessDraft,
             int listBaseY,
@@ -135,18 +121,12 @@ public class SingleOfferOwnerListPanel {
             int mouseX,
             int mouseY) {
         int insetX = leftPos + INSET_X_OFFSET;
-        int insetY = topPos + 76;
+        int insetY = ownerListBaseY > 0 ? ownerListBaseY - 1 : topPos + 76;
 
-        // Dark inset container background & 1px border
-        graphics.fill(insetX, insetY, insetX + INSET_WIDTH, insetY + INSET_HEIGHT, 0xFF1B1B1B);
-        graphics.fill(insetX, insetY, insetX + INSET_WIDTH, insetY + 1, 0xFF373737);
-        graphics.fill(insetX, insetY + INSET_HEIGHT - 1, insetX + INSET_WIDTH, insetY + INSET_HEIGHT, 0xFF373737);
-        graphics.fill(insetX, insetY, insetX + 1, insetY + INSET_HEIGHT, 0xFF373737);
-        graphics.fill(insetX + INSET_WIDTH - 1, insetY, insetX + INSET_WIDTH, insetY + INSET_HEIGHT, 0xFF373737);
+        ShopUiHelper.drawInsetBox(graphics, insetX, insetY, INSET_WIDTH, INSET_HEIGHT, 0xFF1B1B1B, 0xFF373737);
 
-        // 2. Scrollbar track & divider line (always visible)
         int trackX = leftPos + SCROLLER_TRACK_X_OFFSET;
-        int trackY = topPos + 77;
+        int trackY = insetY + 1;
         graphics.fill(trackX - 1, trackY, trackX, trackY + SCROLLER_TRACK_HEIGHT, 0xFF373737);
         graphics.fill(trackX, trackY, trackX + SCROLLER_TRACK_WIDTH, trackY + SCROLLER_TRACK_HEIGHT, 0xFF141414);
 
@@ -158,18 +138,17 @@ public class SingleOfferOwnerListPanel {
             graphics.blitSprite(SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_TRACK_WIDTH, SCROLLER_HEIGHT);
         }
 
-        // 3. Empty State (centered in content area to the left of the scrollbar)
         int contentW = (trackX - 1) - (insetX + 1);
         if (noPlayers) {
             Component info = Component.translatable("gui.marketblocks.no_players_available");
             int textW = font.width(info);
-            graphics.drawString(font, info, insetX + 1 + (contentW - textW) / 2, insetY + (INSET_HEIGHT - font.lineHeight) / 2 + 1, 0x808080, false);
+            graphics.drawString(font, info, insetX + 1 + (contentW - textW) / 2,
+                    insetY + (INSET_HEIGHT - font.lineHeight) / 2 + 1, 0x808080, false);
             return;
         }
 
-        // 4. Rows
         int maxOwners = SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get();
-        boolean limitReached = listMode == ListMode.OWNERS && collectSelectedOwners().size() >= maxOwners;
+        boolean limitReached = listMode == ListMode.OWNERS && countSelectedOwners() >= maxOwners;
 
         int visible = Math.min(OWNER_VISIBLE_ROWS, ownerOrder.size());
         for (int row = 0; row < visible; row++) {
@@ -184,45 +163,19 @@ public class SingleOfferOwnerListPanel {
 
             int rx = leftPos + ROW_X_OFFSET;
             int ry = ownerListBaseY + row * OWNER_ROW_HEIGHT;
-            int rw = ROW_WIDTH;
-            int rh = OWNER_ROW_HEIGHT;
 
-            boolean rowHovered = mouseX >= rx && mouseX < rx + rw && mouseY >= ry && mouseY < ry + rh;
+            boolean rowHovered = mouseX >= rx && mouseX < rx + ROW_WIDTH && mouseY >= ry && mouseY < ry + OWNER_ROW_HEIGHT;
             int rowBg = rowHovered ? 0xFF2A2A2A : ((row % 2 == 1) ? 0xFF242424 : 0xFF1E1E1E);
-            graphics.fill(rx, ry, rx + rw, ry + rh, rowBg);
+            graphics.fill(rx, ry, rx + ROW_WIDTH, ry + OWNER_ROW_HEIGHT, rowBg);
 
-            // 1. Player Head (8x8)
             int headX = rx + 3;
             int headY = ry + 3;
-            renderPlayerHead(graphics, id, name, headX, headY);
+            ShopUiHelper.renderPlayerHead(graphics, id, name, headX, headY);
 
-            // 2. Player Name
-            int textX = headX + 8 + 4;
-            int textY = ry + 3;
-            int maxNameW = 100;
-            String displayName = font.width(name) > maxNameW ? font.plainSubstrByWidth(name, maxNameW - font.width("...")) + "..." : name;
-
-            int textColor;
-            if (limitReached && !selected) {
-                textColor = 0x666666;
-            } else if (selected) {
-                textColor = 0xFFFFFF;
-            } else {
-                textColor = 0xCCCCCC;
-            }
-            graphics.drawString(font, displayName, textX, textY, textColor, false);
+            String displayName = ShopUiHelper.truncate(font, name, 100);
+            int textColor = (limitReached && !selected) ? 0x666666 : (selected ? 0xFFFFFF : 0xCCCCCC);
+            graphics.drawString(font, displayName, headX + 12, ry + 3, textColor, false);
         }
-    }
-
-    private void renderPlayerHead(GuiGraphics graphics, UUID id, String name, int x, int y) {
-        Minecraft client = Minecraft.getInstance();
-        GameProfile profile = new GameProfile(id, name);
-        ResourceLocation skinTexture = client.getSkinManager().getInsecureSkin(profile).texture();
-
-        // Base head layer (8x8 at u=8, v=8, src 8x8, tex 64x64)
-        graphics.blit(skinTexture, x, y, 8, 8, 8.0F, 8.0F, 8, 8, 64, 64);
-        // Outer hat layer (8x8 at u=40, v=8, src 8x8, tex 64x64)
-        graphics.blit(skinTexture, x, y, 8, 8, 40.0F, 8.0F, 8, 8, 64, 64);
     }
 
     public boolean onMouseClicked(double mouseX, double mouseY, int leftPos) {
@@ -236,16 +189,12 @@ public class SingleOfferOwnerListPanel {
         if (isOwnerScrollActive() && mouseX >= trackX && mouseX <= trackX + SCROLLER_TRACK_WIDTH
                 && mouseY >= trackY && mouseY <= trackY + SCROLLER_TRACK_HEIGHT) {
             ownerScrolling = true;
-            int barFull = Math.max(1, SCROLLER_TRACK_HEIGHT - SCROLLER_HEIGHT);
-            float rel = (float) (mouseY - trackY - SCROLLER_HEIGHT / 2.0F) / (float) barFull;
-            ownerScrollOffs = Mth.clamp(rel, 0.0F, 1.0F);
-            setOwnerScrollFromOffs();
+            updateScrollFromMouseY(mouseY);
             return true;
         }
 
-        // Clicking anywhere on a player row toggles the selection
         int rx = leftPos + ROW_X_OFFSET;
-        int rw = ROW_WIDTH - 14; // area before checkbox
+        int rw = ROW_WIDTH - 14;
         int visible = Math.min(OWNER_VISIBLE_ROWS, ownerOrder.size());
 
         for (int row = 0; row < visible; row++) {
@@ -256,9 +205,7 @@ public class SingleOfferOwnerListPanel {
                     UUID id = ownerOrder.get(idx);
                     boolean current = ownerSelected.getOrDefault(id, false);
                     int maxOwners = SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get();
-                    boolean limitReached = listMode == ListMode.OWNERS && collectSelectedOwners().size() >= maxOwners;
-
-                    if (limitReached && !current) {
+                    if (listMode == ListMode.OWNERS && countSelectedOwners() >= maxOwners && !current) {
                         return false;
                     }
 
@@ -286,20 +233,12 @@ public class SingleOfferOwnerListPanel {
         if (!ownerScrolling || !isOwnerScrollActive()) {
             return false;
         }
-
-        int barFull = Math.max(1, SCROLLER_TRACK_HEIGHT - SCROLLER_HEIGHT);
-        float rel = (float) (mouseY - ownerListBaseY - SCROLLER_HEIGHT / 2.0F) / (float) barFull;
-        ownerScrollOffs = Mth.clamp(rel, 0.0F, 1.0F);
-        setOwnerScrollFromOffs();
+        updateScrollFromMouseY(mouseY);
         return true;
     }
 
-    public boolean onMouseReleased() {
-        if (ownerScrolling) {
-            ownerScrolling = false;
-            return true;
-        }
-        return false;
+    public void onMouseReleased() {
+        ownerScrolling = false;
     }
 
     public boolean onMouseScrolled(double mouseX, double mouseY, double scrollY, int leftPos) {
@@ -346,25 +285,17 @@ public class SingleOfferOwnerListPanel {
         }
     }
 
-    public boolean noPlayers() {
-        return noPlayers;
-    }
-
-    public int listBaseY() {
-        return ownerListBaseY;
-    }
-
-    public List<UUID> collectSelectedOwners() {
-        List<UUID> selected = new ArrayList<>();
-        for (Map.Entry<UUID, Boolean> entry : ownerSelected.entrySet()) {
-            if (Boolean.TRUE.equals(entry.getValue())) {
-                selected.add(entry.getKey());
+    public int countSelectedOwners() {
+        int count = 0;
+        for (Boolean selected : ownerSelected.values()) {
+            if (Boolean.TRUE.equals(selected)) {
+                count++;
             }
         }
-        return selected;
+        return count;
     }
 
-    public String resolveName(UUID id, Map<UUID, String> stored) {
+    private String resolveName(UUID id, Map<UUID, String> stored) {
         var connection = Minecraft.getInstance().getConnection();
         if (connection != null) {
             PlayerInfo info = connection.getPlayerInfo(id);
@@ -435,6 +366,13 @@ public class SingleOfferOwnerListPanel {
         return Math.max(0, ownerOrder.size() - OWNER_VISIBLE_ROWS);
     }
 
+    private void updateScrollFromMouseY(double mouseY) {
+        int barFull = Math.max(1, SCROLLER_TRACK_HEIGHT - SCROLLER_HEIGHT);
+        float rel = (float) (mouseY - ownerListBaseY - SCROLLER_HEIGHT / 2.0F) / (float) barFull;
+        ownerScrollOffs = Mth.clamp(rel, 0.0F, 1.0F);
+        setOwnerScrollFromOffs();
+    }
+
     private void setOwnerScrollFromOffs() {
         int offRows = getOwnerOffscreenRows();
         ownerStartIndex = (int) ((double) (ownerScrollOffs * (float) offRows) + 0.5);
@@ -454,7 +392,7 @@ public class SingleOfferOwnerListPanel {
         }
 
         int maxOwners = SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get();
-        boolean limitReached = listMode == ListMode.OWNERS && collectSelectedOwners().size() >= maxOwners;
+        boolean limitReached = listMode == ListMode.OWNERS && countSelectedOwners() >= maxOwners;
 
         int visible = Math.min(OWNER_VISIBLE_ROWS, ownerOrder.size());
         for (int row = 0; row < visible; row++) {
@@ -467,7 +405,7 @@ public class SingleOfferOwnerListPanel {
             boolean selected = ownerSelected.getOrDefault(id, false);
 
             CompactCheckbox cb = host.addSettingsWidget(new CompactCheckbox(
-                    host.settingsLeftPos() + CHECKBOX_X_OFFSET,
+                    host.getGuiLeft() + CHECKBOX_X_OFFSET,
                     ownerListBaseY + row * OWNER_ROW_HEIGHT + 1,
                     Component.empty(),
                     host.settingsFont(),

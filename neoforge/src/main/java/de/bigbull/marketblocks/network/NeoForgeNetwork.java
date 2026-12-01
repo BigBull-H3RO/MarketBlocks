@@ -60,9 +60,7 @@ public class NeoForgeNetwork {
         registerServerPacket(registrar, DeleteOfferPacket.TYPE, DeleteOfferPacket.CODEC, DeleteOfferPacket::handle);
         registerServerPacket(registrar, SwitchTabPacket.TYPE, SwitchTabPacket.CODEC, SwitchTabPacket::handle);
         registerServerPacket(registrar, AutoFillPaymentPacket.TYPE, AutoFillPaymentPacket.CODEC, AutoFillPaymentPacket::handle);
-        registerServerPacket(registrar, UpdateRedstoneSettingPacket.TYPE, UpdateRedstoneSettingPacket.CODEC, UpdateRedstoneSettingPacket::handle);
         registerServerPacket(registrar, UpdateSettingsPacket.TYPE, UpdateSettingsPacket.CODEC, UpdateSettingsPacket::handle);
-        registerServerPacket(registrar, ToggleAdminShopModePacket.TYPE, ToggleAdminShopModePacket.CODEC, ToggleAdminShopModePacket::handle);
         registerServerPacket(registrar, ClearTransactionLogPacket.TYPE, ClearTransactionLogPacket.CODEC, ClearTransactionLogPacket::handle);
 
         registerServerPacket(registrar, MarketplaceOpenRequestPacket.TYPE, MarketplaceOpenRequestPacket.CODEC, MarketplaceOpenRequestPacket::handle);

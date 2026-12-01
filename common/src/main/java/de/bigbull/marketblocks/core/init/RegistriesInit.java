@@ -45,14 +45,14 @@ public final class RegistriesInit {
 
     // Triggers
     public static Supplier<ShopSellTrigger> SHOP_SELL_TRIGGER;
-    public static Supplier<ShopNpcTrigger> SHOP_NPC_TRIGGER;
-    public static Supplier<ShopCoOwnerTrigger> SHOP_CO_OWNER_TRIGGER;
-    public static Supplier<ShopOutOfStockTrigger> SHOP_OUT_OF_STOCK_TRIGGER;
-    public static Supplier<ShopWholesalerTrigger> SHOP_WHOLESALER_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_NPC_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_CO_OWNER_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_OUT_OF_STOCK_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_WHOLESALER_TRIGGER;
     public static Supplier<MarketplaceOpenTrigger> MARKETPLACE_OPEN_TRIGGER;
-    public static Supplier<ShopNpcCustomizeTrigger> SHOP_NPC_CUSTOMIZE_TRIGGER;
-    public static Supplier<ShopRedstoneTrigger> SHOP_REDSTONE_TRIGGER;
-    public static Supplier<ShopAutoIoTrigger> SHOP_AUTO_IO_TRIGGER;
-    public static Supplier<ShopAdminModeTrigger> SHOP_ADMIN_MODE_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_NPC_CUSTOMIZE_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_REDSTONE_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_AUTO_IO_TRIGGER;
+    public static Supplier<SimpleShopTrigger> SHOP_ADMIN_MODE_TRIGGER;
     public static Supplier<MarketplaceBuyTrigger> MARKETPLACE_BUY_TRIGGER;
 }

@@ -46,11 +46,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Base class for all shop blocks.
- * Contains shared logic for ownership, redstone signals and interactions.
- * Shape and render configuration are separated so that display offsets per
- * variant
- * can be maintained independently from collision/interaction shapes.
+ * Base block for single-offer shops with shared ownership, redstone, and menu handling.
  */
 public abstract class BaseShopBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
@@ -63,34 +59,7 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
                 .setValue(POWERED, false));
     }
 
-    /**
-     * Returns the configuration for this shop design.
-     * Must be implemented by subclasses.
-     */
-    public abstract ShopBlockConfig getShopConfig();
-
-    /**
-     * Render configuration for offer/payment item and quantity text.
-     */
-    public ShopRenderConfig getRenderConfig(BlockState state) {
-        return ShopRenderConfig.TRADE_STAND_DEFAULT;
-    }
-
-    @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return getShopConfig().getShape();
-    }
-
-    @Override
-    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
-            CollisionContext context) {
-        return getShopConfig().getShape();
-    }
-
-    @Override
-    protected VoxelShape getInteractionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return getShopConfig().getShape();
-    }
+    public abstract ShopRenderConfig getRenderConfig(BlockState state);
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -127,16 +96,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
     @Override
     public int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
         return getSignal(state, level, pos, direction);
-    }
-
-    @Override
-    public boolean hasAnalogOutputSignal(BlockState state) {
-        return false;
-    }
-
-    @Override
-    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
-        return 0;
     }
 
     private static boolean hasComparatorReadPath(BlockGetter level, BlockPos sourcePos, Direction sourceToComparator) {
@@ -180,11 +139,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
     @Override
     protected boolean isPathfindable(BlockState state, PathComputationType pathComputationType) {
         return false;
-    }
-
-    @Override
-    public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
-        super.setPlacedBy(level, pos, state, placer, stack);
     }
 
     @Override
@@ -347,7 +301,7 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
         if (!state.is(newState.getBlock())) {
             if (level.getBlockEntity(pos) instanceof SingleOfferShopBlockEntity shopEntity) {
                 shopEntity.dropContents(level, pos);
-                shopEntity.unlockAdjacentChests();
+                shopEntity.invalidateAdjacentCapabilities();
                 if (level instanceof ServerLevel serverLevel) {
                     ShopDirectorySavedData data = ShopDirectorySavedData.get(serverLevel);
                     GlobalPos globalPos = GlobalPos.of(serverLevel.dimension(), pos);

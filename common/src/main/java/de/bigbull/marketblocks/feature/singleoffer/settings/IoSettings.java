@@ -138,9 +138,6 @@ public record IoSettings(
         return new IoSettings(newLeft, newRight, newBottom, newBack, redstoneControl, allowIo, autoIo);
     }
 
-    /**
-     * Mutable draft for the I/O settings tab in the GUI.
-     */
     public static final class Draft {
         private SideMode left;
         private SideMode right;
@@ -161,18 +158,6 @@ public record IoSettings(
             this.autoIo = s.autoIo();
         }
 
-        public SideMode left() { return left; }
-        public Draft setLeft(SideMode v) { this.left = v == null ? SideMode.DISABLED : v; return this; }
-
-        public SideMode right() { return right; }
-        public Draft setRight(SideMode v) { this.right = v == null ? SideMode.DISABLED : v; return this; }
-
-        public SideMode bottom() { return bottom; }
-        public Draft setBottom(SideMode v) { this.bottom = v == null ? SideMode.DISABLED : v; return this; }
-
-        public SideMode back() { return back; }
-        public Draft setBack(SideMode v) { this.back = v == null ? SideMode.DISABLED : v; return this; }
-
         public IoRedstoneControl redstoneControl() { return redstoneControl; }
         public Draft setRedstoneControl(IoRedstoneControl v) { this.redstoneControl = v == null ? IoRedstoneControl.IGNORED : v; return this; }
 
@@ -183,7 +168,7 @@ public record IoSettings(
         public Draft setAutoIo(boolean v) { this.autoIo = v; return this; }
 
         public SideMode getMode(Direction relativeDir) {
-            return switch(relativeDir) {
+            return switch (relativeDir) {
                 case WEST -> left;
                 case EAST -> right;
                 case DOWN -> bottom;
@@ -193,11 +178,12 @@ public record IoSettings(
         }
 
         public Draft setMode(Direction relativeDir, SideMode mode) {
-            switch(relativeDir) {
-                case WEST -> setLeft(mode);
-                case EAST -> setRight(mode);
-                case DOWN -> setBottom(mode);
-                case NORTH -> setBack(mode);
+            SideMode resolved = mode == null ? SideMode.DISABLED : mode;
+            switch (relativeDir) {
+                case WEST -> this.left = resolved;
+                case EAST -> this.right = resolved;
+                case DOWN -> this.bottom = resolved;
+                case NORTH -> this.back = resolved;
                 case SOUTH, UP -> {}
             }
             return this;

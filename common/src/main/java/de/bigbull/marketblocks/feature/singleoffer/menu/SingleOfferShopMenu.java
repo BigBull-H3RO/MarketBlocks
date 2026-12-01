@@ -2,11 +2,11 @@ package de.bigbull.marketblocks.feature.singleoffer.menu;
 
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.log.TransactionLogEntry;
-import de.bigbull.marketblocks.feature.singleoffer.SideMode;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
+import de.bigbull.marketblocks.platform.inventory.CommonSlotItemHandler;
+import de.bigbull.marketblocks.platform.inventory.ICommonItemHandler;
 import de.bigbull.marketblocks.util.MenuTransferHelper;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
@@ -16,18 +16,11 @@ import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import de.bigbull.marketblocks.platform.inventory.ICommonItemHandler;
 
-import de.bigbull.marketblocks.platform.inventory.CommonSlotItemHandler;
-
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 
 /**
- * Unified menu for the Trade Stand. Handles all tabs without reopening the
- * container on tab changes.
+ * Container menu for single-offer shops across all tabs.
  */
 public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements ShopMenu {
     private final SingleOfferShopBlockEntity blockEntity;
@@ -41,8 +34,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     private final ContainerData flags;
     private final ContainerData tabData = new SimpleContainerData(1);
 
-    private final EnumMap<Direction, SideMode> sideModes = new EnumMap<>(Direction.class);
-    private final EnumMap<Direction, SideMode> initialModes = new EnumMap<>(Direction.class);
     private List<TransactionLogEntry> transactionLogEntries = List.of();
     private boolean transactionLogLoaded = false;
 
@@ -52,7 +43,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     private static final int OUTPUT_SLOTS = 12;
     private static final int TOTAL_SLOTS = PAYMENT_SLOTS + OFFER_SLOTS + INPUT_SLOTS + OUTPUT_SLOTS;
     private static final int OFFER_SLOT_INDEX = PAYMENT_SLOTS;
-    private static final Direction[] DIRECTIONS = Direction.values();
 
     private static SingleOfferShopBlockEntity createClientFallbackBlockEntity() {
         return new SingleOfferShopBlockEntity(BlockPos.ZERO,
@@ -60,32 +50,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     }
 
     public SingleOfferShopMenu(int containerId, Inventory inv, SingleOfferShopBlockEntity be) {
-        this(containerId, inv, be, true);
-    }
-
-    public SingleOfferShopMenu(int containerId, Inventory inv, RegistryFriendlyByteBuf buf) {
-        this(containerId, inv, getBlockEntity(inv, buf), false);
-        if (buf.isReadable()) {
-            String syncedShopId = buf.readUtf();
-            if (this.blockEntity != null && syncedShopId != null && !syncedShopId.isEmpty()) {
-                this.blockEntity.setShopId(syncedShopId);
-            }
-        }
-        if (buf.isReadable()) {
-            int initialFlags = buf.readVarInt();
-            this.flags.set(0, initialFlags);
-        }
-    }
-
-    private static SingleOfferShopBlockEntity getBlockEntity(Inventory inv, RegistryFriendlyByteBuf buf) {
-        SingleOfferShopBlockEntity be = readBlockEntity(inv, buf);
-        if (be == null) {
-                        return createClientFallbackBlockEntity();
-        }
-        return be;
-    }
-
-    private SingleOfferShopMenu(int containerId, Inventory inv, SingleOfferShopBlockEntity be, boolean isServer) {
         super(RegistriesInit.SINGLE_OFFER_SHOP_MENU.get(), containerId);
         this.blockEntity = be;
         this.player = inv.player;
@@ -95,15 +59,27 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         this.outputHandler = be.getOutputHandler();
         this.flags = be.createMenuFlags(player);
 
-        for (Direction dir : DIRECTIONS) {
-            SideMode mode = be.getMode(dir);
-            sideModes.put(dir, mode);
-            initialModes.put(dir, mode);
-        }
-
         addDataSlots(this.flags);
         addDataSlots(this.tabData);
         initSlots(inv);
+    }
+
+    public SingleOfferShopMenu(int containerId, Inventory inv, RegistryFriendlyByteBuf buf) {
+        this(containerId, inv, getBlockEntity(inv, buf));
+        if (buf.isReadable()) {
+            String syncedShopId = buf.readUtf();
+            if (this.blockEntity != null && syncedShopId != null && !syncedShopId.isEmpty()) {
+                this.blockEntity.setShopId(syncedShopId);
+            }
+        }
+        if (buf.isReadable()) {
+            this.flags.set(0, buf.readVarInt());
+        }
+    }
+
+    private static SingleOfferShopBlockEntity getBlockEntity(Inventory inv, RegistryFriendlyByteBuf buf) {
+        SingleOfferShopBlockEntity be = readBlockEntity(inv, buf);
+        return be != null ? be : createClientFallbackBlockEntity();
     }
 
     @Override
@@ -235,23 +211,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         return isOwner();
     }
 
-    public SideMode getMode(Direction dir) {
-        return sideModes.getOrDefault(dir, SideMode.DISABLED);
-    }
-
-    public void setMode(Direction dir, SideMode mode) {
-        sideModes.put(dir, mode);
-    }
-
-    public void resetModes() {
-        sideModes.clear();
-        sideModes.putAll(initialModes);
-    }
-
-    public Map<UUID, String> getAdditionalOwners() {
-        return blockEntity.getAdditionalOwners();
-    }
-
     public List<TransactionLogEntry> getTransactionLogEntries() {
         return transactionLogEntries;
     }
@@ -293,9 +252,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         return hasFlag(SingleOfferShopBlockEntity.CAN_MANAGE_OFFER_FLAG) || isOwner();
     }
 
-    /**
-     * Fills the payment slots with the required items from the player's inventory.
-     */
     public void fillPaymentSlots(ItemStack... required) {
         if (!canPlayerBuy()) {
             return;
@@ -321,11 +277,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         }
     }
 
-    /**
-     * Transfers required items from player inventory to payment slot.
-     * OPTIMIZATION: Early exit when slot is full to avoid unnecessary iteration.
-     * Caches slot references to avoid repeated list lookups.
-     */
     private void transferRequiredItems(ItemStack required, int slotIndex) {
         if (required == null || required.isEmpty())
             return;
@@ -400,22 +351,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
                 return ret;
             }
 
-            if (!canPlayerBuy()) {
-                return ItemStack.EMPTY;
-            }
-
-            boolean adminShop = blockEntity.isAdminShopEnabled();
-            if (!adminShop && !blockEntity.hasResultItemInInput(false)) {
-                if (!player.level().isClientSide) {
-                    player.sendSystemMessage(Component.translatable("gui.marketblocks.out_of_stock"));
-                }
-                return ItemStack.EMPTY;
-            }
-
-            if (!adminShop && blockEntity.isOutputSpaceMissing()) {
-                if (!player.level().isClientSide) {
-                    player.sendSystemMessage(Component.translatable("gui.marketblocks.output_full"));
-                }
+            if (!canPlayerBuy() || !checkStockAndOutputSpace(player)) {
                 return ItemStack.EMPTY;
             }
 
@@ -499,24 +435,28 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         return ret;
     }
 
-    /**
-     * Override clicked to handle special cases for double-click collection
-     * (PICKUP_ALL).
-     * PICKUP_ALL is blocked for:
-     * 1. Payment slots (0-1): Prevents accidental clearing while player is setting
-     * up an offer.
-     * During offer creation, the player places items in payment slots, and
-     * double-clicking
-     * would collect them all back, which is usually not intended.
-     * 2. Offer slot in template mode: When no offer exists, the offer slot is used
-     * to preview
-     * what item will be sold. Double-clicking shouldn't collect this preview item.
-     * This improves UX by preventing accidental disruption of the offer creation
-     * workflow.
-     */
+    private boolean checkStockAndOutputSpace(Player player) {
+        if (blockEntity.isAdminShopEnabled()) {
+            return true;
+        }
+        if (!blockEntity.hasResultItemInInput(false)) {
+            if (!player.level().isClientSide) {
+                player.sendSystemMessage(Component.translatable("gui.marketblocks.out_of_stock"));
+            }
+            return false;
+        }
+        if (blockEntity.isOutputSpaceMissing()) {
+            if (!player.level().isClientSide) {
+                player.sendSystemMessage(Component.translatable("gui.marketblocks.output_full"));
+            }
+            return false;
+        }
+        return true;
+    }
+
     @Override
     public void clicked(int slotId, int button, ClickType type, Player player) {
-        // Convert rapid double-clicks (PICKUP_ALL) on the active offer slot into regular purchases
+        // Convert rapid double-clicks on the active offer slot into regular purchases
         if (slotId == OFFER_SLOT_INDEX && blockEntity.hasOffer() && type == ClickType.PICKUP_ALL) {
             type = ClickType.PICKUP;
             button = 0;
@@ -538,26 +478,14 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
                 if (!canPlayerBuy()) {
                     return;
                 }
-                if (blockEntity.getOfferHandler().getStackInSlot(0).isEmpty()) {
-                    boolean adminShop = blockEntity.isAdminShopEnabled();
-                    if (!adminShop && !blockEntity.hasResultItemInInput(false)) {
-                        player.sendSystemMessage(Component.translatable("gui.marketblocks.out_of_stock"));
-                        return;
-                    }
-                    if (!adminShop && blockEntity.isOutputSpaceMissing()) {
-                        player.sendSystemMessage(Component.translatable("gui.marketblocks.output_full"));
-                        return;
-                    }
+                if (blockEntity.getOfferHandler().getStackInSlot(0).isEmpty() && !checkStockAndOutputSpace(player)) {
+                    return;
                 }
             }
 
-            if (type == ClickType.PICKUP_ALL) {
-                if (slotId >= 0 && slotId < PAYMENT_SLOTS) {
-                    return;
-                }
-                if (slotId == OFFER_SLOT_INDEX) {
-                    return;
-                }
+            // Block PICKUP_ALL on payment/template slots so double-clicking does not clear an offer setup
+            if (type == ClickType.PICKUP_ALL && (slotId >= 0 && slotId <= OFFER_SLOT_INDEX)) {
+                return;
             }
             super.clicked(slotId, button, type, player);
         } finally {
@@ -658,25 +586,9 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
                 return canManageOffer();
             }
 
-            if (!canPlayerBuy()) {
+            if (!canPlayerBuy() || !checkStockAndOutputSpace(player)) {
                 return false;
             }
-
-            boolean adminShop = blockEntity.isAdminShopEnabled();
-            if (!adminShop && !blockEntity.hasResultItemInInput(false)) {
-                if (!player.level().isClientSide) {
-                    player.sendSystemMessage(Component.translatable("gui.marketblocks.out_of_stock"));
-                }
-                return false;
-            }
-
-            if (!adminShop && blockEntity.isOutputSpaceMissing()) {
-                if (!player.level().isClientSide) {
-                    player.sendSystemMessage(Component.translatable("gui.marketblocks.output_full"));
-                }
-                return false;
-            }
-
             return blockEntity.isOfferAvailable();
         }
 

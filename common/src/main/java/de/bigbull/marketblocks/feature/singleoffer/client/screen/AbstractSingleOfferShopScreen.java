@@ -16,7 +16,6 @@ import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -24,11 +23,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 
 /**
- * Base screen class for the single-offer shop UI.
- * Provides the shared tab navigation system and renders the shop owner's
- * information.
- *
- * @param <T> The container menu type.
+ * Base container screen providing shared side-tab navigation for single-offer shops.
  */
 public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerMenu>
         extends AbstractContainerScreen<T> {
@@ -40,6 +35,7 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
     public int getGuiTop() {
         return this.topPos;
     }
+
     protected static final WidgetSprites BUTTON_SPRITES = new WidgetSprites(
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "button"),
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "button_disabled"),
@@ -49,8 +45,7 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
     protected static final WidgetSprites TAB_BUTTON_SPRITES = new WidgetSprites(
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "tab_button/tab"),
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "tab_button/tab"),
-            ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "tab_button/tab"), // Hover is identical to
-                                                                                         // unselected
+            ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "tab_button/tab"),
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "tab_button/tab_selected"));
 
     private static final ResourceLocation OFFERS_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
@@ -62,9 +57,8 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
     private static final ResourceLocation LOG_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
             "textures/gui/icon/log.png");
 
-    // Layout configuration for the right side tabs
     protected static final int SIDE_TAB_WIDTH = 30;
-    protected static final int SIDE_TAB_SELECTED_WIDTH_OFFSET = 5; // Unselected is 30, selected is 35 (35-30=5)
+    protected static final int SIDE_TAB_SELECTED_WIDTH_OFFSET = 5;
     protected static final int SIDE_TAB_HEIGHT = 26;
     protected static final int SIDE_TAB_X_OFFSET = -7;
 
@@ -74,6 +68,11 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
     protected static final int SIDE_TAB_LOG_Y = 127;
 
     private boolean lastIsOwner;
+    protected List<IconButton> sideTabs = new ArrayList<>();
+
+    protected AbstractSingleOfferShopScreen(T menu, Inventory inv, Component title) {
+        super(menu, inv, title);
+    }
 
     protected boolean isOwner() {
         if (menu instanceof ShopMenu shopMenu) {
@@ -89,71 +88,46 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
         lastIsOwner = isOwner();
     }
 
-    protected List<IconButton> sideTabs = new ArrayList<>();
-
-    protected AbstractSingleOfferShopScreen(T menu, Inventory inv, Component title) {
-        super(menu, inv, title);
-    }
-
     protected void createTabButtons(int x, int y, ShopTab selectedTab, Runnable onOffers, Runnable onInventory,
             Runnable onSettings, Runnable onLog,
             boolean inventoryEnabled, boolean settingsEnabled, boolean logEnabled) {
-
         sideTabs.clear();
         int tabX = x + SIDE_TAB_X_OFFSET;
 
-        int offersWidth = SIDE_TAB_WIDTH + (selectedTab == ShopTab.OFFERS ? SIDE_TAB_SELECTED_WIDTH_OFFSET : 0);
-        IconButton offersButton = new IconButton(
-                tabX, y + SIDE_TAB_OFFERS_Y, offersWidth, SIDE_TAB_HEIGHT,
-                TAB_BUTTON_SPRITES, OFFERS_ICON,
-                b -> {
-                    if (selectedTab != ShopTab.OFFERS)
-                        onOffers.run();
-                },
+        sideTabs.add(createSideTab(tabX, y + SIDE_TAB_OFFERS_Y, OFFERS_ICON,
                 Component.translatable("gui.marketblocks.offers_tab"),
-                () -> selectedTab == ShopTab.OFFERS).withCustomBackground(35, 27, -3, 0, 0).withIconOffset(0, 0).withSelectedIconOffset(0, 0);
-        sideTabs.add(offersButton);
+                selectedTab == ShopTab.OFFERS, onOffers, true));
 
-        int inventoryWidth = SIDE_TAB_WIDTH + (selectedTab == ShopTab.INVENTORY ? SIDE_TAB_SELECTED_WIDTH_OFFSET : 0);
-        Component inventoryTooltip = inventoryEnabled ? Component.translatable("gui.marketblocks.inventory_tab")
+        Component inventoryTooltip = inventoryEnabled
+                ? Component.translatable("gui.marketblocks.inventory_tab")
                 : Component.translatable("gui.marketblocks.inventory_admin_disabled");
-        IconButton inventoryButton = new IconButton(
-                tabX, y + SIDE_TAB_INVENTORY_Y, inventoryWidth, SIDE_TAB_HEIGHT,
-                TAB_BUTTON_SPRITES, INVENTORY_ICON,
-                b -> {
-                    if (selectedTab != ShopTab.INVENTORY)
-                        onInventory.run();
-                },
-                inventoryTooltip,
-                () -> selectedTab == ShopTab.INVENTORY).withCustomBackground(35, 27, -3, 0, 0).withIconOffset(0, 0).withSelectedIconOffset(0, 0);
-        sideTabs.add(inventoryButton);
-        inventoryButton.active = inventoryEnabled;
+        sideTabs.add(createSideTab(tabX, y + SIDE_TAB_INVENTORY_Y, INVENTORY_ICON,
+                inventoryTooltip, selectedTab == ShopTab.INVENTORY, onInventory, inventoryEnabled));
 
-        int settingsWidth = SIDE_TAB_WIDTH + (selectedTab == ShopTab.SETTINGS ? SIDE_TAB_SELECTED_WIDTH_OFFSET : 0);
-        IconButton settingsButton = new IconButton(
-                tabX, y + SIDE_TAB_SETTINGS_Y, settingsWidth, SIDE_TAB_HEIGHT,
-                TAB_BUTTON_SPRITES, SETTINGS_ICON,
-                b -> {
-                    if (selectedTab != ShopTab.SETTINGS)
-                        onSettings.run();
-                },
+        sideTabs.add(createSideTab(tabX, y + SIDE_TAB_SETTINGS_Y, SETTINGS_ICON,
                 Component.translatable("gui.marketblocks.settings_tab"),
-                () -> selectedTab == ShopTab.SETTINGS).withCustomBackground(35, 27, -3, 0, 0).withIconOffset(0, 0).withSelectedIconOffset(0, 0);
-        sideTabs.add(settingsButton);
-        settingsButton.active = settingsEnabled;
+                selectedTab == ShopTab.SETTINGS, onSettings, settingsEnabled));
 
-        int logWidth = SIDE_TAB_WIDTH + (selectedTab == ShopTab.LOG ? SIDE_TAB_SELECTED_WIDTH_OFFSET : 0);
-        IconButton logButton = new IconButton(
-                tabX, y + SIDE_TAB_LOG_Y, logWidth, SIDE_TAB_HEIGHT,
-                TAB_BUTTON_SPRITES, LOG_ICON,
-                b -> {
-                    if (selectedTab != ShopTab.LOG)
-                        onLog.run();
-                },
+        sideTabs.add(createSideTab(tabX, y + SIDE_TAB_LOG_Y, LOG_ICON,
                 Component.translatable("gui.marketblocks.log_tab"),
-                () -> selectedTab == ShopTab.LOG).withCustomBackground(35, 27, -3, 0, 0).withIconOffset(0, 0).withSelectedIconOffset(0, 0);
-        sideTabs.add(logButton);
-        logButton.active = logEnabled;
+                selectedTab == ShopTab.LOG, onLog, logEnabled));
+    }
+
+    private IconButton createSideTab(int x, int y, ResourceLocation icon, Component tooltip,
+            boolean selected, Runnable onClick, boolean active) {
+        int width = SIDE_TAB_WIDTH + (selected ? SIDE_TAB_SELECTED_WIDTH_OFFSET : 0);
+        IconButton button = new IconButton(
+                x, y, width, SIDE_TAB_HEIGHT,
+                TAB_BUTTON_SPRITES, icon,
+                b -> {
+                    if (!selected) {
+                        onClick.run();
+                    }
+                },
+                tooltip,
+                () -> selected).withCustomBackground(35, 27, -3, 0, 0);
+        button.active = active;
+        return button;
     }
 
     @Override
@@ -169,9 +143,6 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
-    /**
-     * Returns extra areas occupied by side tabs for JEI / REI / EMI exclusions.
-     */
     public List<Rect2i> getExtraAreas() {
         if (sideTabs.isEmpty()) {
             return Collections.emptyList();
@@ -187,24 +158,9 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
         return areas;
     }
 
-    /**
-     * Switches the active tab and notifies the server.
-     *
-     * NOTE: Tab switching requires server notification for the following reasons:
-     * 1. Container sync: The server needs to know which tab is active to properly
-     * handle slot visibility and validation (e.g., OwnerGatedSlot checks)
-     * 2. State consistency: If a player closes and reopens the menu, the server
-     * remembers the last active tab
-     * 3. Multi-player: Other players viewing the same shop see consistent state
-     *
-     * The client optimistically updates the tab immediately for responsiveness.
-     * If the server rejects the tab switch (e.g., permission check fails),
-     * the next container sync will revert the client state.
-     */
     protected void switchTab(ShopTab tab) {
         if (menu instanceof ShopMenu shopMenu && (shopMenu.isOwner() || shopMenu.isOperator())) {
             SingleOfferShopBlockEntity blockEntity = shopMenu.getBlockEntity();
-
             NetworkHandler.sendToServer(new SwitchTabPacket(blockEntity.getBlockPos(), tab));
         }
     }
@@ -235,10 +191,6 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
     }
 
     protected void playSound(SoundEvent sound) {
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F));
-    }
-
-    protected void playSound(Holder<SoundEvent> sound) {
         minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F));
     }
 }
