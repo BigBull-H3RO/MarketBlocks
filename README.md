@@ -129,10 +129,10 @@ All configuration files are organized cleanly in `config/marketblocks/`:
 
 ## **⚖️ License**
 
-MarketBlocks utilizes a dual licensing model:
+MarketBlocks utilizes a dual licensing model documented in [`LICENSE`](LICENSE):
 
-- **Source Code**: The mod source code is licensed under the **MIT License**. See [`LICENSE`](LICENSE).
-- **Assets**: All textures, 3D models, and branding assets are **All Rights Reserved** by BigBull-H3RO. See [`LICENSE_ASSETS`](LICENSE_ASSETS).
+- **Assets**: All textures, 3D models, and branding assets are **All Rights Reserved** by BigBull-H3RO.
+- **Source Code**: The mod source code is licensed under the **MIT License**.
 
 ---
 
