@@ -57,7 +57,7 @@ public record ToggleAdminShopModePacket(BlockPos pos, boolean enabled) implement
                 return;
             }
 
-            blockEntity.setAdminShopEnabled(packet.enabled());
+            blockEntity.setAdminShopEnabled(packet.enabled(), player);
             if (packet.enabled()) {
                 RegistriesInit.SHOP_ADMIN_MODE_TRIGGER.get().trigger(player);
             }

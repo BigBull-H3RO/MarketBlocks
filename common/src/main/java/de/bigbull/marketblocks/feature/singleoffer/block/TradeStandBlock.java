@@ -104,7 +104,6 @@ public class TradeStandBlock extends BaseShopBlock {
     }
 
     @Override
-    @SuppressWarnings("deprecation")
     public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
         return createCloneStack(state);
     }
@@ -206,8 +205,14 @@ public class TradeStandBlock extends BaseShopBlock {
 
         if (!level.isClientSide) {
             BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof SingleOfferShopBlockEntity shop && shop.getOwnerId() != null && !shop.isOwner(player)) {
-                return InteractionResult.FAIL;
+            if (be instanceof SingleOfferShopBlockEntity shop) {
+                if (shop.isAdminShopEnabled()) {
+                    if (!shop.isOwner(player)) {
+                        return InteractionResult.FAIL;
+                    }
+                } else if (shop.getOwnerId() != null && !shop.isOwner(player)) {
+                    return InteractionResult.FAIL;
+                }
             }
 
             level.setBlock(pos, state.setValue(HAS_SHOWCASE, true), 3);
@@ -230,8 +235,14 @@ public class TradeStandBlock extends BaseShopBlock {
 
         if (!level.isClientSide) {
             BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof SingleOfferShopBlockEntity shop && shop.getOwnerId() != null && !shop.isOwner(player)) {
-                return InteractionResult.FAIL;
+            if (be instanceof SingleOfferShopBlockEntity shop) {
+                if (shop.isAdminShopEnabled()) {
+                    if (!shop.isOwner(player)) {
+                        return InteractionResult.FAIL;
+                    }
+                } else if (shop.getOwnerId() != null && !shop.isOwner(player)) {
+                    return InteractionResult.FAIL;
+                }
             }
 
             level.setBlock(pos, state.setValue(HAS_SHOWCASE, false), 3);

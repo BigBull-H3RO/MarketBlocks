@@ -108,7 +108,7 @@ public class OfferManager {
             return false;
         }
 
-        if (shopEntity.getOwnerId() == null) {
+        if (!shopEntity.isAdminShopEnabled() && shopEntity.getOwnerId() == null) {
             shopEntity.setOwner(player);
             shopEntity.lockAdjacentChests();
         }
@@ -395,7 +395,8 @@ public class OfferManager {
         triggerNotifications(buyerIdentity, result, actualAmount, adminShop, inv, p1, p2);
 
         if (shopEntity.getLevel() instanceof ServerLevel serverLevel) {
-            NpcEconomySavedData.get(serverLevel).registerSale(result.getItem(), actualAmount, serverLevel);
+            int totalPurchasedItems = actualAmount * result.getCount();
+            NpcEconomySavedData.get(serverLevel).registerSale(result.getItem(), totalPurchasedItems, serverLevel);
         }
 
         return actualAmount;
@@ -413,7 +414,7 @@ public class OfferManager {
         Component shopPrefix = Component.literal("[" + shopName + "] ");
 
         int totalItems = tradeCount * result.getCount();
-        boolean notifyOwner = notifSettings.notifyOnPurchase() && tradeCount > 0;
+        boolean notifyOwner = !adminShop && notifSettings.notifyOnPurchase() && tradeCount > 0;
         boolean isPlayer = buyer != null && buyer.uuid() != null && !new UUID(0L, 0L).equals(buyer.uuid());
         boolean notifyBuyer = isPlayer && SingleOfferConfig.BUYER_CHAT_MESSAGE.get() && tradeCount > 0;
 
@@ -447,7 +448,7 @@ public class OfferManager {
     private void queuePurchaseNotification(ServerLevel serverLevel, @Nullable BuyerIdentity buyer, ItemStack result,
             int totalItems, boolean isPlayer, boolean notifyOwner, boolean notifyBuyer, boolean notifyCoOwners) {
         UUID buyerId = buyer != null ? buyer.uuid() : null;
-        String buyerName = buyer != null ? buyer.name() : "Unbekannt";
+        String buyerName = buyer != null ? buyer.name() : "Unknown";
 
         if (pendingPurchase != null) {
             if (pendingPurchase.canMerge(buyerId, buyerName, result, notifyCoOwners)) {
@@ -557,6 +558,9 @@ public class OfferManager {
     }
 
     private boolean sendToOwners(ServerLevel level, boolean notifyCoOwners, Component message) {
+        if (shopEntity.isAdminShopEnabled()) {
+            return false;
+        }
         boolean primaryOnline = false;
         ServerPlayer primary = level.getServer().getPlayerList().getPlayer(shopEntity.getAccessSettings().ownerId());
         if (primary != null) {

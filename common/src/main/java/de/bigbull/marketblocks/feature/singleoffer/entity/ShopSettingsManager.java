@@ -324,6 +324,9 @@ public class ShopSettingsManager {
         }
         if (tag.contains(KEY_ACCESS)) {
             accessSettings = AccessSettings.load(tag.getCompound(KEY_ACCESS));
+            if (accessSettings.adminShopEnabled() && accessSettings.ownerId() != null) {
+                accessSettings = accessSettings.withAdminShopEnabled(true);
+            }
         } else {
             accessSettings = AccessSettings.DEFAULT;
         }

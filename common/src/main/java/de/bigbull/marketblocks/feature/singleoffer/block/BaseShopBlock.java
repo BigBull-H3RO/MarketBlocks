@@ -4,8 +4,11 @@ import de.bigbull.marketblocks.platform.Services;
 
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.log.ShopTransactionLogSavedData;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
+import de.bigbull.marketblocks.feature.singleoffer.network.TransactionLogSyncPacket;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -204,7 +207,7 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
         }
 
         if (player instanceof ServerPlayer serverPlayer) {
-            if (shopEntity.getOwnerId() == null || shopEntity.hasOffer() || shopEntity.isOwner(player)) {
+            if ((!shopEntity.isAdminShopEnabled() && shopEntity.getOwnerId() == null) || shopEntity.hasOffer() || shopEntity.isOwner(player)) {
                 shopEntity.updateShopDirectory();
                 int initialFlags = shopEntity.createMenuFlags(serverPlayer).get(0);
                 Services.PLATFORM.openMenu(serverPlayer,
@@ -216,6 +219,17 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
                             buf.writeUtf(shopEntity.getShopId());
                             buf.writeVarInt(initialFlags);
                         });
+                if (shopEntity.isOwner(serverPlayer) && serverPlayer.level() instanceof ServerLevel serverLevel) {
+                    ShopTransactionLogSavedData logStorage = ShopTransactionLogSavedData.get(serverLevel);
+                    NetworkHandler.sendToPlayer(serverPlayer, TransactionLogSyncPacket.fromEntries(
+                            pos,
+                            logStorage.getEntries(
+                                    ShopTransactionLogSavedData.SINGLE_OFFER_SHOP_TYPE,
+                                    serverLevel.dimension(),
+                                    pos,
+                                    ShopTransactionLogSavedData.DEFAULT_MAX_ENTRIES_PER_SHOP),
+                            serverLevel.registryAccess()));
+                }
             } else {
                 serverPlayer.displayClientMessage(Component.translatable("message.marketblocks.trade_stand.no_offer"),
                         true);
@@ -240,11 +254,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(shopPos) instanceof SingleOfferShopBlockEntity shop)) {
             return true;
         }
-        if (shop.getOwnerId() == null) {
-            return true;
-        }
-
-        boolean isOwner = shop.isPrimaryOwner(player);
         boolean isAdminShop = shop.isAdminShopEnabled();
         boolean hasAdminBypass = player.hasPermissions(2) && player.isCreative();
 
@@ -270,6 +279,12 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
             }
             return true;
         }
+
+        if (shop.getOwnerId() == null) {
+            return true;
+        }
+
+        boolean isOwner = shop.isPrimaryOwner(player);
 
         // Creative Mode Protection:
         // In Creative mode, blocks break instantly on left click. Require Sneak (Shift)

@@ -321,7 +321,9 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             this.lastDirectoryOutOfStock = currentOutOfStock;
 
             String oldId = this.shopId;
-            this.shopId = data.registerOrUpdateShop(globalPos, getOwnerId(), getOwnerName(), getShopName(),
+            UUID dirOwnerUUID = isAdminShopEnabled() ? null : getOwnerId();
+            String dirOwnerName = isAdminShopEnabled() ? "" : getOwnerName();
+            this.shopId = data.registerOrUpdateShop(globalPos, dirOwnerUUID, dirOwnerName, getShopName(),
                     getGeneralSettings().isClosed(), settingsManager.getShopCategory(), getOfferPayment1(),
                     getOfferPayment2(), getOfferResult(), totalSales, isAdminShopEnabled(), isMarketCrate, hasShowcase,
                     currentOutOfStock, currentOutputFull, this.shopId);
@@ -498,12 +500,28 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     }
 
     public void setAdminShopEnabled(boolean enabled) {
+        setAdminShopEnabled(enabled, null);
+    }
+
+    public void setAdminShopEnabled(boolean enabled, @Nullable Player operator) {
         if (settingsManager.isAdminShopEnabled() == enabled) {
             return;
         }
-        settingsManager.setAccessSettings(settingsManager.getAccessSettings().withAdminShopEnabled(enabled), true);
+        AccessSettings current = settingsManager.getAccessSettings();
+        AccessSettings newAccess;
+        if (enabled) {
+            newAccess = current.withAdminShopEnabled(true);
+        } else {
+            UUID newOwnerId = operator != null ? operator.getUUID() : null;
+            String newOwnerName = operator != null ? operator.getName().getString() : "";
+            newAccess = new AccessSettings(false, newOwnerId, newOwnerName, Map.of(), current.accessMode(), current.accessList());
+        }
+        settingsManager.setAccessSettings(newAccess, true);
         needsOfferRefresh = true;
         updateOfferSlot(false);
+        if (level instanceof ServerLevel) {
+            updateShopDirectory();
+        }
     }
 
     @ApiStatus.Internal

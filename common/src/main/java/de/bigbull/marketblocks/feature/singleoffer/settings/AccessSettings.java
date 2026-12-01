@@ -180,7 +180,10 @@ public record AccessSettings(
     }
 
     public AccessSettings withAdminShopEnabled(boolean enabled) {
-        return new AccessSettings(enabled, ownerId, ownerName, additionalOwners, accessMode, accessList);
+        if (enabled) {
+            return new AccessSettings(true, null, "", Map.of(), accessMode, Map.of());
+        }
+        return new AccessSettings(false, ownerId, ownerName, additionalOwners, accessMode, accessList);
     }
 
     public AccessSettings withOwner(@Nullable UUID id, String name) {
@@ -213,7 +216,22 @@ public record AccessSettings(
         }
 
         public boolean adminShopEnabled() { return adminShopEnabled; }
-        public Draft setAdminShopEnabled(boolean v) { this.adminShopEnabled = v; return this; }
+        public Draft setAdminShopEnabled(boolean v) {
+            this.adminShopEnabled = v;
+            if (v) {
+                this.ownerId = null;
+                this.ownerName = "";
+                this.additionalOwners.clear();
+                this.accessList.clear();
+            }
+            return this;
+        }
+
+        public Draft setOwner(@Nullable UUID ownerId, String ownerName) {
+            this.ownerId = ownerId;
+            this.ownerName = ownerName == null ? "" : ownerName;
+            return this;
+        }
 
         public UUID ownerId() { return ownerId; }
         public String ownerName() { return ownerName; }

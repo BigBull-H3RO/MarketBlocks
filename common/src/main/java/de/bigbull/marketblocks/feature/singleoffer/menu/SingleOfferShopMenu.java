@@ -44,6 +44,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     private final EnumMap<Direction, SideMode> sideModes = new EnumMap<>(Direction.class);
     private final EnumMap<Direction, SideMode> initialModes = new EnumMap<>(Direction.class);
     private List<TransactionLogEntry> transactionLogEntries = List.of();
+    private boolean transactionLogLoaded = false;
 
     private static final int PAYMENT_SLOTS = 2;
     private static final int OFFER_SLOTS = 1;
@@ -255,12 +256,17 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         return transactionLogEntries;
     }
 
+    public boolean isTransactionLogLoaded() {
+        return transactionLogLoaded;
+    }
+
     public String getShopId() {
         return blockEntity != null ? blockEntity.getShopId() : "";
     }
 
     public void setTransactionLogEntries(List<TransactionLogEntry> entries) {
         this.transactionLogEntries = entries == null ? List.of() : List.copyOf(entries);
+        this.transactionLogLoaded = true;
     }
 
     @Override
@@ -281,7 +287,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
 
     @Override
     public boolean canManageOffer() {
-        if (blockEntity != null && blockEntity.getOwnerId() == null) {
+        if (blockEntity != null && !blockEntity.isAdminShopEnabled() && blockEntity.getOwnerId() == null) {
             return true;
         }
         return hasFlag(SingleOfferShopBlockEntity.CAN_MANAGE_OFFER_FLAG) || isOwner();

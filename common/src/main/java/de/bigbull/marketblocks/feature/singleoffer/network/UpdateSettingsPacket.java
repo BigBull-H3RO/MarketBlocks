@@ -107,29 +107,48 @@ public record UpdateSettingsPacket(
                     newAdminShopEnabled = incomingAccess.adminShopEnabled();
                 }
 
-                UUID newOwnerId = existingAccess.ownerId();
-                String newOwnerName = existingAccess.ownerName();
+                UUID newOwnerId;
+                String newOwnerName;
+                Map<UUID, String> newAdditionalOwners;
+                de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode newAccessMode;
+                Map<UUID, String> newAccessList;
 
-                Map<UUID, String> newAdditionalOwners = existingAccess.additionalOwners();
-                de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode newAccessMode = existingAccess.accessMode();
-                Map<UUID, String> newAccessList = existingAccess.accessList();
-
-                if (isPrimaryOwner) {
-                    newAdditionalOwners = incomingAccess.additionalOwners();
+                if (newAdminShopEnabled) {
+                    newOwnerId = null;
+                    newOwnerName = "";
+                    newAdditionalOwners = Map.of();
+                    newAccessMode = incomingAccess.accessMode();
+                    newAccessList = Map.of();
+                } else if (existingAccess.adminShopEnabled() && !newAdminShopEnabled) {
+                    newOwnerId = player.getUUID();
+                    newOwnerName = player.getName().getString();
+                    newAdditionalOwners = Map.of();
                     newAccessMode = incomingAccess.accessMode();
                     newAccessList = incomingAccess.accessList();
+                } else {
+                    newOwnerId = existingAccess.ownerId();
+                    newOwnerName = existingAccess.ownerName();
+                    newAdditionalOwners = existingAccess.additionalOwners();
+                    newAccessMode = existingAccess.accessMode();
+                    newAccessList = existingAccess.accessList();
 
-                    int maxOwners = SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get();
-                    if (newAdditionalOwners.size() > maxOwners) {
-                        Map<UUID, String> truncated = new HashMap<>();
-                        int count = 0;
-                        for (var entry : newAdditionalOwners.entrySet()) {
-                            if (count >= maxOwners)
-                                break;
-                            truncated.put(entry.getKey(), entry.getValue());
-                            count++;
+                    if (isPrimaryOwner) {
+                        newAdditionalOwners = incomingAccess.additionalOwners();
+                        newAccessMode = incomingAccess.accessMode();
+                        newAccessList = incomingAccess.accessList();
+
+                        int maxOwners = SingleOfferConfig.MAX_CO_OWNERS_PER_SHOP.get();
+                        if (newAdditionalOwners.size() > maxOwners) {
+                            Map<UUID, String> truncated = new HashMap<>();
+                            int count = 0;
+                            for (var entry : newAdditionalOwners.entrySet()) {
+                                if (count >= maxOwners)
+                                    break;
+                                truncated.put(entry.getKey(), entry.getValue());
+                                count++;
+                            }
+                            newAdditionalOwners = truncated;
                         }
-                        newAdditionalOwners = truncated;
                     }
                 }
 

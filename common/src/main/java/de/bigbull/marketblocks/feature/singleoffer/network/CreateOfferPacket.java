@@ -65,7 +65,7 @@ public record CreateOfferPacket(BlockPos pos, ItemStack payment1, ItemStack paym
                         && menu.getBlockEntity() == level.getBlockEntity(packet.pos())
                         && menu.stillValid(player)
                         && menu.getBlockEntity() instanceof SingleOfferShopBlockEntity shopEntity
-                        && (shopEntity.getOwnerId() == null || shopEntity.isOwner(player))) {
+                        && ((!shopEntity.isAdminShopEnabled() && shopEntity.getOwnerId() == null) || shopEntity.isOwner(player))) {
                     // Validate shop limit on server before creating offer
                     if (!shopEntity.hasOffer() && !player.isCreative()
                             && !(player.hasPermissions(2) && MarketplaceManager.get().isEditModeEnabled(player))) {

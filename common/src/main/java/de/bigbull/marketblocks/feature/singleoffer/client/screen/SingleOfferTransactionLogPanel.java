@@ -68,6 +68,11 @@ public class SingleOfferTransactionLogPanel {
 
     public void renderBackground(GuiGraphics graphics, Font font, int leftPos, int topPos, int mouseX, int mouseY,
             List<TransactionLogEntry> entries) {
+        renderBackground(graphics, font, leftPos, topPos, mouseX, mouseY, entries, true);
+    }
+
+    public void renderBackground(GuiGraphics graphics, Font font, int leftPos, int topPos, int mouseX, int mouseY,
+            List<TransactionLogEntry> entries, boolean isLoaded) {
         int containerX = leftPos + CONTAINER_X_OFFSET;
         int containerY = topPos + CONTAINER_Y_OFFSET;
 
@@ -87,7 +92,7 @@ public class SingleOfferTransactionLogPanel {
         graphics.fill(trackX - 1, trackY, trackX, trackY + trackH, 0xFF373737);
         graphics.fill(trackX, trackY, trackX + SCROLLER_WIDTH, trackY + trackH, 0xFF141414);
 
-        int maxScroll = getMaxScroll(entries);
+        int maxScroll = isLoaded ? getMaxScroll(entries) : 0;
         scrollPixelOffset = Mth.clamp(scrollPixelOffset, 0, maxScroll);
 
         // 3. Vanilla Scroller Knob
@@ -100,23 +105,16 @@ public class SingleOfferTransactionLogPanel {
             graphics.blitSprite(SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
         }
 
-        // 4. Empty State
+        // 4. Loading or Empty State
+        if (!isLoaded) {
+            renderCenteredMessage(graphics, font, containerX, containerY, trackX,
+                    Component.translatable("gui.marketblocks.log.loading"));
+            return;
+        }
+
         if (entries.isEmpty()) {
-            Component empty = Component.translatable("gui.marketblocks.log.empty");
-            int contentW = (trackX - 1) - (containerX + 1);
-            int maxTextW = Math.max(10, contentW - 8);
-            List<FormattedCharSequence> lines = font.split(empty, maxTextW);
-            int lineHeight = font.lineHeight;
-            int lineSpacing = 2;
-            int totalH = lines.size() * lineHeight + Math.max(0, lines.size() - 1) * lineSpacing;
-            int startY = containerY + (CONTAINER_HEIGHT - totalH) / 2;
-            for (int i = 0; i < lines.size(); i++) {
-                FormattedCharSequence line = lines.get(i);
-                int lw = font.width(line);
-                int textX = containerX + 1 + Math.max(0, (contentW - lw) / 2);
-                int textY = startY + i * (lineHeight + lineSpacing);
-                graphics.drawString(font, line, textX, textY, 0x808080, false);
-            }
+            renderCenteredMessage(graphics, font, containerX, containerY, trackX,
+                    Component.translatable("gui.marketblocks.log.empty"));
             return;
         }
 
@@ -141,6 +139,24 @@ public class SingleOfferTransactionLogPanel {
         }
 
         graphics.disableScissor();
+    }
+
+    private void renderCenteredMessage(GuiGraphics graphics, Font font, int containerX, int containerY, int trackX,
+            Component message) {
+        int contentW = (trackX - 1) - (containerX + 1);
+        int maxTextW = Math.max(10, contentW - 8);
+        List<FormattedCharSequence> lines = font.split(message, maxTextW);
+        int lineHeight = font.lineHeight;
+        int lineSpacing = 2;
+        int totalH = lines.size() * lineHeight + Math.max(0, lines.size() - 1) * lineSpacing;
+        int startY = containerY + (CONTAINER_HEIGHT - totalH) / 2;
+        for (int i = 0; i < lines.size(); i++) {
+            FormattedCharSequence line = lines.get(i);
+            int lw = font.width(line);
+            int textX = containerX + 1 + Math.max(0, (contentW - lw) / 2);
+            int textY = startY + i * (lineHeight + lineSpacing);
+            graphics.drawString(font, line, textX, textY, 0x808080, false);
+        }
     }
 
     private void renderLogRow(GuiGraphics graphics, Font font, TransactionLogEntry entry, int x, int y, int index,

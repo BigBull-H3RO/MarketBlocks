@@ -773,6 +773,9 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         addSettingsWidget(new AdminModeToggleButton(x, y, w, h, font, initial, (btn, next) -> {
             if (accessDraft != null) {
                 accessDraft.setAdminShopEnabled(next);
+                if (!next && accessDraft.ownerId() == null && minecraft != null && minecraft.player != null) {
+                    accessDraft.setOwner(minecraft.player.getUUID(), minecraft.player.getName().getString());
+                }
             }
             markDirty();
             rebuildUI();
@@ -1005,7 +1008,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
 
     private void renderLogBg(GuiGraphics graphics, int mouseX, int mouseY) {
         graphics.blit(SETTINGS_BG, leftPos, topPos, 0, 0, imageWidth, imageHeight);
-        logPanel.renderBackground(graphics, font, leftPos, topPos, mouseX, mouseY, menu.getTransactionLogEntries());
+        logPanel.renderBackground(graphics, font, leftPos, topPos, mouseX, mouseY, menu.getTransactionLogEntries(),
+                menu.isTransactionLogLoaded());
     }
 
     private void clearTransactionLog() {
@@ -1152,9 +1156,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         graphics.drawString(font, Component.translatable("gui.marketblocks.log_title"), 8, 6, 4210752, false);
         renderOwnerInfo(graphics, be, menu.isOwner(), imageWidth);
 
+        boolean isLoaded = menu.isTransactionLogLoaded();
         int count = menu.getTransactionLogEntries().size();
         Component label = Component.translatable("gui.marketblocks.log.entries_label");
-        Component countComp = Component.literal(String.valueOf(count));
+        Component countComp = isLoaded ? Component.literal(String.valueOf(count)) : Component.literal("-");
 
         int numW = font.width(countComp);
         int badgeW = Math.max(18, numW + 8);
@@ -1178,7 +1183,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         // Value
         int textX = badgeX + (badgeW - numW) / 2;
         int textY = badgeY + (badgeH - font.lineHeight) / 2 + 1;
-        int textColor = count > 0 ? 0x55FF55 : 0x808080;
+        int textColor = isLoaded ? (count > 0 ? 0x55FF55 : 0x808080) : 0x808080;
         graphics.drawString(font, countComp, textX, textY, textColor, false);
     }
 

@@ -143,7 +143,7 @@ public class ShopAccessManager {
     }
 
     public void ensureOwner(Player player) {
-        if (shop.getSettingsManager().getAccessSettings().ownerId() == null) {
+        if (!shop.isAdminShopEnabled() && shop.getSettingsManager().getAccessSettings().ownerId() == null) {
             setOwner(player);
         }
     }
@@ -172,7 +172,7 @@ public class ShopAccessManager {
     }
 
     public boolean canManageOffer(Player player) {
-        if (shop.getOwnerId() == null) {
+        if (!shop.isAdminShopEnabled() && shop.getOwnerId() == null) {
             return true;
         }
         return isOwner(player);

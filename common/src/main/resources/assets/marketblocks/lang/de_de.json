@@ -162,6 +162,7 @@
   "gui.marketblocks.log.count_tooltip": "Gesamte aufgezeichnete Transaktionen",
   "gui.marketblocks.log.empty": "Keine Transaktionen vorhanden",
   "gui.marketblocks.log.entries_label": "Einträge:",
+  "gui.marketblocks.log.loading": "Lade Transaktionen...",
   "gui.marketblocks.log.none": "Nichts",
   "gui.marketblocks.log.repeat_tooltip": "%s Transaktionen zusammengefasst",
   "gui.marketblocks.log.time.days": "Vor %s T.",
