@@ -89,6 +89,7 @@ public class MarketBlocks implements ModInitializer {
 
             // Synchronize server configurations to the connected player
             TomlConfigManager.syncToPlayer(player);
+            MarketplaceManager.get().onPlayerLogin(player);
             MarketplaceLinkSavedData.get(player.serverLevel()).syncToPlayer(player);
             PendingNotificationsSavedData data = PendingNotificationsSavedData.get(player.serverLevel());
             Set<BlockPos> emptyShops = data.getAndClearOutOfStock(player.getUUID());

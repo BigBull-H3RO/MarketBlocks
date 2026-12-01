@@ -4,6 +4,7 @@ import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.singleoffer.block.TradeStandBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -72,6 +73,7 @@ public class ModGameEvents {
 
         // Synchronize server configurations to the connected player
         TomlConfigManager.syncToPlayer(player);
+        MarketplaceManager.get().onPlayerLogin(player);
 
         if (Config.GIVE_TRADE_BOOK_ON_FIRST_JOIN.get()) {
             CompoundTag persistentData = player.getPersistentData();

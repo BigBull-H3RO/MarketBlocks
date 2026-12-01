@@ -11,6 +11,11 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 
+import de.bigbull.marketblocks.core.config.MarketplaceConfig;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
 /**
  * Handles gameplay-related client events.
  * Currently listens for the custom "Open Marketplace" keybind and sends a
@@ -25,7 +30,13 @@ public final class ClientGameEvents {
     @SubscribeEvent
     public static void handleClientTick(ClientTickEvent.Post event) {
         while (ClientEvents.getOpenMarketplaceKey().consumeClick()) {
-            NetworkHandler.sendToServer(new MarketplaceOpenRequestPacket());
+            if (MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
+                NetworkHandler.sendToServer(new MarketplaceOpenRequestPacket());
+            } else {
+                Minecraft.getInstance().gui.setOverlayMessage(
+                        Component.translatable("message.marketblocks.marketplace.disabled").withStyle(ChatFormatting.RED),
+                        false);
+            }
         }
     }
 

@@ -18,7 +18,10 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -696,6 +699,11 @@ public final class MarketplaceManager {
 
     public void openShop(ServerPlayer player) {
         if (player == null) return;
+        if (!MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
+            player.sendSystemMessage(Component.translatable("message.marketblocks.marketplace.disabled")
+                    .withStyle(ChatFormatting.RED));
+            return;
+        }
         MarketplaceData snapshot;
         CompoundTag encodedSnapshot;
         Map<UUID, MarketplaceOfferViewState> offerViewStates;
@@ -722,6 +730,23 @@ public final class MarketplaceManager {
             buf.writeBoolean(globalEditModeEnabled);
         });
         sendSnapshot(player, encodedSnapshot, offerViewStates, playerCanEdit, globalEditModeEnabled);
+    }
+
+    public void onPlayerLogin(ServerPlayer player) {
+        if (player == null) return;
+        if (!player.getTags().contains("marketblocks.seen_marketplace_hint")) {
+            player.addTag("marketblocks.seen_marketplace_hint");
+            if (MarketplaceConfig.ENABLE_MARKETPLACE.get() && MarketplaceConfig.SHOW_FIRST_JOIN_HINT.get()) {
+                MutableComponent keyComponent = Component.keybind("key.marketblocks.open_marketplace")
+                        .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD);
+                MutableComponent hint = Component.translatable("message.marketblocks.marketplace.first_join_hint", keyComponent)
+                        .withStyle(style -> style.withColor(ChatFormatting.GRAY)
+                                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/marketblocks marketplace"))
+                                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT,
+                                        Component.translatable("message.marketblocks.marketplace.first_join_hint.tooltip"))));
+                player.sendSystemMessage(hint);
+            }
+        }
     }
 
     private void queuePendingBuyerPurchase(ServerPlayer player, ItemStack result, int totalItems) {

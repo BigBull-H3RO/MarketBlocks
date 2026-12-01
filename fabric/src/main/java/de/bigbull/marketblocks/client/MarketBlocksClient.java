@@ -14,9 +14,12 @@ import de.bigbull.marketblocks.feature.singleoffer.network.OfferStatusPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.TransactionLogSyncPacket;
 import de.bigbull.marketblocks.feature.trader.client.ShopBuyerRenderer;
 import de.bigbull.marketblocks.feature.trader.network.TradeBookOpenPacket;
+import de.bigbull.marketblocks.core.config.MarketplaceConfig;
 import de.bigbull.marketblocks.core.config.network.ConfigSyncPacket;
 import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import de.bigbull.marketblocks.platform.Services;
 import de.bigbull.marketblocks.platform.network.PacketContext;
@@ -83,7 +86,13 @@ public class MarketBlocksClient implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN_MARKETPLACE.consumeClick()) {
-                Services.NETWORK.sendToServer(new MarketplaceOpenRequestPacket());
+                if (MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
+                    Services.NETWORK.sendToServer(new MarketplaceOpenRequestPacket());
+                } else if (client.gui != null) {
+                    client.gui.setOverlayMessage(
+                            Component.translatable("message.marketblocks.marketplace.disabled").withStyle(ChatFormatting.RED),
+                            false);
+                }
             }
         });
 
