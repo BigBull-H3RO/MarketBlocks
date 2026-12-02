@@ -1,4 +1,4 @@
-package de.bigbull.marketblocks.client.mixin;
+package de.bigbull.marketblocks.mixin.client;
 
 import de.bigbull.marketblocks.feature.singleoffer.block.TradeStandBlock;
 import de.bigbull.marketblocks.feature.singleoffer.block.TradeStandTopBlock;

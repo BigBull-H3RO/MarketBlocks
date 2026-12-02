@@ -1,4 +1,4 @@
-package de.bigbull.marketblocks.core.mixin;
+package de.bigbull.marketblocks.mixin;
 
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.GoalSelector;

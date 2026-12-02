@@ -1,6 +1,6 @@
 package de.bigbull.marketblocks.feature.trader.entity.ai;
 
-import de.bigbull.marketblocks.core.mixin.MobAccessor;
+import de.bigbull.marketblocks.mixin.MobAccessor;
 import de.bigbull.marketblocks.feature.trader.entity.ShopBuyerEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
