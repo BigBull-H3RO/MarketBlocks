@@ -238,6 +238,8 @@ public class TradeStandBlock extends BaseShopBlock {
         return glassItem;
     }
 
+    public static final int MIRROR_BREAKER_ID_OFFSET = 500000;
+
     @Override
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
@@ -253,7 +255,7 @@ public class TradeStandBlock extends BaseShopBlock {
             if (level.getBlockState(topPos).is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get())) {
                 level.setBlock(topPos, Blocks.AIR.defaultBlockState(), 3);
                 level.destroyBlockProgress(0, topPos, -1);
-                level.destroyBlockProgress(500000, topPos, -1);
+                level.destroyBlockProgress(MIRROR_BREAKER_ID_OFFSET, topPos, -1);
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
@@ -280,7 +282,7 @@ public class TradeStandBlock extends BaseShopBlock {
             if (topState.canBeReplaced()) {
                 level.setBlock(topPos, topBlock.defaultBlockState(), 3);
                 level.destroyBlockProgress(0, topPos, -1);
-                level.destroyBlockProgress(500000, topPos, -1);
+                level.destroyBlockProgress(MIRROR_BREAKER_ID_OFFSET, topPos, -1);
             }
         }
     }

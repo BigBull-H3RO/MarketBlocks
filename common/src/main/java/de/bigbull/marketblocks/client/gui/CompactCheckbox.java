@@ -5,22 +5,22 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Locale;
+
 /**
- * Modern compact checkbox widget with dark bezel frame and vivid green
- * checkmark.
+ * Compact checkbox widget with an optional right-aligned box and truncated label.
  */
 public class CompactCheckbox extends AbstractButton {
     private static final int DEFAULT_BOX_SIZE = 12;
 
-    // Checkbox colors
     private static final int COLOR_BORDER_NORMAL = 0xFF555555;
     private static final int COLOR_BORDER_HOVERED = 0xFFFFFFFF;
     private static final int COLOR_BORDER_DISABLED = 0xFF303030;
@@ -30,8 +30,8 @@ public class CompactCheckbox extends AbstractButton {
     private static final int COLOR_GREEN_DARK = 0xFF1F8B1F;
     private static final int COLOR_GREEN_DISABLED_BRIGHT = 0xFF1E6E1E;
     private static final int COLOR_GREEN_DISABLED_DARK = 0xFF103A10;
-    private static final int COLOR_LABEL = 0x404040;
-    private static final int COLOR_LABEL_DISABLED = 0x808080;
+    private static final int COLOR_LABEL = 0xFF404040;
+    private static final int COLOR_LABEL_DISABLED = 0xFF808080;
 
     private boolean selected;
     private final OnValueChange onValueChange;
@@ -40,10 +40,14 @@ public class CompactCheckbox extends AbstractButton {
     private boolean textOnLeft = false;
     private boolean compactText = false;
     private boolean boxOnRightEdge = false;
+    private boolean customWidthSet = false;
     private int maxTextWidth = -1;
     private Tooltip boxTooltip;
     private Tooltip fullTextTooltip;
     private boolean isTextTruncated = false;
+    private Component cachedMessageSource;
+    private Component cachedEffectiveMessage;
+    private int cachedTextWidth;
 
     public interface OnValueChange {
         void onValueChange(CompactCheckbox checkbox, boolean value);
@@ -71,6 +75,7 @@ public class CompactCheckbox extends AbstractButton {
 
     public CompactCheckbox setCompactText(boolean compactText) {
         this.compactText = compactText;
+        invalidateMessageCache();
         recalculateWidth();
         return this;
     }
@@ -81,12 +86,14 @@ public class CompactCheckbox extends AbstractButton {
     }
 
     public CompactCheckbox setCustomWidth(int width) {
+        this.customWidthSet = true;
         this.width = width;
         return this;
     }
 
     public CompactCheckbox setMaxTextWidth(int maxTextWidth) {
         this.maxTextWidth = maxTextWidth;
+        invalidateMessageCache();
         recalculateWidth();
         return this;
     }
@@ -100,62 +107,79 @@ public class CompactCheckbox extends AbstractButton {
     @Override
     public void setMessage(Component message) {
         super.setMessage(message);
-        this.fullTextTooltip = null;
+        invalidateMessageCache();
         recalculateWidth();
     }
 
+    private void invalidateMessageCache() {
+        this.cachedMessageSource = null;
+        this.cachedEffectiveMessage = null;
+        this.fullTextTooltip = null;
+    }
+
     private void recalculateWidth() {
-        if (this.boxOnRightEdge) {
+        if (this.boxOnRightEdge || this.customWidthSet) {
             return;
         }
-        Component msg = getEffectiveMessage();
-        int textWidth = msg != null ? this.font.width(msg) : 0;
-        this.width = (textWidth > 0) ? (textWidth + 4 + this.boxSize) : this.boxSize;
+        getEffectiveMessage();
+        this.width = this.cachedTextWidth > 0 ? (this.cachedTextWidth + 4 + this.boxSize) : this.boxSize;
     }
 
     private Component getEffectiveMessage() {
         Component msg = getMessage();
+        if (this.cachedEffectiveMessage != null && this.cachedMessageSource == msg) {
+            return this.cachedEffectiveMessage;
+        }
+        this.cachedMessageSource = msg;
         if (msg == null || msg.getString().isEmpty()) {
             this.isTextTruncated = false;
-            return Component.empty();
+            this.cachedEffectiveMessage = Component.empty();
+            this.cachedTextWidth = 0;
+            return this.cachedEffectiveMessage;
         }
-        Component effective = this.compactText
-                ? GuiConstants.compact(Component.literal(msg.getString().toUpperCase(java.util.Locale.ROOT)))
-                : msg;
-        if (this.maxTextWidth > 0 && this.font.width(effective) > this.maxTextWidth) {
-            this.isTextTruncated = true;
-            if (this.fullTextTooltip == null) {
-                this.fullTextTooltip = Tooltip.create(msg);
+
+        Component result;
+        if (this.compactText) {
+            Component upper = Component.literal(msg.getString().toUpperCase(Locale.ROOT));
+            if (this.maxTextWidth > 0) {
+                Component compactFull = GuiConstants.compact(upper);
+                this.isTextTruncated = this.font.width(compactFull) > this.maxTextWidth;
+                result = this.isTextTruncated ? GuiConstants.truncateCompact(this.font, upper, this.maxTextWidth) : compactFull;
+            } else {
+                this.isTextTruncated = false;
+                result = GuiConstants.compact(upper);
             }
+        } else if (this.maxTextWidth > 0 && this.font.width(msg) > this.maxTextWidth) {
+            this.isTextTruncated = true;
             String dots = "...";
-            Component dotsComp = this.compactText ? GuiConstants.compact(dots) : Component.literal(dots);
-            int maxW = Math.max(0, this.maxTextWidth - this.font.width(dotsComp));
-            FormattedText head = this.font.getSplitter().headByWidth(effective, maxW, Style.EMPTY);
-            return this.compactText
-                    ? GuiConstants.compact(head.getString() + dots)
-                    : Component.literal(head.getString() + dots);
+            int maxW = Math.max(0, this.maxTextWidth - this.font.width(dots));
+            FormattedText head = this.font.getSplitter().headByWidth(msg, maxW, Style.EMPTY);
+            result = Component.literal(head.getString() + dots);
+        } else {
+            this.isTextTruncated = false;
+            result = msg;
         }
-        this.isTextTruncated = false;
-        return effective;
+
+        if (this.isTextTruncated && this.fullTextTooltip == null) {
+            this.fullTextTooltip = Tooltip.create(msg);
+        }
+        this.cachedEffectiveMessage = result;
+        this.cachedTextWidth = this.font.width(result);
+        return result;
     }
 
-    public ScreenRectangle getBoxRectangle() {
-        return new ScreenRectangle(getBoxX(), getBoxY(), this.boxSize, this.boxSize);
-    }
-
-    public ScreenRectangle getTextRectangle() {
-        Component msg = getEffectiveMessage();
+    private ScreenRectangle getTextRectangle() {
+        getEffectiveMessage();
         int bx = getBoxX();
         int by = getBoxY();
         int textX = (this.textOnLeft || this.boxOnRightEdge) ? getX() : bx + this.boxSize + 4;
         int textY = this.compactText
                 ? by + 2
                 : getY() + (getHeight() - this.font.lineHeight) / 2 + 1;
-        int textWidth = msg != null ? this.font.width(msg) : 0;
-        return new ScreenRectangle(textX, textY, textWidth, this.font.lineHeight);
+        return new ScreenRectangle(textX, textY, this.cachedTextWidth, this.font.lineHeight);
     }
 
-    public boolean isTextHovered(double mouseX, double mouseY) {
+    private boolean isTextHovered(double mouseX, double mouseY) {
         if (!this.active || !this.visible) {
             return false;
         }
@@ -164,23 +188,21 @@ public class CompactCheckbox extends AbstractButton {
                 && mouseY >= rect.top() && mouseY < rect.top() + rect.height();
     }
 
-    public int getBoxX() {
+    private int getBoxX() {
         if (this.boxOnRightEdge) {
             return getX() + getWidth() - this.boxSize;
         } else if (this.textOnLeft) {
-            Component msg = getEffectiveMessage();
-            int textWidth = (msg != null && !msg.getString().isEmpty()) ? this.font.width(msg) : 0;
-            return getX() + textWidth + 4;
-        } else {
-            return getX();
+            getEffectiveMessage();
+            return this.cachedTextWidth > 0 ? getX() + this.cachedTextWidth + 4 : getX();
         }
+        return getX();
     }
 
-    public int getBoxY() {
+    private int getBoxY() {
         return getY() + (getHeight() - this.boxSize) / 2;
     }
 
-    public boolean isBoxHovered(double mouseX, double mouseY) {
+    private boolean isBoxHovered(double mouseX, double mouseY) {
         if (!this.active || !this.visible) {
             return false;
         }
@@ -193,10 +215,6 @@ public class CompactCheckbox extends AbstractButton {
     @Override
     protected boolean clicked(double mouseX, double mouseY) {
         return isBoxHovered(mouseX, mouseY);
-    }
-
-    public boolean isSelected() {
-        return this.selected;
     }
 
     public void setSelected(boolean selected) {
@@ -218,27 +236,25 @@ public class CompactCheckbox extends AbstractButton {
         int by = getBoxY();
         int textX = (this.textOnLeft || this.boxOnRightEdge) ? getX() : bx + this.boxSize + 4;
         boolean boxHovered = isBoxHovered(mouseX, mouseY);
+        boolean focused = isFocused();
 
-        // 1. Outer border & background (dimmed when disabled)
         int borderColor;
         int bgColor;
         if (!this.active) {
             borderColor = COLOR_BORDER_DISABLED;
             bgColor = COLOR_BG_DISABLED;
         } else {
-            borderColor = boxHovered ? COLOR_BORDER_HOVERED : COLOR_BORDER_NORMAL;
+            borderColor = (boxHovered || focused) ? COLOR_BORDER_HOVERED : COLOR_BORDER_NORMAL;
             bgColor = COLOR_BG;
         }
         graphics.fill(bx, by, bx + this.boxSize, by + this.boxSize, borderColor);
         graphics.fill(bx + 1, by + 1, bx + this.boxSize - 1, by + this.boxSize - 1, bgColor);
 
-        // 2. Checkmark when selected
         if (this.selected) {
             renderCheckmark(graphics, bx, by, this.active);
         }
 
-        // 3. Label text
-        if (msg != null && !msg.getString().isEmpty()) {
+        if (this.cachedTextWidth > 0) {
             int textY = this.compactText
                     ? by + 2
                     : getY() + (getHeight() - this.font.lineHeight) / 2 + 1;
@@ -246,10 +262,9 @@ public class CompactCheckbox extends AbstractButton {
             graphics.drawString(this.font, msg, textX, textY, textColor, false);
         }
 
-        // 4. Tooltip dispatch (box gets setting explanation, truncated text gets full label)
         Minecraft mc = Minecraft.getInstance();
         if (mc.screen != null) {
-            if (boxHovered && this.boxTooltip != null) {
+            if ((boxHovered || focused) && this.boxTooltip != null) {
                 mc.screen.setTooltipForNextRenderPass(this.boxTooltip.toCharSequence(mc));
             } else if (isTextHovered(mouseX, mouseY) && this.isTextTruncated && this.fullTextTooltip != null) {
                 mc.screen.setTooltipForNextRenderPass(this.fullTextTooltip.toCharSequence(mc));
@@ -260,8 +275,9 @@ public class CompactCheckbox extends AbstractButton {
     private void renderCheckmark(GuiGraphics graphics, int bx, int by, boolean active) {
         int brightColor = active ? COLOR_GREEN_BRIGHT : COLOR_GREEN_DISABLED_BRIGHT;
         int shadowColor = active ? COLOR_GREEN_DARK : COLOR_GREEN_DISABLED_DARK;
+        int ox = bx + (this.boxSize - DEFAULT_BOX_SIZE) / 2;
+        int oy = by + (this.boxSize - DEFAULT_BOX_SIZE) / 2;
 
-        // Bright green main stroke
         int[][] bright = {
                 { 2, 5 }, { 2, 6 },
                 { 3, 6 }, { 3, 7 },
@@ -273,10 +289,9 @@ public class CompactCheckbox extends AbstractButton {
                 { 9, 2 }, { 9, 3 }
         };
         for (int[] p : bright) {
-            graphics.fill(bx + p[0], by + p[1], bx + p[0] + 1, by + p[1] + 1, brightColor);
+            graphics.fill(ox + p[0], oy + p[1], ox + p[0] + 1, oy + p[1] + 1, brightColor);
         }
 
-        // Dark green shadow stroke underneath
         int[][] shadow = {
                 { 2, 7 },
                 { 3, 8 },
@@ -288,7 +303,7 @@ public class CompactCheckbox extends AbstractButton {
                 { 9, 4 }
         };
         for (int[] p : shadow) {
-            graphics.fill(bx + p[0], by + p[1], bx + p[0] + 1, by + p[1] + 1, shadowColor);
+            graphics.fill(ox + p[0], oy + p[1], ox + p[0] + 1, oy + p[1] + 1, shadowColor);
         }
     }
 
@@ -296,13 +311,8 @@ public class CompactCheckbox extends AbstractButton {
     protected void updateWidgetNarration(NarrationElementOutput narration) {
         narration.add(NarratedElementType.TITLE, createNarrationMessage());
         if (this.active) {
-            if (this.isFocused()) {
-                narration.add(NarratedElementType.USAGE,
-                        Component.translatable("narration.checkbox.usage.focused"));
-            } else {
-                narration.add(NarratedElementType.USAGE,
-                        Component.translatable("narration.checkbox.usage.hovered"));
-            }
+            narration.add(NarratedElementType.USAGE, Component.translatable(
+                    this.isFocused() ? "narration.checkbox.usage.focused" : "narration.checkbox.usage.hovered"));
         }
     }
 }

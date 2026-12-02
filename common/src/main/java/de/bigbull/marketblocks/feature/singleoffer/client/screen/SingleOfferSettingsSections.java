@@ -3,7 +3,6 @@ package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 import de.bigbull.marketblocks.client.gui.CompactCheckbox;
 import de.bigbull.marketblocks.client.gui.CompactNumberBox;
 import de.bigbull.marketblocks.client.gui.CustomSlider;
-import de.bigbull.marketblocks.client.gui.FloatSlider;
 import de.bigbull.marketblocks.client.gui.GroupBox;
 import de.bigbull.marketblocks.client.gui.GuiConstants;
 import de.bigbull.marketblocks.client.gui.IconButton;
@@ -109,7 +108,6 @@ public final class SingleOfferSettingsSections {
 
         host.addSettingsWidget(new StatusToggleButton(
                 leftPos + 154, topPos + 5, 14, 14,
-                host.settingsFont(),
                 draft.isClosed(),
                 (btn, paused) -> {
                     draft.setIsClosed(paused);
@@ -752,7 +750,7 @@ public final class SingleOfferSettingsSections {
                             : null);
                 });
 
-                CustomSlider scaleSlider = host.addSettingsWidget(new FloatSlider(leftPos + 86, topPos + 78, 78, 17,
+                CustomSlider scaleSlider = host.addSettingsWidget(new CustomSlider(leftPos + 86, topPos + 78, 78, 17,
                         Component.translatable("gui.marketblocks.visuals.scale"), 0.5f, 1.5f, draft.scale(), value -> {
                             draft.setScale(value);
                             onDirty.run();
@@ -762,7 +760,7 @@ public final class SingleOfferSettingsSections {
                     scaleSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.scale.tooltip")));
                 }
 
-                CustomSlider rotationSlider = host.addSettingsWidget(new FloatSlider(leftX, topPos + 99, 72, 17,
+                CustomSlider rotationSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 99, 72, 17,
                         Component.translatable("gui.marketblocks.visuals.rotation"), 0.0f, 360.0f, draft.rotation(),
                         value -> {
                             draft.setRotation(value);
@@ -773,7 +771,7 @@ public final class SingleOfferSettingsSections {
                     rotationSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.rotation.tooltip")));
                 }
 
-                CustomSlider spacingYSlider = host.addSettingsWidget(new FloatSlider(leftPos + 86, topPos + 99, 78, 17,
+                CustomSlider spacingYSlider = host.addSettingsWidget(new CustomSlider(leftPos + 86, topPos + 99, 78, 17,
                         Component.translatable("gui.marketblocks.visuals.spacing_y"), 0.0f, 2.0f, draft.spacingY(),
                         value -> {
                             draft.setSpacingY(value);
@@ -787,7 +785,7 @@ public final class SingleOfferSettingsSections {
                 CustomSlider modeSlider;
                 String modeSliderTooltipKey;
                 if (currentMode == CrateLayoutMode.STACKED) {
-                    modeSlider = host.addSettingsWidget(new FloatSlider(leftX, topPos + 120, 152, 17,
+                    modeSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 120, 152, 17,
                             Component.translatable("gui.marketblocks.visuals.spacing_xz"), -0.25f, 0.25f,
                             draft.spacingXZ(), value -> {
                                 draft.setSpacingXZ(value);
@@ -795,7 +793,7 @@ public final class SingleOfferSettingsSections {
                             }).setStringFormatter(v -> String.format(Locale.US, "%+.2f", v)));
                     modeSliderTooltipKey = "gui.marketblocks.visuals.spacing_xz.tooltip";
                 } else {
-                    modeSlider = host.addSettingsWidget(new FloatSlider(leftX, topPos + 120, 152, 17,
+                    modeSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 120, 152, 17,
                             Component.translatable("gui.marketblocks.visuals.chaos_rotation"), 0.0f, 1.0f,
                             draft.chaosRotation(), value -> {
                                 draft.setChaosRotation(value);
@@ -851,7 +849,7 @@ public final class SingleOfferSettingsSections {
                     bobbingCheckbox.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.bobbing.tooltip")));
                 }
 
-                CustomSlider scaleSlider = host.addSettingsWidget(new FloatSlider(leftX, topPos + 50, 72, 17,
+                CustomSlider scaleSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 50, 72, 17,
                         Component.translatable("gui.marketblocks.visuals.scale"), 0.5f, 1.5f, draft.scale(), value -> {
                             draft.setScale(value);
                             onDirty.run();
@@ -861,7 +859,7 @@ public final class SingleOfferSettingsSections {
                     scaleSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.scale.tooltip")));
                 }
 
-                CustomSlider speedSlider = host.addSettingsWidget(new FloatSlider(leftPos + 86, topPos + 50, 78, 17,
+                CustomSlider speedSlider = host.addSettingsWidget(new CustomSlider(leftPos + 86, topPos + 50, 78, 17,
                         Component.translatable("gui.marketblocks.visuals.speed"), 0.0f, 1.5f, draft.speed(), value -> {
                             draft.setSpeed(value);
                             onDirty.run();
@@ -871,7 +869,7 @@ public final class SingleOfferSettingsSections {
                     speedSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.speed.tooltip")));
                 }
 
-                CustomSlider heightSlider = host.addSettingsWidget(new FloatSlider(leftX, topPos + 71, 152, 17,
+                CustomSlider heightSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 71, 152, 17,
                         Component.translatable("gui.marketblocks.visuals.height"), -0.25f, 0.25f, draft.heightOffset(),
                         value -> {
                             draft.setHeightOffset(value);

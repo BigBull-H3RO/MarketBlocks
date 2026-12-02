@@ -9,13 +9,12 @@ import net.minecraft.world.item.ItemStack;
 import java.util.List;
 
 /**
- * Handles client-side tooltip display for the Trade Stand item.
- * Shows a compact "[Shift] for info" hint by default, and reveals
- * the full showcase interaction instructions when Shift or Ctrl is held.
+ * Adds expandable Shift-tooltip instructions to the Trade Stand item.
  */
 public final class TradeStandTooltipHandler {
 
-    private TradeStandTooltipHandler() {}
+    private TradeStandTooltipHandler() {
+    }
 
     public static void appendTooltip(ItemStack stack, List<Component> lines) {
         if (RegistriesInit.TRADE_STAND_ITEM == null || RegistriesInit.TRADE_STAND_ITEM.get() == null) {
@@ -35,7 +34,7 @@ public final class TradeStandTooltipHandler {
         }
     }
 
-    public static boolean isExpanded() {
-        return Screen.hasShiftDown() || Screen.hasControlDown();
+    private static boolean isExpanded() {
+        return Screen.hasShiftDown();
     }
 }

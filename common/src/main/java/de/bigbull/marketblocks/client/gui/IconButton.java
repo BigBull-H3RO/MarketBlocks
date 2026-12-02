@@ -8,22 +8,19 @@ import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.BooleanSupplier;
 
 /**
- * A simple button widget that uses custom background sprites and overlays a
- * separate icon.
- * Supports different sprite states for normal, hovered, and selected modes.
+ * Button widget combining custom background sprites with a centered icon overlay.
  */
 public class IconButton extends Button {
     private final WidgetSprites sprites;
     private final ResourceLocation icon;
-    private final ResourceLocation activeIcon;
     private ResourceLocation disabledIcon;
     private final BooleanSupplier selectedSupplier;
-    private final Component tooltipMessage;
-    private boolean flipBackgroundHorizontal = false;
+    private Component tooltipMessage;
     private boolean allowClickWhenSelected = false;
 
     private int customBgWidth = -1;
@@ -38,25 +35,10 @@ public class IconButton extends Button {
     private int selectedIconOffsetY = 0;
 
     public IconButton(int x, int y, int width, int height, WidgetSprites sprites, ResourceLocation icon,
-            Button.OnPress onPress,
-            Component tooltip, BooleanSupplier selectedSupplier) {
-        this(x, y, width, height, sprites, icon, null, onPress, tooltip, selectedSupplier);
-    }
-
-    public IconButton(int x, int y, int width, int height, WidgetSprites sprites, ResourceLocation icon,
-            ResourceLocation activeIcon,
-            Button.OnPress onPress, Component tooltip, BooleanSupplier selectedSupplier) {
-        this(x, y, width, height, sprites, icon, activeIcon, null, onPress, tooltip, selectedSupplier);
-    }
-
-    public IconButton(int x, int y, int width, int height, WidgetSprites sprites, ResourceLocation icon,
-            ResourceLocation activeIcon, ResourceLocation disabledIcon,
             Button.OnPress onPress, Component tooltip, BooleanSupplier selectedSupplier) {
         super(x, y, width, height, Component.empty(), onPress, DEFAULT_NARRATION);
         this.sprites = sprites;
         this.icon = icon;
-        this.activeIcon = activeIcon;
-        this.disabledIcon = disabledIcon;
         this.selectedSupplier = selectedSupplier;
         this.tooltipMessage = tooltip;
         if (tooltip != null) {
@@ -73,18 +55,18 @@ public class IconButton extends Button {
         return tooltipMessage;
     }
 
+    public void setTooltipMessage(@Nullable Component tooltip) {
+        this.tooltipMessage = tooltip;
+        this.setTooltip(tooltip != null ? Tooltip.create(tooltip) : null);
+    }
+
+    public boolean isHoveredBounds(double mouseX, double mouseY) {
+        return this.visible && mouseX >= getX() && mouseX < getX() + getWidth()
+                && mouseY >= getY() && mouseY < getY() + getHeight();
+    }
+
     public IconButton allowClickWhenSelected() {
         this.allowClickWhenSelected = true;
-        return this;
-    }
-
-    public IconButton withClickableWhenSelected(boolean clickable) {
-        this.allowClickWhenSelected = clickable;
-        return this;
-    }
-
-    public IconButton withFlippedBackground() {
-        this.flipBackgroundHorizontal = true;
         return this;
     }
 
@@ -101,6 +83,12 @@ public class IconButton extends Button {
     public IconButton withSelectedIconOffset(int x, int y) {
         this.selectedIconOffsetX = x;
         this.selectedIconOffsetY = y;
+        return this;
+    }
+
+    public IconButton withIconOffset(int x, int y) {
+        this.iconOffsetX = x;
+        this.iconOffsetY = y;
         return this;
     }
 
@@ -124,10 +112,12 @@ public class IconButton extends Button {
         super.onClick(mouseX, mouseY);
     }
 
-    public IconButton withIconOffset(int x, int y) {
-        this.iconOffsetX = x;
-        this.iconOffsetY = y;
-        return this;
+    @Override
+    public void onPress() {
+        if ((isSelected() && !allowClickWhenSelected) || !this.active) {
+            return;
+        }
+        super.onPress();
     }
 
     @Override
@@ -147,39 +137,11 @@ public class IconButton extends Button {
         int renderWidth = customBgWidth > 0 ? customBgWidth : getWidth();
         int renderHeight = customBgHeight > 0 ? customBgHeight : getHeight();
         int offX = selected ? customSelectedBgOffsetX : customBgOffsetX;
-        int offY = customBgOffsetY;
+        graphics.blitSprite(background, getX() + offX, getY() + customBgOffsetY, renderWidth, renderHeight);
 
-        if (this.flipBackgroundHorizontal) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(getX() + getWidth() / 2.0F, 0, 0);
-            graphics.pose().scale(-1.0F, 1.0F, 1.0F);
-            graphics.pose().translate(-(getX() + getWidth() / 2.0F), 0, 0);
+        ResourceLocation iconToRender = (!this.active && this.disabledIcon != null) ? this.disabledIcon : this.icon;
+        boolean tintIcon = !this.active && this.disabledIcon == null;
 
-            RenderSystem.disableCull();
-            graphics.blitSprite(background, getX() + offX, getY() + offY, renderWidth, renderHeight);
-            RenderSystem.enableCull();
-
-            graphics.pose().popPose();
-        } else {
-            graphics.blitSprite(background, getX() + offX, getY() + offY, renderWidth, renderHeight);
-        }
-
-        ResourceLocation iconToRender;
-        boolean tintIcon = false;
-        if (!this.active) {
-            if (this.disabledIcon != null) {
-                iconToRender = this.disabledIcon;
-            } else {
-                iconToRender = this.icon;
-                tintIcon = true;
-            }
-        } else if (selected && activeIcon != null) {
-            iconToRender = activeIcon;
-        } else {
-            iconToRender = icon;
-        }
-
-        RenderSystem.setShaderTexture(0, iconToRender);
         int iconSize = Math.min(18, Math.min(getWidth(), getHeight()));
         int currentIconOffsetX = selected ? selectedIconOffsetX : iconOffsetX;
         int currentIconOffsetY = selected ? selectedIconOffsetY : iconOffsetY;
@@ -187,6 +149,7 @@ public class IconButton extends Button {
         int iconY = getY() + (getHeight() - iconSize) / 2 + currentIconOffsetY;
 
         if (tintIcon) {
+            RenderSystem.enableBlend();
             graphics.setColor(0.55F, 0.55F, 0.55F, 0.7F);
         }
 

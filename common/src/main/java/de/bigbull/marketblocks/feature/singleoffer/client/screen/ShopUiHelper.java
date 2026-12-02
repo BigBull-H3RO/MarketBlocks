@@ -7,8 +7,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.UUID;
@@ -40,13 +38,7 @@ final class ShopUiHelper {
     }
 
     static Component truncateCompact(Font font, Component text, int maxWidth) {
-        Component compact = GuiConstants.compact(text);
-        if (font.width(compact) <= maxWidth) {
-            return compact;
-        }
-        int dotsWidth = font.width(GuiConstants.compact("..."));
-        FormattedText head = font.getSplitter().headByWidth(compact, Math.max(0, maxWidth - dotsWidth), Style.EMPTY);
-        return GuiConstants.compact(head.getString() + "...");
+        return GuiConstants.truncateCompact(font, text, maxWidth);
     }
 
     static void renderPlayerHead(GuiGraphics graphics, UUID id, String name, int x, int y) {

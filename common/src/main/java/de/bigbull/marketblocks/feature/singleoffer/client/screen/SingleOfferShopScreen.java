@@ -697,14 +697,14 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         renderTooltip(graphics, mouseX, mouseY);
 
         for (IconButton tab : sideTabs) {
-            if (tab.isMouseOver(mouseX, mouseY) && tab.getTooltipMessage() != null) {
+            if (tab.isHoveredBounds(mouseX, mouseY) && tab.getTooltipMessage() != null) {
                 graphics.renderTooltip(font, tab.getTooltipMessage(), mouseX, mouseY);
             }
         }
 
         if (menu.getActiveTab() == ShopTab.SETTINGS) {
             for (IconButton tab : categoryTabs) {
-                if (tab.isMouseOver(mouseX, mouseY) && tab.getTooltipMessage() != null) {
+                if (tab.isHoveredBounds(mouseX, mouseY) && tab.getTooltipMessage() != null) {
                     graphics.renderTooltip(font, tab.getTooltipMessage(), mouseX, mouseY);
                 }
             }

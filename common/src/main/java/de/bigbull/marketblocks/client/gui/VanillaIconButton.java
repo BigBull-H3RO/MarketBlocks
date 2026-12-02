@@ -21,22 +21,14 @@ public class VanillaIconButton extends Button {
     private final int iconYOffset;
 
     public VanillaIconButton(int x, int y, int width, int height, ResourceLocation icon, int iconSize,
-                             Button.OnPress onPress, Component tooltip) {
-        this(x, y, width, height, icon, iconSize,
-                0, 0, ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE,
-                0,
-                onPress, tooltip);
-    }
-
-    public VanillaIconButton(int x, int y, int width, int height, ResourceLocation icon, int iconSize,
-                             int sourceU, int sourceV, int sourceWidth, int sourceHeight,
-                             Button.OnPress onPress, Component tooltip) {
+            int sourceU, int sourceV, int sourceWidth, int sourceHeight,
+            Button.OnPress onPress, Component tooltip) {
         this(x, y, width, height, icon, iconSize, sourceU, sourceV, sourceWidth, sourceHeight, 0, onPress, tooltip);
     }
 
     public VanillaIconButton(int x, int y, int width, int height, ResourceLocation icon, int iconSize,
-                             int sourceU, int sourceV, int sourceWidth, int sourceHeight, int iconYOffset,
-                             Button.OnPress onPress, Component tooltip) {
+            int sourceU, int sourceV, int sourceWidth, int sourceHeight, int iconYOffset,
+            Button.OnPress onPress, Component tooltip) {
         super(x, y, width, height, Component.empty(), onPress, DEFAULT_NARRATION);
         this.icon = icon;
         this.iconSize = iconSize;
@@ -53,21 +45,29 @@ public class VanillaIconButton extends Button {
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        if (sourceWidth <= 0 || sourceHeight <= 0 || iconSize <= 0) {
+            return;
+        }
 
-        RenderSystem.setShaderTexture(0, icon);
         int maxTargetSize = Math.max(1, Math.min(iconSize, Math.min(getWidth(), getHeight())));
-        float widthScale = (float) maxTargetSize / (float) sourceWidth;
-        float heightScale = (float) maxTargetSize / (float) sourceHeight;
-        float scale = Math.min(widthScale, heightScale);
+        float scale = Math.min((float) maxTargetSize / (float) sourceWidth, (float) maxTargetSize / (float) sourceHeight);
         int iconRenderWidth = Math.max(1, Math.round(sourceWidth * scale));
         int iconRenderHeight = Math.max(1, Math.round(sourceHeight * scale));
         int iconX = getX() + (getWidth() - iconRenderWidth) / 2;
         int iconY = getY() + (getHeight() - iconRenderHeight) / 2 + iconYOffset;
+
+        if (!this.active) {
+            RenderSystem.enableBlend();
+            graphics.setColor(0.55F, 0.55F, 0.55F, 0.7F);
+        }
+
         graphics.blit(icon, iconX, iconY, iconRenderWidth, iconRenderHeight,
                 (float) sourceU, (float) sourceV,
                 sourceWidth, sourceHeight,
                 ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE);
+
+        if (!this.active) {
+            graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
     }
 }
-
-
