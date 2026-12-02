@@ -164,7 +164,7 @@ public final class FabricRegistries {
                 ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "marketblocks_tab"),
                 FabricItemGroup.builder()
                         .title(Component.translatable("itemGroup.marketblocks"))
-                        .icon(() -> new ItemStack(tradeStand))
+                        .icon(() -> new ItemStack(marketCrate))
                         .displayItems((parameters, output) -> {
                             output.accept(tradeStand);
 

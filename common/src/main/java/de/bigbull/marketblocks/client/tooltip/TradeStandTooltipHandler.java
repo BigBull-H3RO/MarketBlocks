@@ -2,8 +2,12 @@ package de.bigbull.marketblocks.client.tooltip;
 
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
@@ -12,6 +16,7 @@ import java.util.List;
  * Adds expandable Shift-tooltip instructions to the Trade Stand item.
  */
 public final class TradeStandTooltipHandler {
+    private static final int MAX_TOOLTIP_WIDTH = 180;
 
     private TradeStandTooltipHandler() {
     }
@@ -25,8 +30,15 @@ public final class TradeStandTooltipHandler {
         }
 
         if (isExpanded()) {
-            lines.add(Component.translatable("tooltip.marketblocks.trade_stand.showcase_info")
-                    .withStyle(ChatFormatting.GRAY));
+            Component info = Component.translatable("tooltip.marketblocks.trade_stand.showcase_info");
+            Font font = Minecraft.getInstance().font;
+            if (font != null) {
+                for (FormattedText part : font.getSplitter().splitLines(info, MAX_TOOLTIP_WIDTH, Style.EMPTY)) {
+                    lines.add(Component.literal(part.getString()).withStyle(ChatFormatting.GRAY));
+                }
+            } else {
+                lines.add(info.copy().withStyle(ChatFormatting.GRAY));
+            }
         } else {
             lines.add(Component.translatable("tooltip.marketblocks.hold_shift",
                     Component.literal("[Shift]").withStyle(ChatFormatting.YELLOW))

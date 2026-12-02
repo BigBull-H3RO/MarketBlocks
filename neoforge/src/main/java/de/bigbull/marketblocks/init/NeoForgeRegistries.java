@@ -139,7 +139,7 @@ public final class NeoForgeRegistries {
         // Creative Tab
         CREATIVE_MODE_TABS.register("marketblocks_tab", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.marketblocks"))
-                .icon(() -> new ItemStack(tradeStand.get()))
+                .icon(() -> new ItemStack(marketCrate.get()))
                 .displayItems((parameters, output) -> {
                     output.accept(tradeStand.get());
 
