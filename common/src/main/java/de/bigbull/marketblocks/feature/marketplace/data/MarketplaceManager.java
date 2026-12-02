@@ -942,6 +942,18 @@ public final class MarketplaceManager {
         return -1;
     }
 
+    public void onDatapackReload() {
+        synchronized (lock) {
+            if (!initialized) {
+                return;
+            }
+            if (dirty) {
+                saveNow();
+            }
+        }
+        reload();
+    }
+
     public void reload() {
         ViewerSyncBatch viewerSyncBatch;
         synchronized (lock) {

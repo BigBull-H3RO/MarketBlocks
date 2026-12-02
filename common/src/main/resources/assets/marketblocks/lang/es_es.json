@@ -461,6 +461,7 @@
   "message.marketblocks.shop_buyer.revenge": "§c%s: ¡¿Tú otra vez?! ¡No he olvidado lo que hiciste!§r",
   "message.marketblocks.shop_buyer.annoyed.leave": "§c%s: ¡Se acabó! ¡Me estás arruinando las compras! ¡Me voy!§r",
   "message.marketblocks.shop_buyer.annoyed.pause": "§c%s: ¡Deja de empujarme! ¡Dame espacio!§r",
+  "message.marketblocks.chest.locked": "Este cofre está vinculado a una tienda protegida.",
   "message.marketblocks.trade_stand.no_offer": "Este puesto de comercio actualmente no tiene ninguna oferta activa.",
   "message.marketblocks.trade_stand.not_owner": "Solo el propietario puede romper este puesto de comercio.",
   "subtitles.marketblocks.visual_npc_fall": "Aldeano aterriza",

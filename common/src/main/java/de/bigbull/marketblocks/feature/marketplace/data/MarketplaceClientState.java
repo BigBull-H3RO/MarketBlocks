@@ -1,8 +1,13 @@
 package de.bigbull.marketblocks.feature.marketplace.data;
 
+import net.minecraft.core.GlobalPos;
+
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -11,6 +16,7 @@ import java.util.UUID;
 public final class MarketplaceClientState {
     private static MarketplaceData data = MarketplaceData.empty();
     private static Map<UUID, MarketplaceOfferViewState> offerViewStates = Collections.emptyMap();
+    private static Set<GlobalPos> linkedBlocks = Collections.emptySet();
     private static long lastSyncTimeMillis;
     private static boolean lastEditMode = false;
 
@@ -23,9 +29,18 @@ public final class MarketplaceClientState {
         lastSyncTimeMillis = System.currentTimeMillis();
     }
 
+    public static void setLinkedBlocks(Collection<GlobalPos> blocks) {
+        linkedBlocks = blocks == null || blocks.isEmpty() ? Collections.emptySet() : Set.copyOf(blocks);
+    }
+
+    public static boolean isLinked(GlobalPos pos) {
+        return pos != null && linkedBlocks.contains(pos);
+    }
+
     public static void reset() {
         data = MarketplaceData.empty();
         offerViewStates = Collections.emptyMap();
+        linkedBlocks = Collections.emptySet();
         lastSyncTimeMillis = 0L;
         lastEditMode = false;
     }

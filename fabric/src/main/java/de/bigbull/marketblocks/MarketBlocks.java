@@ -5,17 +5,20 @@ import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.data.MarketplaceLinkSavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
-import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.notification.PendingNotificationsSavedData;
-import de.bigbull.marketblocks.feature.singleoffer.block.TradeStandBlock;
+import de.bigbull.marketblocks.feature.singleoffer.SideMode;
+import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
+import de.bigbull.marketblocks.feature.singleoffer.block.ShopChestSecurity;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.trader.ShopBuyerSpawner;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
 import de.bigbull.marketblocks.feature.trader.entity.ShopBuyerEntity;
+import de.bigbull.marketblocks.feature.trader.entity.ai.AttackShopBuyerGoal;
 import de.bigbull.marketblocks.init.FabricRegistries;
 import de.bigbull.marketblocks.network.FabricNetwork;
-import de.bigbull.marketblocks.feature.trader.entity.ai.AttackShopBuyerGoal;
+import de.bigbull.marketblocks.platform.CommonItemHandlerStorage;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
@@ -25,41 +28,51 @@ import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
-import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Set;
 
 public class MarketBlocks implements ModInitializer {
 
+    @SuppressWarnings("unchecked")
     @Override
     public void onInitialize() {
         CommonClass.init();
         FabricRegistries.init();
         FabricNetwork.init();
 
-        // Entity attributes
         FabricDefaultAttributeRegistry.register(RegistriesInit.SHOP_BUYER.get(), ShopBuyerEntity.createAttributes());
 
-        // Hostile mob targeting for Shop Buyer NPC
+        ItemStorage.SIDED.registerForBlockEntity((be, side) -> {
+            if (side == null) {
+                return null;
+            }
+            SideMode mode = be.getMode(side);
+            if (mode == SideMode.INPUT) {
+                return new CommonItemHandlerStorage(be.getInputOnly(), be.getInputHandler());
+            }
+            if (mode == SideMode.OUTPUT) {
+                return new CommonItemHandlerStorage(be.getOutputOnly(), be.getOutputHandler());
+            }
+            return null;
+        }, (BlockEntityType<SingleOfferShopBlockEntity>) RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get());
+
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof Mob mob) {
                 AttackShopBuyerGoal.addHostileTargetGoal(mob);
             }
         });
 
-        // Lifecycle Events
         ServerLifecycleEvents.SERVER_STARTING.register(server -> {
             MarketplaceManager.get().initialize(server);
             TraderEconomyManager.get().load();
@@ -72,7 +85,7 @@ public class MarketBlocks implements ModInitializer {
 
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
             if (success) {
-                MarketplaceManager.get().reload();
+                MarketplaceManager.get().onDatapackReload();
                 TraderEconomyManager.get().load();
             }
         });
@@ -87,7 +100,6 @@ public class MarketBlocks implements ModInitializer {
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerPlayer player = handler.player;
 
-            // Synchronize server configurations to the connected player
             TomlConfigManager.syncToPlayer(player);
             MarketplaceManager.get().onPlayerLogin(player);
             MarketplaceLinkSavedData.get(player.serverLevel()).syncToPlayer(player);
@@ -123,73 +135,53 @@ public class MarketBlocks implements ModInitializer {
             }
         });
 
-        // Commands
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             FabricMarketBlocksCommands.register(dispatcher, registryAccess);
         });
 
-        // Block interaction & chest security & showcase toggling
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             BlockPos pos = hitResult.getBlockPos();
 
-            // Showcase toggling with Axe/Glass while crouching (must run on both client and
-            // server to prevent client ghost block placement)
-            if (player.isShiftKeyDown()) {
-                BlockState state = world.getBlockState(pos);
-                BlockPos basePos = pos;
-                BlockState baseState = state;
-                boolean isTopBlock = state.is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get());
-                if (isTopBlock) {
-                    basePos = pos.below();
-                    baseState = world.getBlockState(basePos);
-                }
-
-                ItemStack held = player.getItemInHand(hand);
-                if (held.getItem() instanceof AxeItem) {
-                    boolean isShowcaseHit = isTopBlock || (TradeStandBlock.hasShowcase(baseState)
-                            && TradeStandBlock.isHitOnShowcase(basePos, hitResult));
-                    if (isShowcaseHit && TradeStandBlock.canPlayerModifyShowcase(world, basePos, player)) {
-                        InteractionResult res = TradeStandBlock.tryDisableShowcase(world, basePos, baseState, player);
-                        if (res != InteractionResult.PASS) {
-                            return res;
-                        }
-                    }
-                }
+            // Must run on both client and server to prevent client ghost block placement.
+            InteractionResult showcaseResult = ShopChestSecurity.tryDisableShowcaseWithAxe(
+                    world, pos, hitResult, player, player.getItemInHand(hand));
+            if (showcaseResult != InteractionResult.PASS) {
+                return showcaseResult;
             }
 
-            if (world.isClientSide)
+            GlobalPos globalPos = GlobalPos.of(world.dimension(), pos);
+            if (world.isClientSide) {
+                if (MarketplaceClientState.isLinked(globalPos)) {
+                    return InteractionResult.SUCCESS;
+                }
+                if (world.getBlockEntity(pos) instanceof ChestBlockEntity
+                        && !ShopChestSecurity.canAccessChest(world, pos, player)) {
+                    return InteractionResult.FAIL;
+                }
                 return InteractionResult.PASS;
-            if (!(player instanceof ServerPlayer serverPlayer))
-                return InteractionResult.PASS;
+            }
 
-            GlobalPos globalPos = GlobalPos.of(serverPlayer.serverLevel().dimension(), pos);
+            if (!(player instanceof ServerPlayer serverPlayer)) {
+                return InteractionResult.PASS;
+            }
 
             if (MarketplaceLinkSavedData.get(serverPlayer.serverLevel()).isLinked(globalPos)) {
                 MarketplaceManager.get().openShop(serverPlayer);
                 return InteractionResult.SUCCESS;
             }
 
-            BlockEntity be = world.getBlockEntity(pos);
-            if (be instanceof ChestBlockEntity) {
-                for (Direction dir : Direction.values()) {
-                    BlockPos shopPos = pos.relative(dir);
-                    if (world.getBlockEntity(shopPos) instanceof SingleOfferShopBlockEntity shop) {
-                        if (!shop.getOwners().contains(player.getUUID()) && !player.hasPermissions(2)) {
-                            player.displayClientMessage(Component.translatable("message.marketblocks.chest.locked"),
-                                    true);
-                            return InteractionResult.FAIL;
-                        }
-                    }
-                }
+            if (world.getBlockEntity(pos) instanceof ChestBlockEntity
+                    && !ShopChestSecurity.canAccessChest(world, pos, player)) {
+                player.displayClientMessage(Component.translatable("message.marketblocks.chest.locked"), true);
+                return InteractionResult.FAIL;
             }
             return InteractionResult.PASS;
         });
 
         PlayerBlockBreakEvents.BEFORE.register((world, player, pos, state, blockEntity) -> {
-            if (world.isClientSide)
+            if (world.isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
                 return true;
-            if (!(player instanceof ServerPlayer serverPlayer))
-                return true;
+            }
 
             if (state.getBlock() instanceof BaseShopBlock || state.is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get())) {
                 if (!BaseShopBlock.canPlayerDestroy(world, pos, player, true)) {
@@ -203,24 +195,15 @@ public class MarketBlocks implements ModInitializer {
                 if (!player.hasPermissions(2)) {
                     player.sendSystemMessage(Component.translatable("command.marketblocks.break.denied"));
                     return false;
-                } else {
-                    linkData.removeLink(globalPos);
-                    linkData.syncToAll(serverPlayer.getServer());
-                    player.sendSystemMessage(Component.translatable("command.marketblocks.break.unlinked"));
                 }
+                linkData.removeLink(globalPos);
+                linkData.syncToAll(serverPlayer.getServer());
+                player.sendSystemMessage(Component.translatable("command.marketblocks.break.unlinked"));
             }
 
-            if (state.getBlock() instanceof ChestBlock) {
-                for (Direction dir : Direction.values()) {
-                    BlockPos shopPos = pos.relative(dir);
-                    if (world.getBlockEntity(shopPos) instanceof SingleOfferShopBlockEntity shop) {
-                        if (!shop.getOwners().contains(player.getUUID()) && !player.hasPermissions(2)) {
-                            player.displayClientMessage(Component.translatable("message.marketblocks.chest.locked"),
-                                    true);
-                            return false;
-                        }
-                    }
-                }
+            if (state.getBlock() instanceof ChestBlock && !ShopChestSecurity.canAccessChest(world, pos, player)) {
+                player.displayClientMessage(Component.translatable("message.marketblocks.chest.locked"), true);
+                return false;
             }
             return true;
         });

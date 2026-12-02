@@ -461,6 +461,7 @@
   "message.marketblocks.shop_buyer.revenge": "§c%s: Encore toi ?! Je n'ai pas oublié ce que tu as fait !§r",
   "message.marketblocks.shop_buyer.annoyed.leave": "§c%s: Ça suffit ! Tu gâches mes achats ! Je m'en vais !§r",
   "message.marketblocks.shop_buyer.annoyed.pause": "§c%s: Arrête de me bousculer ! Laisse-moi un peu d'espace !§r",
+  "message.marketblocks.chest.locked": "Ce coffre est lié à une boutique protégée.",
   "message.marketblocks.trade_stand.no_offer": "Ce stand de commerce n'a actuellement aucune offre active.",
   "message.marketblocks.trade_stand.not_owner": "Seul le propriétaire peut détruire ce stand de commerce.",
   "subtitles.marketblocks.visual_npc_fall": "Le villageois atterrit",

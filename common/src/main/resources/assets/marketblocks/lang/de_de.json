@@ -461,6 +461,7 @@
   "message.marketblocks.shop_buyer.revenge": "§c%s: Du schon wieder?! Ich habe dich nicht vergessen!§r",
   "message.marketblocks.shop_buyer.annoyed.leave": "§c%s: Das reicht mir! Du verdirbst mir den Einkauf! Ich gehe!§r",
   "message.marketblocks.shop_buyer.annoyed.pause": "§c%s: Hör auf mich zu bedrängen! Lass mich in Ruhe!§r",
+  "message.marketblocks.chest.locked": "Diese Truhe ist mit einem geschützten Shop verbunden.",
   "message.marketblocks.trade_stand.no_offer": "Dieser Handelsstand hat aktuell kein aktives Angebot.",
   "message.marketblocks.trade_stand.not_owner": "Nur der Besitzer kann diesen Handelsstand abbauen.",
   "subtitles.marketblocks.visual_npc_fall": "Dorfbewohner landet",

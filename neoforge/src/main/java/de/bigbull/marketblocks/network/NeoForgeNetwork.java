@@ -55,7 +55,6 @@ public class NeoForgeNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
         final PayloadRegistrar registrar = event.registrar(Constants.MOD_ID).versioned(PROTOCOL_VERSION);
 
-        // Server packets (client -> server)
         registerServerPacket(registrar, CreateOfferPacket.TYPE, CreateOfferPacket.CODEC, CreateOfferPacket::handle);
         registerServerPacket(registrar, DeleteOfferPacket.TYPE, DeleteOfferPacket.CODEC, DeleteOfferPacket::handle);
         registerServerPacket(registrar, SwitchTabPacket.TYPE, SwitchTabPacket.CODEC, SwitchTabPacket::handle);
@@ -80,7 +79,6 @@ public class NeoForgeNetwork {
 
         registerServerPacket(registrar, TeleportRequestPacket.TYPE, TeleportRequestPacket.CODEC, TeleportRequestPacket::handle);
 
-        // Client packets (server -> client)
         registerClientPacket(registrar, OfferStatusPacket.TYPE, OfferStatusPacket.CODEC, OfferStatusPacket::handle);
         registerClientPacket(registrar, TransactionLogSyncPacket.TYPE, TransactionLogSyncPacket.CODEC, TransactionLogSyncPacket::handle);
         registerClientPacket(registrar, MarketplaceSyncPacket.TYPE, MarketplaceSyncPacket.CODEC, MarketplaceSyncPacket::handle);

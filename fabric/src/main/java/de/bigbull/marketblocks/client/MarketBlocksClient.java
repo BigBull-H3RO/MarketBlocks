@@ -2,7 +2,11 @@ package de.bigbull.marketblocks.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.client.tooltip.TradeStandTooltipHandler;
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.core.config.MarketplaceConfig;
+import de.bigbull.marketblocks.core.config.network.ConfigSyncPacket;
+import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.client.screen.MarketplaceScreen;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
@@ -16,27 +20,25 @@ import de.bigbull.marketblocks.feature.singleoffer.network.OfferStatusPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.TransactionLogSyncPacket;
 import de.bigbull.marketblocks.feature.trader.client.ShopBuyerRenderer;
 import de.bigbull.marketblocks.feature.trader.network.TradeBookOpenPacket;
-import de.bigbull.marketblocks.core.config.MarketplaceConfig;
-import de.bigbull.marketblocks.core.config.network.ConfigSyncPacket;
 import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
-import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
-import net.minecraft.ChatFormatting;
-import net.minecraft.network.chat.Component;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import de.bigbull.marketblocks.platform.Services;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.item.ItemProperties;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.component.BlockItemStateProperties;
@@ -44,7 +46,7 @@ import org.lwjgl.glfw.GLFW;
 
 public class MarketBlocksClient implements ClientModInitializer {
 
-    public static final KeyMapping OPEN_MARKETPLACE = new KeyMapping(
+    private static final KeyMapping OPEN_MARKETPLACE = new KeyMapping(
             "key.marketblocks.open_marketplace",
             InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_O,
@@ -52,22 +54,18 @@ public class MarketBlocksClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        // Block Outlines
-        FabricBlockOutlineHandler.init();
-
-        // Screens
         MenuScreens.register(RegistriesInit.SINGLE_OFFER_SHOP_MENU.get(), SingleOfferShopScreen::new);
         MenuScreens.register(RegistriesInit.MARKETPLACE_MENU.get(), MarketplaceScreen::new);
 
-        // Renderers
-        BlockEntityRenderers.register(RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get(), SingleOfferShopBlockEntityRenderer::new);
+        BlockEntityRenderers.register(RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get(),
+                SingleOfferShopBlockEntityRenderer::new);
         EntityRendererRegistry.register(RegistriesInit.SHOP_BUYER.get(), ShopBuyerRenderer::new);
 
-        // Render layers
+        FabricBlockOutlineHandler.init();
+
         BlockRenderLayerMap.INSTANCE.putBlock(RegistriesInit.TRADE_STAND_BLOCK.get(), RenderType.cutout());
         BlockRenderLayerMap.INSTANCE.putBlock(RegistriesInit.TRADE_STAND_BLOCK_TOP.get(), RenderType.cutout());
 
-        // Item Properties
         ItemProperties.register(RegistriesInit.TRADE_STAND_BLOCK.get().asItem(),
                 ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "has_showcase"),
                 (stack, level, entity, seed) -> {
@@ -78,18 +76,18 @@ public class MarketBlocksClient implements ClientModInitializer {
                     return 0.0F;
                 });
 
-        // Tooltip handler
-        net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback.EVENT.register((stack, context, type, lines) -> {
-            de.bigbull.marketblocks.client.tooltip.TradeStandTooltipHandler.appendTooltip(stack, lines);
-        });
+        ItemTooltipCallback.EVENT.register((stack, context, type, lines) ->
+                TradeStandTooltipHandler.appendTooltip(stack, lines));
 
-        // Keybindings
         KeyBindingHelper.registerKeyBinding(OPEN_MARKETPLACE);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (OPEN_MARKETPLACE.consumeClick()) {
+                if (client.player == null || client.getConnection() == null) {
+                    continue;
+                }
                 if (MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
-                    Services.NETWORK.sendToServer(new MarketplaceOpenRequestPacket());
+                    NetworkHandler.sendToServer(new MarketplaceOpenRequestPacket());
                 } else if (client.gui != null) {
                     client.gui.setOverlayMessage(
                             Component.translatable("message.marketblocks.marketplace.disabled").withStyle(ChatFormatting.RED),
@@ -98,28 +96,20 @@ public class MarketBlocksClient implements ClientModInitializer {
             }
         });
 
-        // Client packet receivers
-        ClientPlayNetworking.registerGlobalReceiver(OfferStatusPacket.TYPE, (payload, context) -> {
-            OfferStatusPacket.handle(payload, makeContext(context));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(TransactionLogSyncPacket.TYPE, (payload, context) -> {
-            TransactionLogSyncPacket.handle(payload, makeContext(context));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(MarketplaceSyncPacket.TYPE, (payload, context) -> {
-            MarketplaceSyncPacket.handle(payload, makeContext(context));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(LinkedBlocksSyncPacket.TYPE, (payload, context) -> {
-            LinkedBlocksSyncPacket.handle(payload, makeContext(context));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(TradeBookOpenPacket.TYPE, (payload, context) -> {
-            TradeBookOpenPacket.handle(payload, makeContext(context));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(ConfigSyncPacket.TYPE, (payload, context) -> {
-            ConfigSyncPacket.handle(payload, makeContext(context));
-        });
-        ClientPlayNetworking.registerGlobalReceiver(CreateWaypointPacket.TYPE, (payload, context) -> {
-            CreateWaypointPacket.handle(payload, makeContext(context));
-        });
+        ClientPlayNetworking.registerGlobalReceiver(OfferStatusPacket.TYPE, (payload, context) ->
+                OfferStatusPacket.handle(payload, makeContext(context)));
+        ClientPlayNetworking.registerGlobalReceiver(TransactionLogSyncPacket.TYPE, (payload, context) ->
+                TransactionLogSyncPacket.handle(payload, makeContext(context)));
+        ClientPlayNetworking.registerGlobalReceiver(MarketplaceSyncPacket.TYPE, (payload, context) ->
+                MarketplaceSyncPacket.handle(payload, makeContext(context)));
+        ClientPlayNetworking.registerGlobalReceiver(LinkedBlocksSyncPacket.TYPE, (payload, context) ->
+                LinkedBlocksSyncPacket.handle(payload, makeContext(context)));
+        ClientPlayNetworking.registerGlobalReceiver(TradeBookOpenPacket.TYPE, (payload, context) ->
+                TradeBookOpenPacket.handle(payload, makeContext(context)));
+        ClientPlayNetworking.registerGlobalReceiver(ConfigSyncPacket.TYPE, (payload, context) ->
+                ConfigSyncPacket.handle(payload, makeContext(context)));
+        ClientPlayNetworking.registerGlobalReceiver(CreateWaypointPacket.TYPE, (payload, context) ->
+                CreateWaypointPacket.handle(payload, makeContext(context)));
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             TomlConfigManager.onClientDisconnect();

@@ -47,6 +47,8 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
 
     @Override
     public void invalidateCapabilities(Level level, BlockPos pos) {
-        level.invalidateCapabilities(pos);
+        if (level != null) {
+            level.invalidateCapabilities(pos);
+        }
     }
 }

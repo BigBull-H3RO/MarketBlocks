@@ -2,6 +2,7 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -31,6 +32,9 @@ public record LinkedBlocksSyncPacket(List<GlobalPos> linkedBlocks) implements Cu
     }
 
     public static void handle(LinkedBlocksSyncPacket packet, PacketContext context) {
-        context.enqueueWork(() -> JourneyMapCompat.updateMarketplaceMarkers(packet.linkedBlocks()));
+        context.enqueueWork(() -> {
+            MarketplaceClientState.setLinkedBlocks(packet.linkedBlocks());
+            JourneyMapCompat.updateMarketplaceMarkers(packet.linkedBlocks());
+        });
     }
 }

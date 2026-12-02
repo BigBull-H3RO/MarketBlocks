@@ -461,6 +461,7 @@
   "message.marketblocks.shop_buyer.revenge": "§c%s: You again?! I haven't forgotten what you did!§r",
   "message.marketblocks.shop_buyer.annoyed.leave": "§c%s: That's it! You're ruining my shopping! I'm leaving!§r",
   "message.marketblocks.shop_buyer.annoyed.pause": "§c%s: Stop pushing me! Give me some personal space!§r",
+  "message.marketblocks.chest.locked": "This chest is linked to a protected shop.",
   "message.marketblocks.trade_stand.no_offer": "This trade stand currently has no active offer.",
   "message.marketblocks.trade_stand.not_owner": "Only the owner can break this trade stand.",
   "subtitles.marketblocks.visual_npc_fall": "Villager lands",
