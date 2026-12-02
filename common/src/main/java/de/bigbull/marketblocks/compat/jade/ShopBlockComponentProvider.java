@@ -84,15 +84,15 @@ public enum ShopBlockComponentProvider implements IBlockComponentProvider, IServ
                 }
             }
 
-            if (!shop.isAdminShopEnabled()) {
-                if (accessor.getServerData().contains("HasStock") && !accessor.getServerData().getBoolean("HasStock")) {
-                    tooltip.add(Component.translatable("marketblocks.jade.out_of_stock")
-                            .withStyle(ChatFormatting.RED));
-                }
-                if (accessor.getServerData().contains("OutputFull") && accessor.getServerData().getBoolean("OutputFull")) {
-                    tooltip.add(Component.translatable("marketblocks.jade.output_full")
-                            .withStyle(ChatFormatting.RED));
-                }
+            if (accessor.getServerData().contains("HasStock") && !accessor.getServerData().getBoolean("HasStock")) {
+                tooltip.add(Component.translatable("marketblocks.jade.out_of_stock")
+                        .withStyle(ChatFormatting.RED));
+            }
+            if (!shop.isAdminShopEnabled()
+                    && accessor.getServerData().contains("OutputFull")
+                    && accessor.getServerData().getBoolean("OutputFull")) {
+                tooltip.add(Component.translatable("marketblocks.jade.output_full")
+                        .withStyle(ChatFormatting.RED));
             }
         }
     }
@@ -106,7 +106,12 @@ public enum ShopBlockComponentProvider implements IBlockComponentProvider, IServ
         if (shop == null || !shop.hasOffer()) {
             return;
         }
-        boolean hasStock = shop.isAdminShopEnabled() || shop.getOfferManager().hasResultItemInInput(true);
+        if (shop.isAdminShopEnabled()) {
+            shop.runEconomyUpkeepIfServer();
+        }
+        boolean hasStock = shop.isAdminShopEnabled()
+                ? shop.hasAdminVirtualStock()
+                : shop.getOfferManager().hasResultItemInInput(true);
         boolean outputFull = !shop.isAdminShopEnabled()
                 && !shop.getInventoryManager().hasOutputSpace(shop.getOfferPayment1(), shop.getOfferPayment2());
         data.putBoolean("HasStock", hasStock);

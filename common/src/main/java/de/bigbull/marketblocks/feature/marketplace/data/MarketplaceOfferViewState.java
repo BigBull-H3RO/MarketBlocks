@@ -13,13 +13,15 @@ public record MarketplaceOfferViewState(
         Optional<Integer> remainingDailyPurchases,
         Optional<Integer> remainingStock,
         Optional<Integer> restockSecondsRemaining,
-        double priceMultiplier
+        double priceMultiplier,
+        boolean globalDailyLimit
 ) {
     private static final String MAX_PURCHASABLE_KEY = "max_purchasable";
     private static final String REMAINING_DAILY_KEY = "remaining_daily";
     private static final String REMAINING_STOCK_KEY = "remaining_stock";
     private static final String RESTOCK_SECONDS_KEY = "restock_seconds";
     private static final String PRICE_MULTIPLIER_KEY = "price_multiplier";
+    private static final String GLOBAL_DAILY_KEY = "global_daily";
 
     public MarketplaceOfferViewState {
         maxPurchasable = Math.max(0, maxPurchasable);
@@ -33,7 +35,7 @@ public record MarketplaceOfferViewState(
     }
 
     public static MarketplaceOfferViewState empty() {
-        return new MarketplaceOfferViewState(0, Optional.empty(), Optional.empty(), Optional.empty(), 1.0d);
+        return new MarketplaceOfferViewState(0, Optional.empty(), Optional.empty(), Optional.empty(), 1.0d, false);
     }
 
     public CompoundTag toTag() {
@@ -43,6 +45,7 @@ public record MarketplaceOfferViewState(
         remainingStock.ifPresent(value -> tag.putInt(REMAINING_STOCK_KEY, value));
         restockSecondsRemaining.ifPresent(value -> tag.putInt(RESTOCK_SECONDS_KEY, value));
         tag.putDouble(PRICE_MULTIPLIER_KEY, priceMultiplier);
+        tag.putBoolean(GLOBAL_DAILY_KEY, globalDailyLimit);
         return tag;
     }
 
@@ -55,7 +58,8 @@ public record MarketplaceOfferViewState(
                 tag.contains(REMAINING_DAILY_KEY) ? Optional.of(tag.getInt(REMAINING_DAILY_KEY)) : Optional.empty(),
                 tag.contains(REMAINING_STOCK_KEY) ? Optional.of(tag.getInt(REMAINING_STOCK_KEY)) : Optional.empty(),
                 tag.contains(RESTOCK_SECONDS_KEY) ? Optional.of(tag.getInt(RESTOCK_SECONDS_KEY)) : Optional.empty(),
-                tag.contains(PRICE_MULTIPLIER_KEY) ? tag.getDouble(PRICE_MULTIPLIER_KEY) : 1.0d
+                tag.contains(PRICE_MULTIPLIER_KEY) ? tag.getDouble(PRICE_MULTIPLIER_KEY) : 1.0d,
+                tag.getBoolean(GLOBAL_DAILY_KEY)
         );
     }
 }

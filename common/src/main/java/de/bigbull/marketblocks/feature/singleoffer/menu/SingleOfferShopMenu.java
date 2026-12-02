@@ -33,6 +33,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
 
     private final ContainerData flags;
     private final ContainerData tabData = new SimpleContainerData(1);
+    private final ContainerData economyData;
 
     private List<TransactionLogEntry> transactionLogEntries = List.of();
     private boolean transactionLogLoaded = false;
@@ -58,9 +59,11 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         this.inputHandler = be.getInputHandler();
         this.outputHandler = be.getOutputHandler();
         this.flags = be.createMenuFlags(player);
+        this.economyData = be.createEconomyViewData(player);
 
         addDataSlots(this.flags);
         addDataSlots(this.tabData);
+        addDataSlots(this.economyData);
         initSlots(inv);
     }
 
@@ -437,6 +440,17 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
 
     private boolean checkStockAndOutputSpace(Player player) {
         if (blockEntity.isAdminShopEnabled()) {
+            blockEntity.runEconomyUpkeepIfServer();
+            if (blockEntity.getEconomyManager().getRemainingPurchases(player.getUUID()) <= 0
+                    || (player.level().isClientSide && isAdminLimitBlocked())) {
+                if (!player.level().isClientSide) {
+                    boolean dailyEmpty = blockEntity.getEconomyManager().getRemainingDaily(player.getUUID()) == 0;
+                    player.sendSystemMessage(Component.translatable(dailyEmpty
+                            ? "message.marketblocks.marketplace.daily_limit_reached"
+                            : "gui.marketblocks.out_of_stock"));
+                }
+                return false;
+            }
             return true;
         }
         if (!blockEntity.hasResultItemInInput(false)) {
@@ -478,7 +492,8 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
                 if (!canPlayerBuy()) {
                     return;
                 }
-                if (blockEntity.getOfferHandler().getStackInSlot(0).isEmpty() && !checkStockAndOutputSpace(player)) {
+                if ((blockEntity.getOfferHandler().getStackInSlot(0).isEmpty() || isAdminLimitBlocked())
+                        && !checkStockAndOutputSpace(player)) {
                     return;
                 }
             }
@@ -503,6 +518,120 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     @Override
     public int getFlags() {
         return flags.get(0);
+    }
+
+    private static int readInt32(ContainerData data, int lowIdx, int highIdx) {
+        return (data.get(lowIdx) & 0xFFFF) | ((data.get(highIdx) & 0xFFFF) << 16);
+    }
+
+    private int getEconomyFlags() {
+        return economyData.get(7);
+    }
+
+    private boolean isEconomyDataSynced() {
+        return (getEconomyFlags() & SingleOfferShopBlockEntity.ECONOMY_FLAG_SYNCED) != 0;
+    }
+
+    public int getRemainingDaily() {
+        if (!blockEntity.isAdminShopEnabled() || !blockEntity.hasOffer()
+                || blockEntity.getOfferLimit().isUnlimited()
+                || blockEntity.getOfferLimit().dailyLimit().isEmpty()) {
+            return -1;
+        }
+        if (!player.level().isClientSide) {
+            blockEntity.runEconomyUpkeepIfServer();
+            return blockEntity.getEconomyManager().getRemainingDaily(player.getUUID());
+        }
+        if (!isEconomyDataSynced()) {
+            return blockEntity.getOfferLimit().dailyLimit().get();
+        }
+        return readInt32(economyData, 0, 1);
+    }
+
+    public int getRemainingStock() {
+        if (!blockEntity.isAdminShopEnabled() || !blockEntity.hasOffer()
+                || blockEntity.getOfferLimit().isUnlimited()
+                || blockEntity.getOfferLimit().stockLimit().isEmpty()) {
+            return -1;
+        }
+        if (!player.level().isClientSide) {
+            blockEntity.runEconomyUpkeepIfServer();
+            return blockEntity.getEconomyManager().getRemainingStock();
+        }
+        if (!isEconomyDataSynced()) {
+            return blockEntity.getEconomyManager().getRemainingStock();
+        }
+        return readInt32(economyData, 2, 3);
+    }
+
+    public int getRestockSeconds() {
+        if (!blockEntity.isAdminShopEnabled() || !blockEntity.hasOffer()
+                || blockEntity.getOfferLimit().isUnlimited()
+                || blockEntity.getOfferLimit().stockLimit().isEmpty()
+                || blockEntity.getOfferLimit().restockSeconds().isEmpty()) {
+            return -1;
+        }
+        if (!player.level().isClientSide) {
+            blockEntity.runEconomyUpkeepIfServer();
+            return blockEntity.getEconomyManager().getSecondsUntilRestock(player.level().getGameTime());
+        }
+        if (!isEconomyDataSynced()) {
+            return -1;
+        }
+        return readInt32(economyData, 4, 5);
+    }
+
+    public double getEffectivePriceMultiplier() {
+        if (!blockEntity.isAdminShopEnabled() || !blockEntity.hasOffer()) {
+            return 1.0d;
+        }
+        if (!player.level().isClientSide) {
+            blockEntity.runEconomyUpkeepIfServer();
+            return blockEntity.getEconomyManager().getEffectivePriceMultiplier();
+        }
+        if (!isEconomyDataSynced()) {
+            return blockEntity.getEconomyManager().getEffectivePriceMultiplier();
+        }
+        int percent = economyData.get(6);
+        return percent > 0 ? (percent / 100.0d) : 1.0d;
+    }
+
+    public boolean isAdminLimitBlocked() {
+        if (!blockEntity.isAdminShopEnabled() || !blockEntity.hasOffer()) {
+            return false;
+        }
+        if (!player.level().isClientSide) {
+            blockEntity.runEconomyUpkeepIfServer();
+            return blockEntity.getEconomyManager().getRemainingPurchases(player.getUUID()) <= 0;
+        }
+        if (!isEconomyDataSynced()) {
+            return !blockEntity.hasAdminVirtualStock();
+        }
+        return (getEconomyFlags() & SingleOfferShopBlockEntity.ECONOMY_FLAG_BLOCKED) != 0;
+    }
+
+    public boolean isDailyLimitReached() {
+        if (getRemainingDaily() == 0) {
+            return true;
+        }
+        return player.level().isClientSide && isEconomyDataSynced()
+                && (getEconomyFlags() & SingleOfferShopBlockEntity.ECONOMY_FLAG_DAILY_EMPTY) != 0;
+    }
+
+    public boolean isStockLimitReached() {
+        if (getRemainingStock() == 0) {
+            return true;
+        }
+        return player.level().isClientSide && isEconomyDataSynced()
+                && (getEconomyFlags() & SingleOfferShopBlockEntity.ECONOMY_FLAG_STOCK_EMPTY) != 0;
+    }
+
+    public boolean hasRestockTimer() {
+        if (getRestockSeconds() >= 0) {
+            return true;
+        }
+        return player.level().isClientSide && isEconomyDataSynced()
+                && (getEconomyFlags() & SingleOfferShopBlockEntity.ECONOMY_FLAG_HAS_RESTOCK) != 0;
     }
 
     @Override
@@ -580,7 +709,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
                 return canManageOffer();
             }
 
-            if (!canPlayerBuy() || !checkStockAndOutputSpace(player)) {
+            if (!canPlayerBuy() || isAdminLimitBlocked() || !checkStockAndOutputSpace(player)) {
                 return false;
             }
             return blockEntity.isOfferAvailable();
@@ -591,7 +720,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
             if (!blockEntity.hasOffer()) {
                 return canManageOffer() ? super.remove(amount) : ItemStack.EMPTY;
             }
-            if (!canPlayerBuy()) {
+            if (!canPlayerBuy() || isAdminLimitBlocked()) {
                 return ItemStack.EMPTY;
             }
             return blockEntity.isOfferAvailable() ? super.remove(amount) : ItemStack.EMPTY;
@@ -599,7 +728,7 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
 
         @Override
         public ItemStack getItem() {
-            if (blockEntity.hasOffer() && !canPlayerBuy()) {
+            if (blockEntity.hasOffer() && (!canPlayerBuy() || isAdminLimitBlocked())) {
                 return ItemStack.EMPTY;
             }
             return super.getItem();

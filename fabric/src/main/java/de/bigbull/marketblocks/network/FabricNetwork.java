@@ -49,6 +49,8 @@ public class FabricNetwork {
         registerServer(AutoFillPaymentPacket.TYPE, AutoFillPaymentPacket.CODEC, AutoFillPaymentPacket::handle);
         registerServer(UpdateSettingsPacket.TYPE, UpdateSettingsPacket.CODEC, UpdateSettingsPacket::handle);
         registerServer(ClearTransactionLogPacket.TYPE, ClearTransactionLogPacket.CODEC, ClearTransactionLogPacket::handle);
+        registerServer(UpdateShopLimitsPacket.TYPE, UpdateShopLimitsPacket.CODEC, UpdateShopLimitsPacket::handle);
+        registerServer(UpdateShopPricingPacket.TYPE, UpdateShopPricingPacket.CODEC, UpdateShopPricingPacket::handle);
 
         registerServer(MarketplaceOpenRequestPacket.TYPE, MarketplaceOpenRequestPacket.CODEC, MarketplaceOpenRequestPacket::handle);
         registerServer(MarketplaceToggleEditModePacket.TYPE, MarketplaceToggleEditModePacket.CODEC, MarketplaceToggleEditModePacket::handle);

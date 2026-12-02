@@ -39,7 +39,7 @@ public class SingleOfferConfig {
                 .comment("Maximum number of active shops a player can own in Survival mode (-1 for unlimited)")
                 .defineInRange("maxShopsPerPlayer", 10, -1, Integer.MAX_VALUE);
         MAX_CO_OWNERS_PER_SHOP = builder
-                .comment("Maximum number of co-owners allowed per SingleOffer shop")
+                .comment("Maximum number of co-owners allowed per player shop")
                 .defineInRange("maxCoOwnersPerShop", 10, 0, 100);
         ENABLE_CHEST_EXTENSION = builder
                 .comment("Enable automatic pulling from and pushing to adjacent chests (chest extension).",

@@ -283,7 +283,7 @@ public final class MarketplaceManager {
                     markDirty();
                 }
                 if (!offer.limits().isUnlimited() && offer.limits().dailyLimit().isPresent()
-                        && getPurchasedToday(offer.runtimeState(), player.getUUID()) >= offer.limits().dailyLimit().get()) {
+                        && getPurchasedToday(offer, player.getUUID()) >= offer.limits().dailyLimit().get()) {
                     player.sendSystemMessage(Component.translatable("message.marketblocks.marketplace.daily_limit_reached"));
                 } else {
                     player.sendSystemMessage(Component.translatable("gui.marketblocks.out_of_stock"));
@@ -305,7 +305,7 @@ public final class MarketplaceManager {
                     }
                 }
                 if (limit.dailyLimit().isPresent()) {
-                    if (isGlobalDailyLimit()) {
+                    if (isGlobalDailyLimit(limit)) {
                         stateBuilder.purchasedTodayGlobal(state.purchasedTodayGlobal() + amount);
                     } else {
                         Map<UUID, Integer> updated = new HashMap<>(state.purchasedTodayByPlayer());
@@ -706,9 +706,9 @@ public final class MarketplaceManager {
                 markDirty();
             }
             encodedSnapshot = encodeSnapshot(data.copy());
-            offerViewStates = isGlobalDailyLimit()
-                    ? buildOfferViewStates(null, gameTime)
-                    : buildOfferViewStates(player, gameTime);
+            offerViewStates = hasAnyPerPlayerDailyLimit()
+                    ? buildOfferViewStates(player, gameTime)
+                    : buildOfferViewStates(null, gameTime);
             editModeEnabled = isEditModeEnabled(player);
             playerCanEdit = canEdit(player);
         }
@@ -869,7 +869,7 @@ public final class MarketplaceManager {
         }
 
         int pageCount = snapshot.size();
-        Map<UUID, MarketplaceOfferViewState> sharedStates = isGlobalDailyLimit()
+        Map<UUID, MarketplaceOfferViewState> sharedStates = !hasAnyPerPlayerDailyLimit()
                 ? buildOfferViewStates(null, gameTime)
                 : null;
         CompoundTag sharedEncodedStates = sharedStates != null
@@ -1164,19 +1164,33 @@ public final class MarketplaceManager {
         return applyRuntimeUpkeepToAllOffers(gameTime, day);
     }
 
-    private boolean isGlobalDailyLimit() {
-        return MarketplaceConfig.SHARED_DAILY_LIMITS.get();
+    private boolean isGlobalDailyLimit(OfferLimit limit) {
+        return limit != null && limit.isGlobalDailyLimit(MarketplaceConfig.SHARED_DAILY_LIMITS.get());
+    }
+
+    private boolean hasAnyPerPlayerDailyLimit() {
+        for (MarketplacePage page : data.internalPages()) {
+            for (MarketplaceOffer offer : page.internalOffers()) {
+                OfferLimit limit = offer.limits();
+                if (limit != null && !limit.isUnlimited() && limit.dailyLimit().isPresent() && !isGlobalDailyLimit(limit)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private int getMaximumPurchasableFromLimits(MarketplaceOffer offer, UUID playerId) {
         if (offer == null) {
             return 0;
         }
-        return MarketplaceRuntimeMath.computeRemainingPurchases(offer.limits(), offer.runtimeState(), playerId, isGlobalDailyLimit());
+        return MarketplaceRuntimeMath.computeRemainingPurchases(
+                offer.limits(), offer.runtimeState(), playerId, isGlobalDailyLimit(offer.limits()));
     }
 
-    private int getPurchasedToday(MarketplaceOfferRuntimeState state, UUID playerId) {
-        return isGlobalDailyLimit() ? state.purchasedTodayGlobal() : state.purchasedTodayForPlayer(playerId);
+    private int getPurchasedToday(MarketplaceOffer offer, UUID playerId) {
+        MarketplaceOfferRuntimeState state = offer.runtimeState();
+        return isGlobalDailyLimit(offer.limits()) ? state.purchasedTodayGlobal() : state.purchasedTodayForPlayer(playerId);
     }
 
     private boolean applyRuntimeUpkeepToAllOffers(long gameTime, long day) {
@@ -1306,9 +1320,10 @@ public final class MarketplaceManager {
         }
         OfferLimit limit = offer.limits();
         MarketplaceOfferRuntimeState state = offer.runtimeState();
+        boolean globalDaily = isGlobalDailyLimit(limit);
         Optional<Integer> remainingDaily = limit.isUnlimited() || limit.dailyLimit().isEmpty()
                 ? Optional.empty()
-                : Optional.of(MarketplaceRuntimeMath.computeRemainingDailyPurchases(limit, state, playerId, isGlobalDailyLimit()));
+                : Optional.of(MarketplaceRuntimeMath.computeRemainingDailyPurchases(limit, state, playerId, globalDaily));
         Optional<Integer> remainingStock = limit.isUnlimited() || limit.stockLimit().isEmpty()
                 ? Optional.empty()
                 : Optional.of(state.stockRemaining().orElse(limit.stockLimit().get()));
@@ -1318,6 +1333,7 @@ public final class MarketplaceManager {
                 remainingDaily,
                 remainingStock,
                 restockSecondsRemaining,
-                offer.currentPriceMultiplier());
+                offer.currentPriceMultiplier(),
+                globalDaily);
     }
 }

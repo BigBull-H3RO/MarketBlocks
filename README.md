@@ -100,7 +100,7 @@ MarketBlocks integrates smoothly with popular modpack staples out of the box:
 | --- | --- | --- |
 | `/marketblocks marketplace` | `/mb marketplace` | Opens the central Marketplace GUI (Default Keybind: **`K`** / **`O`** in 1.21.x). |
 | `/marketblocks search <item> [page]` | `/mb search <item>` | Finds player shops and market offers with **[Waypoint]** and **[TP]** buttons. |
-| `/marketblocks stats` | `/mb stats` | Displays top 10 SingleOfferShops and top 10 Marketplace offers by sales. |
+| `/marketblocks stats` | `/mb stats` | Displays top 10 Player Shops and top 10 Marketplace offers by sales. |
 
 > 🔑 **Operator / Admin Commands**: Operators have access to extensive management commands (`/mb admin editmode`, `/mb admin marketplace link`, `/mb admin sale`, `/mb admin reload`, etc.). For the complete permission and command reference, visit the **[Commands & Permissions Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki/Commands-and-Permissions)**.
 

@@ -13,9 +13,9 @@ These commands can be executed by any player without special permissions:
 | Command | Alias | Description |
 |---|---|---|
 | `/marketblocks marketplace` | `/mb marketplace` | Opens the central Marketplace GUI (requires an active player entity; equivalent to keybind **O**). |
-| `/marketblocks search <item> [page]` | `/mb search <item> [page]` | Searches for SingleOfferShops and Marketplace hubs buying or selling the specified item. Supports tab-completion for any item ID. |
-| `/marketblocks stats` | `/mb stats` | Displays both the Top 10 SingleOfferShops and Top 10 Marketplace offers by total sales. |
-| `/marketblocks stats shops` | `/mb stats shops` | Displays the Top 10 SingleOfferShops by total sales volume. |
+| `/marketblocks search <item> [page]` | `/mb search <item> [page]` | Searches for Player Shops and Marketplace hubs buying or selling the specified item. Supports tab-completion for any item ID. |
+| `/marketblocks stats` | `/mb stats` | Displays both the Top 10 Player Shops and Top 10 Marketplace offers by total sales. |
+| `/marketblocks stats shops` | `/mb stats shops` | Displays the Top 10 Player Shops by total sales volume. |
 | `/marketblocks stats marketplace` | `/mb stats marketplace` | Displays the Top 10 Marketplace offers by total lifetime purchases. |
 
 ### Interactive Search Results
@@ -56,7 +56,7 @@ All administrative commands require **Operator Permission Level 2** (`hasPermiss
 Global Admin Mode (`/marketblocks admin editmode true`) provides in-game management tools:
 
 1. **Marketplace In-Game Editor**: Unlocks visual editing buttons in the Marketplace GUI to create new pages, add/edit/delete offers, reorder items, and configure pricing/limits live.
-2. **Admin Shop Mode**: Unlocks the **Admin Shop** toggle switch in the Access tab of SingleOfferShops. Admin shops feature infinite stock and require no storage chests.
+2. **Admin Shop Mode**: Unlocks the **Admin Shop** toggle switch in the Access tab of Player Shops. Admin shops feature infinite stock and require no storage chests.
 3. **Owner Bypass**: Operators in edit mode can open, inspect, restock, or edit the settings of any player-owned shop block.
 4. **Live Synchronization**: Toggling edit mode automatically broadcasts changes to all connected players who currently have a shop or marketplace menu open.
 
@@ -91,7 +91,7 @@ Permissions on individual shop blocks are managed via the shop's ownership and a
 | **Operator** (Edit mode active) | ✅ Full | ✅ Full | ✅ Full | ✅ Full |
 | **Customer / Visitor** | ✅ Buy only | ❌ Denied | ❌ Denied | ❌ Denied |
 
-> ℹ️ For details on setting up co-owners, whitelists, blacklists, and customer rules, see the [SingleOfferShop Guide](SingleOfferShop) and [SingleOfferShop Settings](SingleOfferShop-Settings).
+> ℹ️ For details on setting up co-owners, whitelists, blacklists, and customer rules, see the [Player Shops Guide](SingleOfferShop) and [Player Shop Settings](SingleOfferShop-Settings).
 
 ---
 

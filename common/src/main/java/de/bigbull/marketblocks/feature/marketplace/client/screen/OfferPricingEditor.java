@@ -4,23 +4,29 @@ import de.bigbull.marketblocks.feature.marketplace.data.DemandPricing;
 import de.bigbull.marketblocks.feature.marketplace.data.Volatility;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceUpdateOfferPricingPacket;
 import de.bigbull.marketblocks.network.NetworkHandler;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
- * Modal dialog for editing the demand-pricing configuration of a single marketplace offer.
+ * Modal dialog for editing demand-pricing settings of a shop offer.
  */
 public class OfferPricingEditor extends BaseModalScreen {
     private static final int PANEL_WIDTH = 248;
     private static final int PANEL_HEIGHT = 190;
     private static final int INPUT_X_OFFSET = 164;
+    private static final int DEFAULT_BASE_PERCENT = 100;
+    private static final int DEFAULT_MIN_PERCENT = 25;
+    private static final int DEFAULT_MAX_PERCENT = 400;
 
-    private final UUID offerId;
+    private final Consumer<DemandPricing> onSave;
     private final DemandPricing currentPricing;
 
     private boolean enablePricing;
@@ -29,19 +35,32 @@ public class OfferPricingEditor extends BaseModalScreen {
     private String minValue;
     private String maxValue;
 
+    private Button pricingToggleButton;
     private EditBox baseMultiplierInput;
     private EditBox minMultiplierInput;
     private EditBox maxMultiplierInput;
 
     public OfferPricingEditor(Screen parent, UUID offerId, DemandPricing currentPricing) {
+        this(parent, currentPricing,
+                pricing -> NetworkHandler.sendToServer(new MarketplaceUpdateOfferPricingPacket(offerId, pricing)));
+    }
+
+    public OfferPricingEditor(Screen parent, DemandPricing currentPricing, Consumer<DemandPricing> onSave) {
         super(Component.translatable("gui.marketblocks.marketplace.editor.pricing.title"), parent, PANEL_WIDTH, PANEL_HEIGHT);
-        this.offerId = offerId;
+        this.onSave = Objects.requireNonNull(onSave, "onSave");
         this.currentPricing = currentPricing != null ? currentPricing : DemandPricing.disabled();
         this.enablePricing = this.currentPricing.enabled();
         this.volatility = this.currentPricing.volatility();
-        this.baseValue = String.valueOf((int) Math.round(this.currentPricing.baseMultiplier() * 100));
-        this.minValue = String.valueOf((int) Math.round(this.currentPricing.minMultiplier() * 100));
-        this.maxValue = String.valueOf((int) Math.round(this.currentPricing.maxMultiplier() * 100));
+        int basePercent = (int) Math.round(this.currentPricing.baseMultiplier() * 100);
+        int minPercent = (int) Math.round(this.currentPricing.minMultiplier() * 100);
+        int maxPercent = (int) Math.round(this.currentPricing.maxMultiplier() * 100);
+        boolean isUnconfiguredDisabled = !this.enablePricing
+                && basePercent == DEFAULT_BASE_PERCENT
+                && minPercent == DEFAULT_MIN_PERCENT
+                && maxPercent == DEFAULT_MAX_PERCENT;
+        this.baseValue = isUnconfiguredDisabled ? "" : String.valueOf(basePercent);
+        this.minValue = isUnconfiguredDisabled ? "" : String.valueOf(minPercent);
+        this.maxValue = isUnconfiguredDisabled ? "" : String.valueOf(maxPercent);
     }
 
     @Override
@@ -57,22 +76,43 @@ public class OfferPricingEditor extends BaseModalScreen {
         int inputX = panelLeft + INPUT_X_OFFSET;
         int rowStartY = panelTop + INPUT_START_Y_OFFSET;
 
-        this.addRenderableWidget(Button.builder(pricingToggleMessage(), button -> {
+        this.pricingToggleButton = this.addRenderableWidget(Button.builder(pricingToggleMessage(), button -> {
             enablePricing = !enablePricing;
             button.setMessage(pricingToggleMessage());
         }).bounds(inputX, rowStartY - 1, INPUT_WIDTH, 20).build());
 
         this.baseMultiplierInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, baseValue, OfferPricingEditor::isIntegerInput);
-        this.baseMultiplierInput.setResponder(v -> baseValue = v);
+        this.baseMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_BASE_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
+        this.baseMultiplierInput.setResponder(v -> {
+            baseValue = v;
+            autoEnableOnInput(v);
+        });
+
         this.minMultiplierInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), minValue, OfferPricingEditor::isIntegerInput);
-        this.minMultiplierInput.setResponder(v -> minValue = v);
+        this.minMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_MIN_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
+        this.minMultiplierInput.setResponder(v -> {
+            minValue = v;
+            autoEnableOnInput(v);
+        });
+
         this.maxMultiplierInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 3), maxValue, OfferPricingEditor::isIntegerInput);
-        this.maxMultiplierInput.setResponder(v -> maxValue = v);
+        this.maxMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_MAX_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
+        this.maxMultiplierInput.setResponder(v -> {
+            maxValue = v;
+            autoEnableOnInput(v);
+        });
 
         this.addRenderableWidget(Button.builder(volatilityMessage(), button -> {
             cycleVolatility();
             button.setMessage(volatilityMessage());
         }).bounds(inputX, rowStartY + (ROW_SPACING * 4) - 1, INPUT_WIDTH, 20).build());
+    }
+
+    private void autoEnableOnInput(String value) {
+        if (!enablePricing && value != null && !value.isEmpty() && pricingToggleButton != null) {
+            enablePricing = true;
+            pricingToggleButton.setMessage(pricingToggleMessage());
+        }
     }
 
     private void cycleVolatility() {
@@ -92,12 +132,9 @@ public class OfferPricingEditor extends BaseModalScreen {
     }
 
     private void savePricing() {
-        int basePercent = parseIntegerOrDefault(baseMultiplierInput.getValue(),
-                (int) Math.round(currentPricing.baseMultiplier() * 100));
-        int minPercent = parseIntegerOrDefault(minMultiplierInput.getValue(),
-                (int) Math.round(currentPricing.minMultiplier() * 100));
-        int maxPercent = parseIntegerOrDefault(maxMultiplierInput.getValue(),
-                (int) Math.round(currentPricing.maxMultiplier() * 100));
+        int basePercent = parseIntegerOrDefault(baseMultiplierInput.getValue(), DEFAULT_BASE_PERCENT);
+        int minPercent = parseIntegerOrDefault(minMultiplierInput.getValue(), DEFAULT_MIN_PERCENT);
+        int maxPercent = parseIntegerOrDefault(maxMultiplierInput.getValue(), DEFAULT_MAX_PERCENT);
 
         double baseMultiplier = basePercent / 100.0;
         double minMultiplier = minPercent / 100.0;
@@ -110,7 +147,7 @@ public class OfferPricingEditor extends BaseModalScreen {
 
         DemandPricing newPricing = new DemandPricing(enablePricing, baseMultiplier, volatility,
                 minMultiplier, maxMultiplier);
-        NetworkHandler.sendToServer(new MarketplaceUpdateOfferPricingPacket(offerId, newPricing));
+        onSave.accept(newPricing);
         this.onClose();
     }
 

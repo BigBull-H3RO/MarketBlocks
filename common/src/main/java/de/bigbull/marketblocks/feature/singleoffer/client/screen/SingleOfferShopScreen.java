@@ -8,6 +8,9 @@ import de.bigbull.marketblocks.client.gui.GuiConstants;
 import de.bigbull.marketblocks.client.gui.IconButton;
 import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
+import de.bigbull.marketblocks.feature.marketplace.client.screen.OfferLimitsEditor;
+import de.bigbull.marketblocks.feature.marketplace.client.screen.OfferPricingEditor;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
 import de.bigbull.marketblocks.feature.singleoffer.block.ShopVisualType;
 import de.bigbull.marketblocks.feature.singleoffer.entity.ShopSettingsManager;
@@ -19,6 +22,8 @@ import de.bigbull.marketblocks.feature.singleoffer.network.ClearTransactionLogPa
 import de.bigbull.marketblocks.feature.singleoffer.network.CreateOfferPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.DeleteOfferPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.UpdateSettingsPacket;
+import de.bigbull.marketblocks.feature.singleoffer.network.UpdateShopLimitsPacket;
+import de.bigbull.marketblocks.feature.singleoffer.network.UpdateShopPricingPacket;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.GeneralSettings;
@@ -37,6 +42,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -45,6 +51,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -79,6 +86,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             "textures/gui/icon/reset.png");
     private static final ResourceLocation INPUT_OUTPUT_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
             "textures/gui/icon/singleoffer/input_output.png");
+    private static final ResourceLocation LIMITS_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
+            "textures/gui/icon/edit_limits.png");
+    private static final ResourceLocation PRICING_ICON = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
+            "textures/gui/icon/edit_pricing.png");
     private static final WidgetSprites BUTTON_SPRITES_18 = new WidgetSprites(
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "18x18/button"),
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "18x18/button_disabled"),
@@ -88,7 +99,21 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private static final int OWNER_HEAD_X_OFFSET = 13;
     private static final int OWNER_HEAD_Y_OFFSET = 5;
 
+    private static final int ADMIN_ECONOMY_BUTTON_SIZE = 20;
+    private static final int ADMIN_ECONOMY_BUTTON_GAP = 2;
+    private static final int ADMIN_ECONOMY_LIMITS_X_OFFSET = 130;
+    private static final int ADMIN_ECONOMY_LIMITS_Y_OFFSET = -22;
+    private static final int ADMIN_ECONOMY_PRICING_X_OFFSET = ADMIN_ECONOMY_LIMITS_X_OFFSET
+            + ADMIN_ECONOMY_BUTTON_SIZE + ADMIN_ECONOMY_BUTTON_GAP;
+    private static final int ADMIN_ECONOMY_PRICING_Y_OFFSET = ADMIN_ECONOMY_LIMITS_Y_OFFSET;
+
     private record IconRect(int x, int y, int width, int height) {
+    }
+
+    private record EconomyBadge(int x, int y, int width, int height, Component tooltip) {
+        boolean contains(int mouseX, int mouseY) {
+            return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+        }
     }
 
     private static final IconRect STATUS_ICON_RECT = new IconRect(82, 50, 28, 21);
@@ -105,6 +130,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private EditBox playerSkinNameField;
 
     private List<IconButton> categoryTabs = new ArrayList<>();
+    private final List<IconButton> adminEconomyButtons = new ArrayList<>();
+    private final List<EconomyBadge> renderedEconomyBadges = new ArrayList<>();
 
     private GeneralSettings originalGeneral;
     private VillagerSettings originalVillager;
@@ -235,6 +262,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     private void rebuildUI() {
         clearWidgets();
         sideTabs.clear();
+        adminEconomyButtons.clear();
+        renderedEconomyBadges.clear();
         if (canUseManagementTabs()) {
             createTabButtons(leftPos + imageWidth + 4, topPos + 8, menu.getActiveTab(),
                     () -> switchTab(ShopTab.OFFERS),
@@ -259,6 +288,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void buildOffersUI() {
+        adminEconomyButtons.clear();
         SingleOfferShopBlockEntity be = menu.getBlockEntity();
         boolean isOwner = menu.isOwner();
         offerButton = addRenderableWidget(new OfferTemplateButton(leftPos + 44, topPos + 17, b -> onOfferClicked()));
@@ -274,11 +304,67 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                     createBtn.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.error.shop_limit_reached", maxShops)));
                 }
             }
-        } else if (isOwner) {
-            addRenderableWidget(new IconButton(leftPos + 143, topPos + 17, 20, 20, BUTTON_SPRITES, DELETE_ICON,
-                    b -> deleteOffer(), Component.translatable("gui.marketblocks.delete_offer"), () -> false)
-                    .withDisabledIcon(DELETE_DISABLED_ICON));
+        } else {
+            if (isOwner) {
+                addRenderableWidget(new IconButton(leftPos + 143, topPos + 17, 20, 20, BUTTON_SPRITES, DELETE_ICON,
+                        b -> deleteOffer(), Component.translatable("gui.marketblocks.delete_offer"), () -> false)
+                        .withDisabledIcon(DELETE_DISABLED_ICON));
+            }
+            if (be.isAdminShopEnabled() && canToggleAdminShop()) {
+                IconButton limitsBtn = addRenderableWidget(new IconButton(
+                        leftPos + ADMIN_ECONOMY_LIMITS_X_OFFSET,
+                        topPos + ADMIN_ECONOMY_LIMITS_Y_OFFSET,
+                        ADMIN_ECONOMY_BUTTON_SIZE,
+                        ADMIN_ECONOMY_BUTTON_SIZE,
+                        BUTTON_SPRITES,
+                        LIMITS_ICON,
+                        b -> openLimitsEditor(),
+                        Component.translatable("gui.marketblocks.marketplace.inline.limits"),
+                        () -> false));
+                IconButton pricingBtn = addRenderableWidget(new IconButton(
+                        leftPos + ADMIN_ECONOMY_PRICING_X_OFFSET,
+                        topPos + ADMIN_ECONOMY_PRICING_Y_OFFSET,
+                        ADMIN_ECONOMY_BUTTON_SIZE,
+                        ADMIN_ECONOMY_BUTTON_SIZE,
+                        BUTTON_SPRITES,
+                        PRICING_ICON,
+                        b -> openPricingEditor(),
+                        Component.translatable("gui.marketblocks.marketplace.inline.pricing"),
+                        () -> false));
+                adminEconomyButtons.add(limitsBtn);
+                adminEconomyButtons.add(pricingBtn);
+            }
         }
+    }
+
+    @Override
+    public List<Rect2i> getExtraAreas() {
+        List<Rect2i> areas = new ArrayList<>(super.getExtraAreas());
+        for (IconButton button : adminEconomyButtons) {
+            if (button.visible) {
+                areas.add(new Rect2i(button.getX(), button.getY(), button.getWidth(), button.getHeight()));
+            }
+        }
+        return areas;
+    }
+
+    private void openLimitsEditor() {
+        if (minecraft == null) {
+            return;
+        }
+        SingleOfferShopBlockEntity be = menu.getBlockEntity();
+        minecraft.setScreen(new OfferLimitsEditor(this, be.getOfferLimit(), be.isGlobalDailyLimit(),
+                (limit, globalDaily) -> NetworkHandler.sendToServer(
+                        new UpdateShopLimitsPacket(be.getBlockPos(), limit, globalDaily))));
+    }
+
+    private void openPricingEditor() {
+        if (minecraft == null) {
+            return;
+        }
+        SingleOfferShopBlockEntity be = menu.getBlockEntity();
+        minecraft.setScreen(new OfferPricingEditor(this, be.getDemandPricing(),
+                pricing -> NetworkHandler.sendToServer(new UpdateShopPricingPacket(be.getBlockPos(), pricing))));
     }
 
     private void buildLogUI() {
@@ -747,6 +833,8 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                     if (be.isClosed()) {
                         graphics.renderTooltip(font, Component.translatable("gui.marketblocks.shop_closed"), mouseX,
                                 mouseY);
+                    } else if (be.isAdminShopEnabled() && menu.isAdminLimitBlocked()) {
+                        graphics.renderTooltip(font, buildAdminUnavailableTooltip(), mouseX, mouseY);
                     } else if (!be.isAdminShopEnabled()) {
                         if (!be.hasResultItemInInput(false)) {
                             graphics.renderTooltip(font, Component.translatable("gui.marketblocks.out_of_stock"),
@@ -754,6 +842,13 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                         } else if (be.isOutputSpaceMissing()) {
                             graphics.renderTooltip(font, Component.translatable("gui.marketblocks.output_full"), mouseX,
                                     mouseY);
+                        }
+                    }
+                } else {
+                    for (EconomyBadge badge : renderedEconomyBadges) {
+                        if (badge.contains(mouseX, mouseY)) {
+                            graphics.renderTooltip(font, badge.tooltip(), mouseX, mouseY);
+                            break;
                         }
                     }
                 }
@@ -826,12 +921,22 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void renderOffersBg(GuiGraphics graphics) {
+        renderedEconomyBadges.clear();
         graphics.blit(OFFERS_BG, leftPos, topPos, 0, 0, imageWidth, imageHeight);
         SingleOfferShopBlockEntity be = menu.getBlockEntity();
         offerButton.active = be.hasOffer();
         if (be.hasOffer()) {
-            offerButton.update(be.getOfferPayment1(), be.getOfferPayment2(), be.getOfferResult(),
-                    be.isAdminShopEnabled() || be.hasResultItemInInput(false));
+            boolean isLimitBlocked = be.isAdminShopEnabled() && menu.isAdminLimitBlocked();
+            boolean arrowActive = !be.isClosed()
+                    && (be.isAdminShopEnabled() ? !isLimitBlocked : be.hasResultItemInInput(false));
+            offerButton.update(
+                    be.getOfferPayment1(),
+                    be.getOfferPayment2(),
+                    be.getBaseOfferPayment1(),
+                    be.getBaseOfferPayment2(),
+                    be.getOfferResult(),
+                    arrowActive,
+                    isLimitBlocked);
         } else {
             ItemStack p1 = menu.slots.get(0).getItem();
             ItemStack p2 = menu.slots.get(1).getItem();
@@ -842,7 +947,9 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         int iconY = topPos + STATUS_ICON_RECT.y();
 
         boolean paused = be.isClosed();
-        boolean outOfStock = !be.isAdminShopEnabled() && be.hasOffer() && !be.hasResultItemInInput(false);
+        boolean adminUnavailable = be.isAdminShopEnabled() && be.hasOffer() && menu.isAdminLimitBlocked();
+        boolean outOfStock = adminUnavailable
+                || (!be.isAdminShopEnabled() && be.hasOffer() && !be.hasResultItemInInput(false));
         boolean outputBlocked = !be.isAdminShopEnabled() && be.hasOffer() && be.isOutputSpaceMissing();
 
         if (paused) {
@@ -854,6 +961,106 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         } else if (outputBlocked || (be.hasOffer() && be.isOfferAvailable() && be.isOutputAlmostFull())) {
             graphics.blit(OUTPUT_FULL_ICON, iconX, iconY, 0, 0, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
                     STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height());
+        }
+
+        if (be.isAdminShopEnabled() && be.hasOffer()) {
+            renderEconomyBadges(graphics, be);
+        }
+    }
+
+    private Component buildAdminUnavailableTooltip() {
+        if (menu.isDailyLimitReached()) {
+            return Component.translatable(menu.getBlockEntity().isGlobalDailyLimit()
+                    ? "gui.marketblocks.marketplace.tooltip.unavailable_daily_global"
+                    : "gui.marketblocks.marketplace.tooltip.unavailable_daily");
+        }
+        if (menu.isStockLimitReached()) {
+            if (menu.hasRestockTimer()) {
+                return Component.translatable("gui.marketblocks.marketplace.tooltip.unavailable_restock");
+            }
+            return Component.translatable("gui.marketblocks.marketplace.tooltip.unavailable_stock");
+        }
+        return Component.translatable("gui.marketblocks.marketplace.tooltip.unavailable_generic");
+    }
+
+    private void renderEconomyBadges(GuiGraphics graphics, SingleOfferShopBlockEntity be) {
+        record PendingBadge(Component text, int color, Component tooltip, int width) {
+        }
+
+        List<PendingBadge> badges = new ArrayList<>(4);
+        double multiplier = menu.getEffectivePriceMultiplier();
+        if (be.getDemandPricing().enabled() || Math.abs(multiplier - 1.0d) >= 0.01d) {
+            Component text = GuiConstants.compact(Component.translatable(
+                    "gui.marketblocks.marketplace.status.price_short",
+                    String.format(Locale.ROOT, "%.2f", multiplier)));
+            int color = multiplier > 1.005d ? 0xFF5555 : (multiplier < 0.995d ? 0x55FF55 : 0xE0E0E0);
+            badges.add(new PendingBadge(
+                    text,
+                    color,
+                    Component.translatable("gui.marketblocks.marketplace.tooltip.price_multiplier"),
+                    font.width(text) + 6));
+        }
+
+        int remainingDaily = menu.getRemainingDaily();
+        if (remainingDaily >= 0) {
+            boolean globalDaily = be.isGlobalDailyLimit();
+            Component text = GuiConstants.compact(Component.translatable(
+                    "gui.marketblocks.marketplace.status.daily_short", remainingDaily));
+            Component tooltip = Component.translatable(remainingDaily == 0
+                    ? (globalDaily
+                            ? "gui.marketblocks.marketplace.tooltip.remaining_daily_global_empty"
+                            : "gui.marketblocks.marketplace.tooltip.remaining_daily_empty")
+                    : (globalDaily
+                            ? "gui.marketblocks.marketplace.tooltip.remaining_daily_global"
+                            : "gui.marketblocks.marketplace.tooltip.remaining_daily"));
+            int color = remainingDaily == 0 ? 0xFF5555 : (globalDaily ? 0x55CCFF : 0xE0E0E0);
+            badges.add(new PendingBadge(text, color, tooltip, font.width(text) + 6));
+        }
+
+        int remainingStock = menu.getRemainingStock();
+        if (remainingStock >= 0) {
+            Component text = GuiConstants.compact(Component.translatable(
+                    "gui.marketblocks.marketplace.status.stock_short", remainingStock));
+            Component tooltip = Component.translatable(remainingStock == 0
+                    ? "gui.marketblocks.marketplace.tooltip.remaining_stock_empty"
+                    : "gui.marketblocks.marketplace.tooltip.remaining_stock");
+            badges.add(new PendingBadge(text, remainingStock == 0 ? 0xFF5555 : 0xE0E0E0, tooltip,
+                    font.width(text) + 6));
+        }
+
+        int restockSeconds = menu.getRestockSeconds();
+        if (restockSeconds >= 0) {
+            String timer = restockSeconds > 0
+                    ? MarketplaceRuntimeMath.formatSecondsAsTimer(restockSeconds)
+                    : "0:00";
+            Component text = GuiConstants.compact(Component.translatable(
+                    "gui.marketblocks.marketplace.status.restock_short", timer));
+            Component tooltip = Component.translatable(restockSeconds > 0
+                    ? "gui.marketblocks.marketplace.tooltip.restock_in"
+                    : "gui.marketblocks.marketplace.tooltip.restock_ready");
+            badges.add(new PendingBadge(text, restockSeconds > 0 ? 0xFFD866 : 0x55FF55, tooltip,
+                    font.width(text) + 6));
+        }
+
+        if (badges.isEmpty()) {
+            return;
+        }
+
+        int gap = 2;
+        int totalWidth = gap * (badges.size() - 1);
+        for (PendingBadge badge : badges) {
+            totalWidth += badge.width();
+        }
+
+        int currentX = leftPos + 86 - (totalWidth / 2);
+        int pillY = topPos + 39;
+        int pillH = 10;
+
+        for (PendingBadge badge : badges) {
+            ShopUiHelper.drawInsetBox(graphics, currentX, pillY, badge.width(), pillH, 0xFF222222, 0xFF373737);
+            graphics.drawString(font, badge.text(), currentX + 3, pillY + 2, badge.color(), false);
+            renderedEconomyBadges.add(new EconomyBadge(currentX, pillY, badge.width(), pillH, badge.tooltip()));
+            currentX += badge.width() + gap;
         }
     }
 

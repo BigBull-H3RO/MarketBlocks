@@ -178,11 +178,17 @@ public final class MarketplaceOverlayRenderer {
 
         if (hasDaily) {
             int remainingDaily = viewState.remainingDailyPurchases().get();
+            boolean globalDaily = viewState.globalDailyLimit();
             Component dailyText = Component.translatable("gui.marketblocks.marketplace.status.daily_short", remainingDaily);
             Component dailyTooltip = Component.translatable(remainingDaily == 0
-                    ? "gui.marketblocks.marketplace.tooltip.remaining_daily_empty"
-                    : "gui.marketblocks.marketplace.tooltip.remaining_daily");
-            addStatusItem(items, dailyText, remainingDaily == 0 ? 0xAA3333 : 0x404040, dailyTooltip, colLeftX, colRightX, row1Y, row2Y);
+                    ? (globalDaily
+                            ? "gui.marketblocks.marketplace.tooltip.remaining_daily_global_empty"
+                            : "gui.marketblocks.marketplace.tooltip.remaining_daily_empty")
+                    : (globalDaily
+                            ? "gui.marketblocks.marketplace.tooltip.remaining_daily_global"
+                            : "gui.marketblocks.marketplace.tooltip.remaining_daily"));
+            int dailyColor = remainingDaily == 0 ? 0xAA3333 : (globalDaily ? 0x1E6B8A : 0x404040);
+            addStatusItem(items, dailyText, dailyColor, dailyTooltip, colLeftX, colRightX, row1Y, row2Y);
         }
 
         if (hasStock) {
@@ -304,7 +310,9 @@ public final class MarketplaceOverlayRenderer {
 
     private Component buildUnavailableOfferTooltip(Context context, MarketplaceOfferViewState viewState) {
         if (viewState.remainingDailyPurchases().isPresent() && viewState.remainingDailyPurchases().get() <= 0) {
-            return Component.translatable("gui.marketblocks.marketplace.tooltip.unavailable_daily");
+            return Component.translatable(viewState.globalDailyLimit()
+                    ? "gui.marketblocks.marketplace.tooltip.unavailable_daily_global"
+                    : "gui.marketblocks.marketplace.tooltip.unavailable_daily");
         }
         if (viewState.remainingStock().isPresent() && viewState.remainingStock().get() <= 0) {
             if (context.displayRestockSecondsResolver().apply(viewState).isPresent()) {

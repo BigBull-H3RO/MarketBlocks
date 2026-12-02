@@ -4,7 +4,9 @@ import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.marketplace.data.DemandPricing;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
+import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
 import de.bigbull.marketblocks.feature.singleoffer.SideMode;
 import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
 import de.bigbull.marketblocks.feature.singleoffer.block.TradeStandBlock;
@@ -31,12 +33,14 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Containers;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
+import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -80,6 +84,13 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     public static final int CAN_MANAGE_OFFER_FLAG = 256;
     public static final int SHOP_LIMIT_REACHED_FLAG = 512;
 
+    public static final int ECONOMY_DATA_COUNT = 8;
+    public static final int ECONOMY_FLAG_BLOCKED = 1;
+    public static final int ECONOMY_FLAG_DAILY_EMPTY = 2;
+    public static final int ECONOMY_FLAG_STOCK_EMPTY = 4;
+    public static final int ECONOMY_FLAG_HAS_RESTOCK = 8;
+    public static final int ECONOMY_FLAG_SYNCED = 16;
+
     private ItemStack offerPayment1 = ItemStack.EMPTY;
     private ItemStack offerPayment2 = ItemStack.EMPTY;
     private ItemStack offerResult = ItemStack.EMPTY;
@@ -97,6 +108,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     private final ShopVisualManager visualManager = new ShopVisualManager(this);
     private final ShopAccessManager accessManager = new ShopAccessManager(this);
     private final ShopRedstoneManager redstoneManager = new ShopRedstoneManager(this);
+    private final ShopEconomyManager economyManager = new ShopEconomyManager(this);
 
     public ShopInventoryManager getInventoryManager() {
         return inventoryManager;
@@ -108,6 +120,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
     public ShopSettingsManager getSettingsManager() {
         return settingsManager;
+    }
+
+    public ShopEconomyManager getEconomyManager() {
+        return economyManager;
     }
 
     private class TrackedCommonItemStackHandler extends CommonItemStackHandler {
@@ -297,7 +313,8 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             ShopDirectorySavedData data = ShopDirectorySavedData.get(serverLevel);
             GlobalPos globalPos = GlobalPos.of(serverLevel.dimension(), getBlockPos());
 
-            boolean currentOutOfStock = hasOffer() && !isAdminShopEnabled() && !offerManager.hasResultItemInInput(false);
+            boolean currentOutOfStock = hasOffer()
+                    && (isAdminShopEnabled() ? !hasAdminVirtualStock() : !offerManager.hasResultItemInInput(false));
             boolean currentOutputFull = !isAdminShopEnabled() && settingsManager.isOutputFull();
             this.lastDirectoryOutOfStock = currentOutOfStock;
 
@@ -455,6 +472,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         boolean oldAdminShop = isAdminShopEnabled();
         settingsManager.setAccessSettings(accessSettings, sync);
         if (oldAdminShop != accessSettings.adminShopEnabled()) {
+            runEconomyUpkeepIfServer();
             needsOfferRefresh = true;
             updateOfferSlot(false);
         }
@@ -489,6 +507,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         settingsManager.setNotificationSettings(notifications, false);
 
         if (oldAdminShop != access.adminShopEnabled()) {
+            runEconomyUpkeepIfServer();
             needsOfferRefresh = true;
             updateOfferSlot(false);
         }
@@ -583,6 +602,8 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         this.offerPayment2 = normalizedPayment2;
         this.offerResult = result == null ? ItemStack.EMPTY : result.copy();
         this.hasOffer = true;
+        economyManager.resetRuntimeState();
+        runEconomyUpkeepIfServer();
         sync();
         needsOfferRefresh = true;
     }
@@ -593,6 +614,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         offerResult = ItemStack.EMPTY;
         this.hasOffer = false;
         this.offerHandler.setStackInSlot(0, ItemStack.EMPTY);
+        economyManager.resetRuntimeState();
         sync();
         needsOfferRefresh = true;
     }
@@ -603,6 +625,65 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
     public void setHasOfferClient(boolean hasOffer) {
         this.hasOffer = hasOffer;
+    }
+
+    public @Nullable Double getSalePercent() {
+        return salePercent;
+    }
+
+    public OfferLimit getOfferLimit() {
+        return economyManager.getOfferLimit();
+    }
+
+    public boolean isGlobalDailyLimit() {
+        return economyManager.isGlobalDailyLimit();
+    }
+
+    public DemandPricing getDemandPricing() {
+        return economyManager.getDemandPricing();
+    }
+
+    public boolean hasAdminVirtualStock() {
+        return economyManager.hasVirtualStock();
+    }
+
+    public boolean runEconomyUpkeepIfServer() {
+        if (level == null || level.isClientSide || !isAdminShopEnabled() || !hasOffer) {
+            return false;
+        }
+        boolean changed = economyManager.applyRuntimeUpkeep(level.getGameTime(), ShopEconomyManager.currentDay(), false);
+        if (changed) {
+            setChanged();
+        }
+        return changed;
+    }
+
+    public void updateEconomyLimits(OfferLimit limit, boolean globalDailyLimit) {
+        long gameTime = level != null ? level.getGameTime() : 0L;
+        economyManager.updateLimits(limit, globalDailyLimit, gameTime, ShopEconomyManager.currentDay());
+        setChanged();
+        updateOfferSlot(false);
+        if (level != null && !level.isClientSide) {
+            sync();
+            updateShopDirectory();
+        }
+    }
+
+    public void updateEconomyPricing(DemandPricing pricing) {
+        long gameTime = level != null ? level.getGameTime() : 0L;
+        economyManager.updatePricing(pricing, gameTime, ShopEconomyManager.currentDay());
+        setChanged();
+        updateOfferSlot(false);
+        if (level != null && !level.isClientSide) {
+            sync();
+            updateShopDirectory();
+        }
+    }
+
+    public void recordEconomyPurchase(@Nullable UUID buyerId, int amount, boolean isPlayer) {
+        long gameTime = level != null ? level.getGameTime() : 0L;
+        economyManager.recordPurchase(buyerId, amount, gameTime, ShopEconomyManager.currentDay(), isPlayer);
+        setChanged();
     }
 
     public boolean isSaleActive() {
@@ -636,22 +717,33 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         setSale(null, 0L);
     }
 
+    public ItemStack getBaseOfferPayment1() {
+        return offerPayment1;
+    }
+
+    public ItemStack getBaseOfferPayment2() {
+        return offerPayment2;
+    }
+
     public ItemStack getOfferPayment1() {
-        return applySaleToPayment(offerPayment1);
+        return applyPriceModifiersToPayment(offerPayment1);
     }
 
     public ItemStack getOfferPayment2() {
-        return applySaleToPayment(offerPayment2);
+        return applyPriceModifiersToPayment(offerPayment2);
     }
 
-    private ItemStack applySaleToPayment(ItemStack payment) {
-        if (isSaleActive() && !payment.isEmpty()) {
-            double multiplier = MarketplaceRuntimeMath.computeSaleMultiplier(salePercent);
-            ItemStack adjusted = payment.copy();
-            adjusted.setCount(MarketplaceRuntimeMath.scalePaymentCount(payment.getCount(), multiplier));
-            return adjusted;
+    private ItemStack applyPriceModifiersToPayment(ItemStack payment) {
+        if (!isAdminShopEnabled() || payment.isEmpty()) {
+            return payment;
         }
-        return payment;
+        double multiplier = economyManager.getEffectivePriceMultiplier();
+        if (Math.abs(multiplier - 1.0d) < 0.0001d) {
+            return payment;
+        }
+        ItemStack adjusted = payment.copy();
+        adjusted.setCount(MarketplaceRuntimeMath.scalePaymentCount(payment.getCount(), multiplier));
+        return adjusted;
     }
 
     public ItemStack getOfferResult() {
@@ -683,7 +775,9 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
         ItemStack p1 = getOfferPayment1();
         ItemStack p2 = getOfferPayment2();
-        boolean stockAvailable = isAdminShopEnabled() || offerManager.hasResultItemInInput(checkNeighbors);
+        boolean stockAvailable = isAdminShopEnabled()
+                ? hasAdminVirtualStock()
+                : offerManager.hasResultItemInInput(checkNeighbors);
         boolean outputReady = isAdminShopEnabled() || (!isOutputFull() && inventoryManager.hasOutputSpace(p1, p2));
         if (offerManager.canAfford() && stockAvailable && outputReady) {
             if (offerHandler.getStackInSlot(0).isEmpty()) {
@@ -692,8 +786,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         } else {
             offerHandler.setStackInSlot(0, ItemStack.EMPTY);
         }
-        
-        boolean currentOutOfStock = !isAdminShopEnabled() && !offerManager.hasResultItemInInput(false);
+
+        boolean currentOutOfStock = isAdminShopEnabled()
+                ? !hasAdminVirtualStock()
+                : !offerManager.hasResultItemInInput(false);
         if (currentOutOfStock != wasOutOfStock) {
             if (level != null && !level.isClientSide) {
                 updateShopDirectory();
@@ -712,9 +808,14 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             if (!canPlayerBuyByUUID(accessManager.purchaseContextBuyerId))
                 return false;
         }
+        if (isAdminShopEnabled()) {
+            runEconomyUpkeepIfServer();
+        }
         ItemStack p1 = getOfferPayment1();
         ItemStack p2 = getOfferPayment2();
-        boolean stockReady = isAdminShopEnabled() || offerManager.hasResultItemInInput(false);
+        boolean stockReady = isAdminShopEnabled()
+                ? economyManager.getRemainingPurchases(accessManager.purchaseContextBuyerId) > 0
+                : offerManager.hasResultItemInInput(false);
         boolean outputReady = isAdminShopEnabled() || (!isOutputFull() && inventoryManager.hasOutputSpace(p1, p2));
         return hasOffer && offerManager.canAfford() && stockReady && outputReady;
     }
@@ -763,6 +864,66 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         return accessManager.createMenuFlags(player);
     }
 
+    public ContainerData createEconomyViewData(Player player) {
+        if (level == null || level.isClientSide) {
+            return new SimpleContainerData(ECONOMY_DATA_COUNT);
+        }
+        final UUID playerId = player != null ? player.getUUID() : null;
+        return new ContainerData() {
+            @Override
+            public int get(int index) {
+                if (!isAdminShopEnabled() || !hasOffer) {
+                    return switch (index) {
+                        case 0, 1, 2, 3, 4, 5 -> 0xFFFF;
+                        case 6 -> 100;
+                        case 7 -> ECONOMY_FLAG_SYNCED;
+                        default -> 0;
+                    };
+                }
+                runEconomyUpkeepIfServer();
+                long gameTime = level != null ? level.getGameTime() : 0L;
+                return switch (index) {
+                    case 0 -> economyManager.getRemainingDaily(playerId) & 0xFFFF;
+                    case 1 -> (economyManager.getRemainingDaily(playerId) >>> 16) & 0xFFFF;
+                    case 2 -> economyManager.getRemainingStock() & 0xFFFF;
+                    case 3 -> (economyManager.getRemainingStock() >>> 16) & 0xFFFF;
+                    case 4 -> economyManager.getSecondsUntilRestock(gameTime) & 0xFFFF;
+                    case 5 -> (economyManager.getSecondsUntilRestock(gameTime) >>> 16) & 0xFFFF;
+                    case 6 -> Mth.clamp((int) Math.round(economyManager.getEffectivePriceMultiplier() * 100.0d), 1, 32767);
+                    case 7 -> {
+                        int flags = ECONOMY_FLAG_SYNCED;
+                        int remainingDaily = economyManager.getRemainingDaily(playerId);
+                        int remainingStock = economyManager.getRemainingStock();
+                        int restockSeconds = economyManager.getSecondsUntilRestock(gameTime);
+                        if (economyManager.getRemainingPurchases(playerId) <= 0) {
+                            flags |= ECONOMY_FLAG_BLOCKED;
+                        }
+                        if (remainingDaily == 0) {
+                            flags |= ECONOMY_FLAG_DAILY_EMPTY;
+                        }
+                        if (remainingStock == 0) {
+                            flags |= ECONOMY_FLAG_STOCK_EMPTY;
+                        }
+                        if (restockSeconds >= 0) {
+                            flags |= ECONOMY_FLAG_HAS_RESTOCK;
+                        }
+                        yield flags;
+                    }
+                    default -> 0;
+                };
+            }
+
+            @Override
+            public void set(int index, int value) {
+            }
+
+            @Override
+            public int getCount() {
+                return ECONOMY_DATA_COUNT;
+            }
+        };
+    }
+
     private void dropItems(Level level, BlockPos pos, CommonItemStackHandler handler) {
         for (int i = 0; i < handler.getSlots(); i++) {
             ItemStack stack = handler.getStackInSlot(i);
@@ -804,6 +965,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
                 be.updateNeighborCache();
                 be.invalidateActiveIoNeighbors();
                 Services.PLATFORM.invalidateCapabilities(level, pos);
+                be.runEconomyUpkeepIfServer();
                 be.updateOfferSlot(false);
                 be.updateShopDirectory();
                 be.sync();
@@ -824,6 +986,27 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
                 be.sync();
             }
             be.updateOutputFullness();
+        }
+
+        if (be.tickCounter % 20 == 0 && be.isAdminShopEnabled() && be.hasOffer) {
+            boolean prevStock = be.hasAdminVirtualStock();
+            int prevP1 = be.getOfferPayment1().getCount();
+            int prevP2 = be.getOfferPayment2().getCount();
+            double prevMult = be.economyManager.getDemandMultiplier();
+            be.isSaleActive();
+            boolean changed = be.economyManager.applyRuntimeUpkeep(level.getGameTime(), ShopEconomyManager.currentDay(), false);
+            if (changed) {
+                be.setChanged();
+            }
+            boolean stockChanged = be.hasAdminVirtualStock() != prevStock;
+            boolean priceChanged = be.getOfferPayment1().getCount() != prevP1
+                    || be.getOfferPayment2().getCount() != prevP2
+                    || Math.abs(be.economyManager.getDemandMultiplier() - prevMult) >= 0.005d;
+            if (stockChanged || priceChanged) {
+                be.updateOfferSlot(false);
+                be.sync();
+                be.updateShopDirectory();
+            }
         }
 
         int chestInterval = SingleOfferConfig.CHEST_IO_INTERVAL.get();
@@ -869,6 +1052,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         loadHandlers(tag, registries);
         settingsManager.load(tag);
         visualManager.load(tag);
+        economyManager.load(tag);
 
         if (tag.contains(NBT_TOTAL_SALES)) {
             totalSales = tag.getInt(NBT_TOTAL_SALES);
@@ -905,6 +1089,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         saveOffer(tag, registries);
         settingsManager.save(tag);
         visualManager.save(tag);
+        economyManager.save(tag);
 
         tag.putInt(NBT_TOTAL_SALES, totalSales);
 
@@ -975,6 +1160,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
         settingsManager.save(tag);
         visualManager.save(tag);
+        economyManager.saveUpdateTag(tag);
 
         if (salePercent != null) {
             tag.putDouble(NBT_SALE_PERCENT, salePercent);
@@ -1007,6 +1193,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
         settingsManager.load(tag);
         visualManager.load(tag);
+        economyManager.load(tag);
 
         if (tag.contains(NBT_SHOP_ID)) {
             shopId = tag.getString(NBT_SHOP_ID);

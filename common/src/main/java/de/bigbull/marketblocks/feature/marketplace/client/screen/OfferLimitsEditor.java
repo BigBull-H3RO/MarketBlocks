@@ -3,23 +3,29 @@ package de.bigbull.marketblocks.feature.marketplace.client.screen;
 import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceUpdateOfferLimitsPacket;
 import de.bigbull.marketblocks.network.NetworkHandler;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 
 /**
- * Modal dialog for editing the purchase limits of a single marketplace offer.
+ * Modal dialog for editing purchase limits of a shop offer.
  */
 public class OfferLimitsEditor extends BaseModalScreen {
-    private static final int PANEL_WIDTH = 236;
-    private static final int PANEL_HEIGHT = 138;
+    private static final int PANEL_WIDTH = 246;
+    private static final int PANEL_HEIGHT = 162;
     private static final int INPUT_X_OFFSET = 154;
+    private static final int SCOPE_BUTTON_WIDTH = 76;
     private static final String POSITIVE_INT_PATTERN = "\\d{1,9}";
 
-    private final UUID offerId;
+    private boolean globalDailyLimit;
+    private final BiConsumer<OfferLimit, Boolean> onSave;
     private String dailyValue;
     private String stockValue;
     private String restockValue;
@@ -28,10 +34,20 @@ public class OfferLimitsEditor extends BaseModalScreen {
     private EditBox stockLimitInput;
     private EditBox restockSecondsInput;
 
-    public OfferLimitsEditor(Screen parent, UUID offerId, OfferLimit currentLimit) {
-        super(Component.translatable("gui.marketblocks.marketplace.editor.limits.title"), parent, PANEL_WIDTH, PANEL_HEIGHT);
+    public OfferLimitsEditor(Screen parent, UUID offerId, OfferLimit currentLimit, boolean effectiveGlobalDailyLimit) {
+        this(parent, currentLimit, effectiveGlobalDailyLimit,
+                (limit, ignoredGlobal) -> NetworkHandler.sendToServer(new MarketplaceUpdateOfferLimitsPacket(offerId, limit)));
+    }
+
+    public OfferLimitsEditor(Screen parent, OfferLimit currentLimit, boolean globalDailyLimit,
+            BiConsumer<OfferLimit, Boolean> onSave) {
+        super(Component.translatable("gui.marketblocks.marketplace.editor.limits.title"),
+                parent,
+                PANEL_WIDTH,
+                PANEL_HEIGHT);
         OfferLimit safeLimit = currentLimit != null ? currentLimit : OfferLimit.unlimited();
-        this.offerId = offerId;
+        this.globalDailyLimit = globalDailyLimit;
+        this.onSave = Objects.requireNonNull(onSave, "onSave");
         this.dailyValue = safeLimit.dailyLimit().map(String::valueOf).orElse("");
         this.stockValue = safeLimit.stockLimit().map(String::valueOf).orElse("");
         this.restockValue = safeLimit.restockSeconds().map(String::valueOf).orElse("");
@@ -45,14 +61,30 @@ public class OfferLimitsEditor extends BaseModalScreen {
         int rowStartY = panelTop + INPUT_START_Y_OFFSET;
 
         this.dailyLimitInput = createFilteredInput(inputX, rowStartY, dailyValue, OfferLimitsEditor::isPositiveIntInput);
+        this.dailyLimitInput.setHint(Component.literal("5").withStyle(ChatFormatting.DARK_GRAY));
         this.dailyLimitInput.setResponder(v -> dailyValue = v);
+
         this.stockLimitInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, stockValue, OfferLimitsEditor::isPositiveIntInput);
+        this.stockLimitInput.setHint(Component.literal("64").withStyle(ChatFormatting.DARK_GRAY));
         this.stockLimitInput.setResponder(v -> stockValue = v);
+
         this.restockSecondsInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), restockValue, OfferLimitsEditor::isPositiveIntInput);
+        this.restockSecondsInput.setHint(Component.literal("300").withStyle(ChatFormatting.DARK_GRAY));
         this.restockSecondsInput.setResponder(v -> restockValue = v);
 
-        createActionButtons(26, 84, PANEL_HEIGHT - 28, Component.translatable("gui.marketblocks.save"), this::saveLimits);
+        this.addRenderableWidget(Button.builder(dailyScopeMessage(), button -> {
+            globalDailyLimit = !globalDailyLimit;
+            button.setMessage(dailyScopeMessage());
+        }).bounds(inputX, rowStartY + (ROW_SPACING * 3) - 1, SCOPE_BUTTON_WIDTH, 20).build());
+
+        createActionButtons(26, 84, this.panelHeight - 28, Component.translatable("gui.marketblocks.save"), this::saveLimits);
         setInitialFocus(dailyLimitInput);
+    }
+
+    private Component dailyScopeMessage() {
+        return Component.translatable(globalDailyLimit
+                ? "gui.marketblocks.singleoffer.editor.limits.daily_scope.global"
+                : "gui.marketblocks.singleoffer.editor.limits.daily_scope.per_player");
     }
 
     private static boolean isPositiveIntInput(String raw) {
@@ -62,7 +94,7 @@ public class OfferLimitsEditor extends BaseModalScreen {
     private void saveLimits() {
         try {
             OfferLimit newLimit = buildUpdatedLimit();
-            NetworkHandler.sendToServer(new MarketplaceUpdateOfferLimitsPacket(offerId, newLimit));
+            onSave.accept(newLimit, globalDailyLimit);
             this.onClose();
         } catch (IllegalArgumentException e) {
             notifyClient(Component.translatable("message.marketblocks.marketplace.limits.invalid_positive_int"));
@@ -75,7 +107,7 @@ public class OfferLimitsEditor extends BaseModalScreen {
         Integer restockSeconds = parseOptionalPositiveInt(restockSecondsInput.getValue());
         return (dailyLimit == null && stockLimit == null && restockSeconds == null)
                 ? OfferLimit.unlimited()
-                : new OfferLimit(false, dailyLimit, stockLimit, restockSeconds);
+                : new OfferLimit(false, dailyLimit, stockLimit, restockSeconds, globalDailyLimit);
     }
 
     private static Integer parseOptionalPositiveInt(String rawValue) {
@@ -102,6 +134,8 @@ public class OfferLimitsEditor extends BaseModalScreen {
                 "gui.marketblocks.marketplace.editor.limits.stock.tooltip", labelX, rowStartY + ROW_SPACING, maxLabelW, mouseX, mouseY);
         renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.restock",
                 "gui.marketblocks.marketplace.editor.limits.restock.tooltip", labelX, rowStartY + (ROW_SPACING * 2), maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.singleoffer.editor.limits.daily_scope",
+                "gui.marketblocks.singleoffer.editor.limits.daily_scope.tooltip", labelX, rowStartY + (ROW_SPACING * 3), maxLabelW, mouseX, mouseY);
     }
 
     @Override

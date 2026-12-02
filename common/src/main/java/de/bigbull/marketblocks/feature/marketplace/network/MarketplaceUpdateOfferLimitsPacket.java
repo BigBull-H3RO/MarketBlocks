@@ -23,7 +23,8 @@ public record MarketplaceUpdateOfferLimitsPacket(UUID offerId, OfferLimit limit)
             Integer daily = buf.readBoolean() ? buf.readInt() : null;
             Integer stock = buf.readBoolean() ? buf.readInt() : null;
             Integer restock = buf.readBoolean() ? buf.readInt() : null;
-            return new OfferLimit(unlimited, daily, stock, restock);
+            Boolean globalDaily = buf.readBoolean() ? buf.readBoolean() : null;
+            return new OfferLimit(unlimited, daily, stock, restock, globalDaily);
         }
 
         @Override
@@ -35,6 +36,8 @@ public record MarketplaceUpdateOfferLimitsPacket(UUID offerId, OfferLimit limit)
             value.stockLimit().ifPresent(buf::writeInt);
             buf.writeBoolean(value.restockSeconds().isPresent());
             value.restockSeconds().ifPresent(buf::writeInt);
+            buf.writeBoolean(value.globalDailyLimit().isPresent());
+            value.globalDailyLimit().ifPresent(buf::writeBoolean);
         }
     };
 

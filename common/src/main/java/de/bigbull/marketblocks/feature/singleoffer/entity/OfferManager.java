@@ -232,7 +232,7 @@ public class OfferManager {
         if (result.isEmpty())
             return false;
         if (shopEntity.isAdminShopEnabled())
-            return true;
+            return shopEntity.hasAdminVirtualStock();
         return shopEntity.getInventoryManager().countMatchingInput(result, checkNeighbors) >= result.getCount();
     }
 
@@ -252,7 +252,9 @@ public class OfferManager {
 
         ShopInventoryManager inv = shopEntity.getInventoryManager();
 
-        if (!adminShop && SingleOfferConfig.ENABLE_CHEST_EXTENSION.get()) {
+        if (adminShop) {
+            shopEntity.runEconomyUpkeepIfServer();
+        } else if (SingleOfferConfig.ENABLE_CHEST_EXTENSION.get()) {
             inv.pullFromInputChest(shopEntity.getInputHandler());
         }
 
@@ -278,7 +280,9 @@ public class OfferManager {
         if (p1.isEmpty() && p2.isEmpty())
             affordable = maxAmount;
 
-        int inStock = adminShop ? Integer.MAX_VALUE : inv.countMatchingInput(result, true) / result.getCount();
+        int inStock = adminShop
+                ? shopEntity.getEconomyManager().getRemainingPurchases(buyerIdentity != null ? buyerIdentity.uuid() : null)
+                : inv.countMatchingInput(result, true) / result.getCount();
 
         int actualAmount = resolveAvailableTradeCount(Math.min(maxAmount, Math.min(affordable, inStock)), adminShop, inv, p1, p2);
         if (actualAmount <= 0) {
@@ -286,6 +290,9 @@ public class OfferManager {
         }
 
         executeTrades(p1, p2, result, actualAmount, adminShop, inv);
+        if (adminShop) {
+            shopEntity.recordEconomyPurchase(buyerIdentity != null ? buyerIdentity.uuid() : null, actualAmount, buyerIdentity != null);
+        }
         finalizePurchase(buyerIdentity, p1, p2, result, actualAmount, shiftPurchase, adminShop, inv);
 
         int totalItemsBought = actualAmount * result.getCount();
@@ -318,6 +325,9 @@ public class OfferManager {
         boolean adminShop = shopEntity.isAdminShopEnabled();
         if (adminShop && !TraderConfig.ALLOW_ADMIN_SHOPS.get())
             return 0;
+        if (adminShop) {
+            shopEntity.runEconomyUpkeepIfServer();
+        }
         ShopInventoryManager inv = shopEntity.getInventoryManager();
 
         ItemStack p1 = shopEntity.getOfferPayment1();
@@ -326,7 +336,9 @@ public class OfferManager {
         if (result.isEmpty())
             return 0;
 
-        int inStock = adminShop ? maxQuantity : inv.countMatchingInput(result, true) / result.getCount();
+        int inStock = adminShop
+                ? Math.min(maxQuantity, shopEntity.getEconomyManager().getRemainingPurchasesForNpc())
+                : inv.countMatchingInput(result, true) / result.getCount();
         int actualAmount = resolveAvailableTradeCount(Math.min(maxQuantity, inStock), adminShop, inv, p1, p2);
         if (actualAmount <= 0) {
             return 0;
@@ -336,6 +348,8 @@ public class OfferManager {
             inv.removeFromInput(multiplyStackForTrades(result, actualAmount));
             inv.addToOutputBatched(p1, actualAmount);
             inv.addToOutputBatched(p2, actualAmount);
+        } else {
+            shopEntity.recordEconomyPurchase(null, actualAmount, false);
         }
 
         String finalBuyerName = (buyerName != null && !buyerName.isBlank()) ? buyerName : "Shop Buyer";

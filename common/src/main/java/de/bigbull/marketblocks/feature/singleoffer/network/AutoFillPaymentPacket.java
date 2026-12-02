@@ -38,6 +38,11 @@ public record AutoFillPaymentPacket(BlockPos pos) implements CustomPacketPayload
             if (player.containerMenu instanceof SingleOfferShopMenu menu) {
                 SingleOfferShopBlockEntity blockEntity = menu.getBlockEntity();
                 if (blockEntity.getBlockPos().equals(packet.pos()) && blockEntity.canPlayerBuy(player)) {
+                    blockEntity.runEconomyUpkeepIfServer();
+                    if (blockEntity.isAdminShopEnabled()
+                            && blockEntity.getEconomyManager().getRemainingPurchases(player.getUUID()) <= 0) {
+                        return;
+                    }
                     ItemStack required1 = blockEntity.getOfferPayment1();
                     ItemStack required2 = blockEntity.getOfferPayment2();
                     if (required1.isEmpty() && !required2.isEmpty()) {

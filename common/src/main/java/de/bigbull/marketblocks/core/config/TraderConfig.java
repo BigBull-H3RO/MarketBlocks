@@ -39,7 +39,7 @@ public class TraderConfig {
 
         builder.push("Spawning");
         SPAWN_ENABLED = builder
-                .comment("Enable spawning of Wandering Trader NPCs that buy items from SingleOfferShops")
+                .comment("Enable spawning of Wandering Trader NPCs that buy items from Player Shops")
                 .define("enabled", true);
         PREFER_DAYTIME_SPAWN = builder
                 .comment("If true, traders will only spawn during daytime (like the vanilla Wandering Trader)")
