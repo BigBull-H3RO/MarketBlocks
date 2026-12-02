@@ -417,7 +417,7 @@ public final class MarketplaceAdminCommand {
         ShopDirectorySavedData data = ShopDirectorySavedData.get(source.getLevel());
         Map<String, Integer> seenKeys = new HashMap<>();
         for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
-            if (entry.isAdminShop()) {
+            if (entry.isAdminShop() && entry.result() != null && !entry.result().isEmpty()) {
                 String key = getShopKey(entry, seenKeys);
                 if (key.equalsIgnoreCase(shopStr)) {
                     return entry;

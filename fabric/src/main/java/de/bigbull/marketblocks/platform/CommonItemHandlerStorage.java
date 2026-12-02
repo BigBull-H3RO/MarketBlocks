@@ -19,10 +19,28 @@ import java.util.NoSuchElementException;
 public class CommonItemHandlerStorage extends SnapshotParticipant<ItemStack[]> implements Storage<ItemVariant> {
     private final ICommonItemHandler view;
     private final CommonItemStackHandler backing;
+    private final boolean insertionSupported;
+    private final boolean extractionSupported;
 
-    public CommonItemHandlerStorage(ICommonItemHandler view, CommonItemStackHandler backing) {
+    public CommonItemHandlerStorage(
+            ICommonItemHandler view,
+            CommonItemStackHandler backing,
+            boolean insertionSupported,
+            boolean extractionSupported) {
         this.view = view;
         this.backing = backing;
+        this.insertionSupported = insertionSupported;
+        this.extractionSupported = extractionSupported;
+    }
+
+    @Override
+    public boolean supportsInsertion() {
+        return insertionSupported;
+    }
+
+    @Override
+    public boolean supportsExtraction() {
+        return extractionSupported;
     }
 
     @Override
@@ -37,15 +55,22 @@ public class CommonItemHandlerStorage extends SnapshotParticipant<ItemStack[]> i
 
     @Override
     protected void readSnapshot(ItemStack[] snapshot) {
-        int slots = Math.min(snapshot.length, backing.getSlots());
-        for (int i = 0; i < slots; i++) {
-            backing.setStackInSlot(i, snapshot[i]);
-        }
+        backing.runSilently(() -> {
+            int slots = Math.min(snapshot.length, backing.getSlots());
+            for (int i = 0; i < slots; i++) {
+                backing.setStackInSlot(i, snapshot[i]);
+            }
+        });
+    }
+
+    @Override
+    protected void onFinalCommit() {
+        backing.notifyContentsChanged(0);
     }
 
     @Override
     public long insert(ItemVariant resource, long maxAmount, TransactionContext transaction) {
-        if (resource == null || resource.isBlank() || maxAmount <= 0) {
+        if (!insertionSupported || resource == null || resource.isBlank() || maxAmount <= 0) {
             return 0;
         }
         int requested = (int) Math.min(maxAmount, Integer.MAX_VALUE);
@@ -56,13 +81,17 @@ public class CommonItemHandlerStorage extends SnapshotParticipant<ItemStack[]> i
         }
 
         updateSnapshots(transaction);
-        ItemStack actualRemainder = CommonItemHandlerHelper.insertItem(view, resource.toStack(accepted), false);
-        return accepted - actualRemainder.getCount();
+        int[] inserted = {0};
+        backing.runSilently(() -> {
+            ItemStack actualRemainder = CommonItemHandlerHelper.insertItem(view, resource.toStack(accepted), false);
+            inserted[0] = accepted - actualRemainder.getCount();
+        });
+        return inserted[0];
     }
 
     @Override
     public long extract(ItemVariant resource, long maxAmount, TransactionContext transaction) {
-        if (resource == null || resource.isBlank() || maxAmount <= 0) {
+        if (!extractionSupported || resource == null || resource.isBlank() || maxAmount <= 0) {
             return 0;
         }
         int remaining = (int) Math.min(maxAmount, Integer.MAX_VALUE);
@@ -84,19 +113,22 @@ public class CommonItemHandlerStorage extends SnapshotParticipant<ItemStack[]> i
         }
 
         updateSnapshots(transaction);
-        remaining = simulatedTotal;
-        int extractedTotal = 0;
-        for (int i = 0; i < slots && remaining > 0; i++) {
-            ItemStack inSlot = view.getStackInSlot(i);
-            if (!inSlot.isEmpty() && resource.matches(inSlot)) {
-                ItemStack extracted = view.extractItem(i, remaining, false);
-                if (!extracted.isEmpty()) {
-                    extractedTotal += extracted.getCount();
-                    remaining -= extracted.getCount();
+        int toExtract = simulatedTotal;
+        int[] extractedTotal = {0};
+        backing.runSilently(() -> {
+            int left = toExtract;
+            for (int i = 0; i < slots && left > 0; i++) {
+                ItemStack inSlot = view.getStackInSlot(i);
+                if (!inSlot.isEmpty() && resource.matches(inSlot)) {
+                    ItemStack extracted = view.extractItem(i, left, false);
+                    if (!extracted.isEmpty()) {
+                        extractedTotal[0] += extracted.getCount();
+                        left -= extracted.getCount();
+                    }
                 }
             }
-        }
-        return extractedTotal;
+        });
+        return extractedTotal[0];
     }
 
     @Override
@@ -128,7 +160,7 @@ public class CommonItemHandlerStorage extends SnapshotParticipant<ItemStack[]> i
 
         @Override
         public long extract(ItemVariant resource, long maxAmount, TransactionContext transaction) {
-            if (resource == null || resource.isBlank() || maxAmount <= 0) {
+            if (!extractionSupported || resource == null || resource.isBlank() || maxAmount <= 0) {
                 return 0;
             }
             ItemStack inSlot = view.getStackInSlot(slot);
@@ -141,8 +173,12 @@ public class CommonItemHandlerStorage extends SnapshotParticipant<ItemStack[]> i
                 return 0;
             }
             updateSnapshots(transaction);
-            ItemStack extracted = view.extractItem(slot, sim.getCount(), false);
-            return extracted.getCount();
+            int[] extractedCount = {0};
+            backing.runSilently(() -> {
+                ItemStack extracted = view.extractItem(slot, sim.getCount(), false);
+                extractedCount[0] = extracted.getCount();
+            });
+            return extractedCount[0];
         }
 
         @Override

@@ -309,6 +309,7 @@
   "gui.marketblocks.trade_book.marketplace.title": "=== Marktplatz-Top ===\n\n",
   "gui.marketblocks.trade_book.my_shops.empty": "Du hast noch keine Shops.\nPlatziere einen Verkaufsstand oder eine Marktkiste!",
   "gui.marketblocks.trade_book.my_shops.title": "=== Meine Shops ===\n\n",
+  "gui.marketblocks.trade_book.shop.sales": "Verkäufe: %s",
   "gui.marketblocks.trade_book.shops.empty": "Keine aktiven Shops auf dem Server.",
   "gui.marketblocks.trade_book.shops.player_stats": "Shops: %s | Verkäufe: %s",
   "gui.marketblocks.trade_book.shops.title": "=== Top-Verkäufer ===\n\n",

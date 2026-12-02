@@ -9,9 +9,25 @@ import net.minecraft.world.item.ItemStack;
 
 public class CommonItemStackHandler implements ICommonItemHandler {
     protected final NonNullList<ItemStack> stacks;
+    private int suppressedNotifications;
 
     public CommonItemStackHandler(int size) {
         this.stacks = NonNullList.withSize(size, ItemStack.EMPTY);
+    }
+
+    public void runSilently(Runnable action) {
+        suppressedNotifications++;
+        try {
+            action.run();
+        } finally {
+            suppressedNotifications--;
+        }
+    }
+
+    public void notifyContentsChanged(int slot) {
+        if (suppressedNotifications == 0) {
+            onContentsChanged(slot);
+        }
     }
 
     @Override
@@ -29,7 +45,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
     public void setStackInSlot(int slot, ItemStack stack) {
         validateSlotIndex(slot);
         stacks.set(slot, stack == null ? ItemStack.EMPTY : stack);
-        onContentsChanged(slot);
+        notifyContentsChanged(slot);
     }
 
     @Override
@@ -52,7 +68,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
             int toInsert = Math.min(stack.getCount(), limit);
             if (!simulate) {
                 stacks.set(slot, stack.copyWithCount(toInsert));
-                onContentsChanged(slot);
+                notifyContentsChanged(slot);
             }
             return stack.getCount() > toInsert ? stack.copyWithCount(stack.getCount() - toInsert) : ItemStack.EMPTY;
         }
@@ -69,7 +85,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
         int toInsert = Math.min(stack.getCount(), available);
         if (!simulate) {
             existing.grow(toInsert);
-            onContentsChanged(slot);
+            notifyContentsChanged(slot);
         }
 
         return stack.getCount() > toInsert ? stack.copyWithCount(stack.getCount() - toInsert) : ItemStack.EMPTY;
@@ -96,7 +112,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
             } else {
                 existing.shrink(toExtract);
             }
-            onContentsChanged(slot);
+            notifyContentsChanged(slot);
         }
 
         return extracted;

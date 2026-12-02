@@ -7,6 +7,7 @@ import de.bigbull.marketblocks.core.config.MarketplaceConfig;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceOpenRequestPacket;
+import de.bigbull.marketblocks.feature.visual.render.VisualShopNpcRenderer;
 import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -48,6 +49,7 @@ public final class ClientGameEvents {
         TomlConfigManager.onClientDisconnect();
         MarketplaceClientState.reset();
         JourneyMapCompat.clearMarkers();
+        VisualShopNpcRenderer.clearAnimationStates();
     }
 
     @SubscribeEvent

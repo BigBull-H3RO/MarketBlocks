@@ -11,11 +11,11 @@ import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
-import java.util.Random;
 
 public class MoveToShopGoal extends Goal {
     private static final int BASE_PATHFIND_TICKS = 200;
     private static final int MAX_PATHFIND_CAP_TICKS = 1200;
+    private static final int REPATH_INTERVAL_TICKS = 20;
 
     private final ShopBuyerEntity entity;
     private final double speedModifier;
@@ -23,6 +23,7 @@ public class MoveToShopGoal extends Goal {
 
     private int maxPathfindTicks = BASE_PATHFIND_TICKS;
     private int pathfindTimer;
+    private int repathCooldown;
     private Vec3 cachedStandVec;
 
     public MoveToShopGoal(ShopBuyerEntity entity, double speedModifier, float stopDistance) {
@@ -38,7 +39,7 @@ public class MoveToShopGoal extends Goal {
             return false;
         }
         BlockPos target = entity.getTargetShop();
-        if (target == null) {
+        if (target == null || !entity.level().isLoaded(target)) {
             return false;
         }
         if (isElevatedOnShop(target)) {
@@ -49,11 +50,15 @@ public class MoveToShopGoal extends Goal {
     }
 
     private boolean isElevatedOnShop(BlockPos shopPos) {
-        return entity.getY() >= shopPos.getY() + 0.30D
-                && entity.distanceToSqr(Vec3.atCenterOf(shopPos)) < 9.0D;
+        double dx = entity.getX() - (shopPos.getX() + 0.5D);
+        double dz = entity.getZ() - (shopPos.getZ() + 0.5D);
+        return entity.getY() >= shopPos.getY() + 0.30D && (dx * dx + dz * dz) < 0.85D;
     }
 
     private static Direction getShopFacing(Level level, BlockPos shopPos) {
+        if (!level.isLoaded(shopPos)) {
+            return Direction.NORTH;
+        }
         BlockState state = level.getBlockState(shopPos);
         if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             return state.getValue(BlockStateProperties.HORIZONTAL_FACING);
@@ -104,11 +109,12 @@ public class MoveToShopGoal extends Goal {
         double pz = fx;
 
         long seed = ((long) entity.getId() << 32) ^ shopPos.asLong();
-        Random rnd = new Random(seed);
+        double r1 = deterministicUnit(seed, 0x9E3779B97F4A7C15L);
+        double r2 = deterministicUnit(seed, 0xBF58476D1CE4E5B9L);
 
         if (standBlock.getX() == directFront.getX() && standBlock.getZ() == directFront.getZ()) {
-            double dist = 1.40D + rnd.nextDouble() * 0.45D;
-            double lateral = (rnd.nextDouble() - 0.5D) * 0.40D;
+            double dist = 1.40D + r1 * 0.45D;
+            double lateral = (r2 - 0.5D) * 0.40D;
             return new Vec3(
                     shopPos.getX() + 0.5D + fx * dist + px * lateral,
                     standBlock.getY(),
@@ -117,20 +123,31 @@ public class MoveToShopGoal extends Goal {
 
         BlockPos twoBlocksFront = directFront.relative(facing);
         if (standBlock.getX() == twoBlocksFront.getX() && standBlock.getZ() == twoBlocksFront.getZ()) {
-            double dist = 2.05D + rnd.nextDouble() * 0.40D;
-            double lateral = (rnd.nextDouble() - 0.5D) * 0.40D;
+            double dist = 2.05D + r1 * 0.40D;
+            double lateral = (r2 - 0.5D) * 0.40D;
             return new Vec3(
                     shopPos.getX() + 0.5D + fx * dist + px * lateral,
                     standBlock.getY(),
                     shopPos.getZ() + 0.5D + fz * dist + pz * lateral);
         }
 
-        double jx = (rnd.nextDouble() - 0.5D) * 0.30D;
-        double jz = (rnd.nextDouble() - 0.5D) * 0.30D;
+        double jx = (r1 - 0.5D) * 0.30D;
+        double jz = (r2 - 0.5D) * 0.30D;
         return new Vec3(standBlock.getX() + 0.5D + jx, standBlock.getY(), standBlock.getZ() + 0.5D + jz);
     }
 
+    private static double deterministicUnit(long seed, long salt) {
+        long z = seed ^ salt;
+        z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
+        z ^= (z >>> 31);
+        return ((z >>> 11) & 0x1FFFFFFFFFFFFFL) / (double) (1L << 53);
+    }
+
     private static boolean isWalkable(Level level, BlockPos pos) {
+        if (!level.isLoaded(pos) || !level.isInWorldBounds(pos.above()) || !level.isInWorldBounds(pos.below())) {
+            return false;
+        }
         BlockState feet = level.getBlockState(pos);
         BlockState head = level.getBlockState(pos.above());
         BlockState floor = level.getBlockState(pos.below());
@@ -142,11 +159,14 @@ public class MoveToShopGoal extends Goal {
     }
 
     public static boolean isInFrontOfShop(Level level, BlockPos shopPos, Vec3 entityPos) {
+        if (!level.isLoaded(shopPos)) {
+            return false;
+        }
         Direction facing = getShopFacing(level, shopPos);
         double dx = entityPos.x - (shopPos.getX() + 0.5D);
         double dz = entityPos.z - (shopPos.getZ() + 0.5D);
 
-        if (entityPos.y >= shopPos.getY() + 0.30D && (dx * dx + dz * dz) < 4.0D) {
+        if (entityPos.y >= shopPos.getY() + 0.30D && (dx * dx + dz * dz) < 0.85D) {
             return false;
         }
 
@@ -165,19 +185,20 @@ public class MoveToShopGoal extends Goal {
             return false;
         }
         BlockPos target = entity.getTargetShop();
-        if (target == null || pathfindTimer >= maxPathfindTicks) {
+        if (target == null || !entity.level().isLoaded(target) || pathfindTimer >= maxPathfindTicks) {
             return false;
         }
         if (isElevatedOnShop(target)) {
             return true;
         }
         Vec3 standVec = cachedStandVec != null ? cachedStandVec : getTargetStandingVec(entity.level(), target, entity);
-        return entity.distanceToSqr(standVec) > (stopDistance * stopDistance) && !entity.getNavigation().isDone();
+        return entity.distanceToSqr(standVec) > (stopDistance * stopDistance);
     }
 
     @Override
     public void start() {
         this.pathfindTimer = 0;
+        this.repathCooldown = REPATH_INTERVAL_TICKS;
         this.cachedStandVec = getTargetStandingVec(entity.level(), entity.getTargetShop(), entity);
         double dist = Math.sqrt(entity.distanceToSqr(this.cachedStandVec));
         this.maxPathfindTicks = Math.clamp((int) (dist * 25.0) + BASE_PATHFIND_TICKS,
@@ -189,9 +210,12 @@ public class MoveToShopGoal extends Goal {
     @Override
     public void tick() {
         pathfindTimer++;
+        if (repathCooldown > 0) {
+            repathCooldown--;
+        }
 
         BlockPos pos = entity.getTargetShop();
-        if (pos == null) {
+        if (pos == null || !entity.level().isLoaded(pos)) {
             return;
         }
 
@@ -210,8 +234,9 @@ public class MoveToShopGoal extends Goal {
                     10.0F, (float) entity.getMaxHeadXRot());
         }
 
-        if (entity.getNavigation().isDone() && distSq > (stopDistance * stopDistance)) {
+        if (repathCooldown <= 0 && entity.getNavigation().isDone() && distSq > (stopDistance * stopDistance)) {
             entity.getNavigation().moveTo(standVec.x, standVec.y, standVec.z, speedModifier);
+            repathCooldown = REPATH_INTERVAL_TICKS;
         }
     }
 

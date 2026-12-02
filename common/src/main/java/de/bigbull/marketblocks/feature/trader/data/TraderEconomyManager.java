@@ -1,12 +1,18 @@
 package de.bigbull.marketblocks.feature.trader.data;
 
-import com.google.gson.*;
-
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.config.TraderConfig;
+import de.bigbull.marketblocks.platform.Services;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -17,28 +23,43 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.SingleItemRecipe;
-import de.bigbull.marketblocks.platform.Services;
-import net.minecraft.util.RandomSource;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
+/**
+ * Loads and evaluates Trader NPC item base values, crafting-derived prices, blacklist, and names.
+ */
 public class TraderEconomyManager {
     private static final TraderEconomyManager INSTANCE = new TraderEconomyManager();
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final int MAX_RECIPE_DEPTH = 8;
 
     private final Map<Item, Double> baseValues = new HashMap<>();
     private final Set<Item> blacklist = new HashSet<>();
     private final Map<Item, Double> calculatedCache = new HashMap<>();
     private final Set<Item> uncalculableCache = new HashSet<>();
     private final List<String> traderNames = new ArrayList<>();
+    private final Map<Item, List<RecipeEntry>> recipesByOutput = new HashMap<>();
 
-    private Path configDir;
+    private final Path configDir;
+    private RecipeManager cachedRecipeManager;
+    private double cachedCraftingBonus = Double.NaN;
+
+    private record RecipeEntry(Recipe<?> recipe, int resultCount) {
+    }
 
     private TraderEconomyManager() {
-        this.configDir = Services.PLATFORM.getConfigDirectory().resolve("marketblocks").resolve("trader");
+        this.configDir = Services.PLATFORM.getConfigDirectory().resolve(Constants.MOD_ID).resolve("trader");
     }
 
     public static TraderEconomyManager get() {
@@ -48,23 +69,44 @@ public class TraderEconomyManager {
     public void clearCache() {
         calculatedCache.clear();
         uncalculableCache.clear();
+        recipesByOutput.clear();
+        cachedRecipeManager = null;
+        cachedCraftingBonus = Double.NaN;
     }
 
     public void load() {
         try {
             Files.createDirectories(configDir);
             migrateOldFiles();
-            loadValues();
-            loadBlacklist();
-            loadTraderNames();
-            clearCache();
         } catch (Exception e) {
-            Constants.LOG.error("Failed to load trader economy config", e);
+            Constants.LOG.error("Failed to prepare trader economy config directory", e);
+            clearCache();
+            return;
         }
+
+        try {
+            loadValues();
+        } catch (Exception e) {
+            Constants.LOG.error("Failed to load trader_item_values.json", e);
+        }
+
+        try {
+            loadBlacklist();
+        } catch (Exception e) {
+            Constants.LOG.error("Failed to load trader_blacklist.json", e);
+        }
+
+        try {
+            loadTraderNames();
+        } catch (Exception e) {
+            Constants.LOG.error("Failed to load trader_names.json", e);
+        }
+
+        clearCache();
     }
 
     private void migrateOldFiles() {
-        Path oldDir = Services.PLATFORM.getConfigDirectory().resolve("marketblocks");
+        Path oldDir = Services.PLATFORM.getConfigDirectory().resolve(Constants.MOD_ID);
         for (String filename : List.of("trader_item_values.json", "trader_blacklist.json", "trader_names.json")) {
             Path oldFile = oldDir.resolve(filename);
             Path newFile = configDir.resolve(filename);
@@ -84,7 +126,6 @@ public class TraderEconomyManager {
         if (!Files.exists(file)) {
             JsonObject defaultObj = new JsonObject();
 
-            // --- Valuables & Ores ---
             defaultObj.addProperty("minecraft:netherite_ingot", 140.0);
             defaultObj.addProperty("minecraft:netherite_scrap", 25.0);
             defaultObj.addProperty("minecraft:diamond", 20.0);
@@ -98,7 +139,6 @@ public class TraderEconomyManager {
             defaultObj.addProperty("minecraft:quartz", 1.0);
             defaultObj.addProperty("minecraft:amethyst_shard", 1.5);
 
-            // --- Rare & Special ---
             defaultObj.addProperty("minecraft:totem_of_undying", 150.0);
             defaultObj.addProperty("minecraft:enchanted_golden_apple", 250.0);
             defaultObj.addProperty("minecraft:golden_apple", 20.0);
@@ -110,7 +150,6 @@ public class TraderEconomyManager {
             defaultObj.addProperty("minecraft:ghast_tear", 15.0);
             defaultObj.addProperty("minecraft:phantom_membrane", 3.0);
 
-            // --- Late-Game Items ---
             defaultObj.addProperty("minecraft:nether_star", 300.0);
             defaultObj.addProperty("minecraft:elytra", 250.0);
             defaultObj.addProperty("minecraft:dragon_breath", 8.0);
@@ -121,7 +160,6 @@ public class TraderEconomyManager {
             defaultObj.addProperty("minecraft:end_crystal", 50.0);
             defaultObj.addProperty("minecraft:dragon_head", 100.0);
 
-            // --- Food & Farming ---
             defaultObj.addProperty("minecraft:cooked_beef", 1.0);
             defaultObj.addProperty("minecraft:cooked_porkchop", 1.0);
             defaultObj.addProperty("minecraft:cooked_mutton", 0.8);
@@ -137,14 +175,12 @@ public class TraderEconomyManager {
             defaultObj.addProperty("minecraft:slime_ball", 2.0);
             defaultObj.addProperty("minecraft:honey_bottle", 2.0);
 
-            // --- Monster Loot ---
             defaultObj.addProperty("minecraft:gunpowder", 1.0);
             defaultObj.addProperty("minecraft:bone", 0.5);
             defaultObj.addProperty("minecraft:string", 0.3);
             defaultObj.addProperty("minecraft:spider_eye", 0.5);
             defaultObj.addProperty("minecraft:rotten_flesh", 0.2);
 
-            // --- Blocks & Nature ---
             defaultObj.addProperty("minecraft:oak_log", 1.25);
             defaultObj.addProperty("minecraft:spruce_log", 1.25);
             defaultObj.addProperty("minecraft:birch_log", 1.25);
@@ -164,6 +200,9 @@ public class TraderEconomyManager {
 
         baseValues.clear();
         JsonObject obj = GSON.fromJson(Files.readString(file), JsonObject.class);
+        if (obj == null) {
+            return;
+        }
         for (String key : obj.keySet()) {
             ResourceLocation loc = ResourceLocation.tryParse(key);
             if (loc == null) {
@@ -171,8 +210,17 @@ public class TraderEconomyManager {
                 continue;
             }
             Item item = BuiltInRegistries.ITEM.get(loc);
-            if (item != Items.AIR) {
-                baseValues.put(item, obj.get(key).getAsDouble());
+            if (item == Items.AIR) {
+                continue;
+            }
+            JsonElement el = obj.get(key);
+            if (el != null && el.isJsonPrimitive() && el.getAsJsonPrimitive().isNumber()) {
+                double val = el.getAsDouble();
+                if (Double.isFinite(val) && val > 0.0) {
+                    baseValues.put(item, val);
+                } else {
+                    Constants.LOG.warn("Ignoring non-positive or non-finite item value for {} in trader_item_values.json", key);
+                }
             }
         }
     }
@@ -182,7 +230,6 @@ public class TraderEconomyManager {
         if (!Files.exists(file)) {
             JsonArray defaultArr = new JsonArray();
 
-            // --- Admin / Creative Blocks ---
             defaultArr.add("minecraft:bedrock");
             defaultArr.add("minecraft:barrier");
             defaultArr.add("minecraft:command_block");
@@ -193,7 +240,6 @@ public class TraderEconomyManager {
             defaultArr.add("minecraft:jigsaw");
             defaultArr.add("minecraft:light");
 
-            // --- Common / Spam Blocks ---
             defaultArr.add("minecraft:dirt");
             defaultArr.add("minecraft:coarse_dirt");
             defaultArr.add("minecraft:rooted_dirt");
@@ -208,14 +254,12 @@ public class TraderEconomyManager {
             defaultArr.add("minecraft:tuff");
             defaultArr.add("minecraft:calcite");
 
-            // --- Worthless Vegetation ---
             defaultArr.add("minecraft:dead_bush");
             defaultArr.add("minecraft:fern");
             defaultArr.add("minecraft:tall_grass");
             defaultArr.add("minecraft:seagrass");
             defaultArr.add("minecraft:kelp");
 
-            // --- Miscellaneous ---
             defaultArr.add("minecraft:poisonous_potato");
 
             Files.writeString(file, GSON.toJson(defaultArr));
@@ -223,7 +267,13 @@ public class TraderEconomyManager {
 
         blacklist.clear();
         JsonArray arr = GSON.fromJson(Files.readString(file), JsonArray.class);
+        if (arr == null) {
+            return;
+        }
         for (JsonElement el : arr) {
+            if (el == null || !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+                continue;
+            }
             ResourceLocation loc = ResourceLocation.tryParse(el.getAsString());
             if (loc == null) {
                 Constants.LOG.warn("Invalid item resource location in trader_blacklist.json: {}", el.getAsString());
@@ -233,26 +283,6 @@ public class TraderEconomyManager {
             if (item != Items.AIR) {
                 blacklist.add(item);
             }
-        }
-    }
-
-    public void save() {
-        try {
-            Files.createDirectories(configDir);
-            JsonObject valObj = new JsonObject();
-            for (Map.Entry<Item, Double> entry : baseValues.entrySet()) {
-                valObj.addProperty(BuiltInRegistries.ITEM.getKey(entry.getKey()).toString(), entry.getValue());
-            }
-            Files.writeString(configDir.resolve("trader_item_values.json"), GSON.toJson(valObj));
-
-            JsonArray blArr = new JsonArray();
-            for (Item item : blacklist) {
-                blArr.add(BuiltInRegistries.ITEM.getKey(item).toString());
-            }
-            Files.writeString(configDir.resolve("trader_blacklist.json"), GSON.toJson(blArr));
-
-        } catch (IOException e) {
-            Constants.LOG.error("Failed to save trader economy config", e);
         }
     }
 
@@ -285,7 +315,13 @@ public class TraderEconomyManager {
 
         traderNames.clear();
         JsonArray arr = GSON.fromJson(Files.readString(file), JsonArray.class);
+        if (arr == null) {
+            return;
+        }
         for (JsonElement el : arr) {
+            if (el == null || !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isString()) {
+                continue;
+            }
             String name = el.getAsString().trim();
             if (!name.isEmpty()) {
                 traderNames.add(name);
@@ -293,27 +329,15 @@ public class TraderEconomyManager {
         }
     }
 
-    /**
-     * Returns a random trader name from the configured list, or null if names are
-     * empty.
-     */
     public String getRandomName(RandomSource random) {
-        if (traderNames.isEmpty())
+        if (traderNames.isEmpty()) {
             return null;
+        }
         return traderNames.get(random.nextInt(traderNames.size()));
     }
 
     public boolean isBlacklisted(Item item) {
         return blacklist.contains(item);
-    }
-
-    public void setBlacklisted(Item item, boolean blacklisted) {
-        if (blacklisted)
-            blacklist.add(item);
-        else
-            blacklist.remove(item);
-        clearCache();
-        save();
     }
 
     public Double getBaseValue(Item item) {
@@ -324,34 +348,41 @@ public class TraderEconomyManager {
         return Collections.unmodifiableMap(baseValues);
     }
 
-    public void setValue(Item item, double value) {
-        baseValues.put(item, value);
-        clearCache();
-        save();
+    public @Nullable Double evaluateItem(Item item, RecipeManager recipeManager, @Nullable ServerLevel level) {
+        return evaluateItem(item, recipeManager, level != null ? level.registryAccess() : null, level);
     }
 
-    public void removeValue(Item item) {
-        baseValues.remove(item);
-        clearCache();
-        save();
-    }
-
-    /**
-     * Tries to evaluate the value of an item.
-     * Returns null if no value can be found or calculated.
-     */
-    public Double evaluateItem(Item item, RecipeManager recipeManager, ServerLevel level) {
-        if (isBlacklisted(item) || uncalculableCache.contains(item))
+    public @Nullable Double evaluateItem(
+            Item item,
+            RecipeManager recipeManager,
+            @Nullable HolderLookup.Provider registries,
+            @Nullable ServerLevel level) {
+        if (item == null || isBlacklisted(item)) {
             return null;
+        }
 
-        Double base = null;
-        if (baseValues.containsKey(item)) {
-            base = baseValues.get(item);
-        } else if (calculatedCache.containsKey(item)) {
+        double craftingBonus = TraderConfig.DYNAMIC_PRICING_CRAFTING_BONUS.get();
+        if (!Double.isFinite(craftingBonus) || craftingBonus < 0.0) {
+            craftingBonus = 0.0;
+        }
+        if (Double.compare(craftingBonus, cachedCraftingBonus) != 0) {
+            calculatedCache.clear();
+            uncalculableCache.clear();
+            cachedCraftingBonus = craftingBonus;
+        }
+
+        if (uncalculableCache.contains(item)) {
+            return null;
+        }
+
+        Double base = baseValues.get(item);
+        if (base == null) {
             base = calculatedCache.get(item);
-        } else if (recipeManager != null) {
-            Double calc = calculateFromRecipe(item, recipeManager, new HashSet<>());
-            if (calc != null) {
+        }
+        if (base == null && recipeManager != null && registries != null) {
+            ensureRecipeIndex(recipeManager, registries);
+            Double calc = calculateFromRecipe(item, craftingBonus, new HashSet<>(), 0);
+            if (calc != null && Double.isFinite(calc) && calc > 0.0) {
                 calculatedCache.put(item, calc);
                 base = calc;
             } else {
@@ -359,79 +390,100 @@ public class TraderEconomyManager {
             }
         }
 
-        if (base == null) {
+        if (base == null || !Double.isFinite(base) || base <= 0.0) {
             return null;
         }
-
         if (level != null) {
             double multiplier = NpcEconomySavedData.get(level).getDemandMultiplier(item, level);
             return base * multiplier;
         }
-
         return base;
     }
 
-    private Double calculateFromRecipe(Item target, RecipeManager recipeManager, Set<Item> visited) {
+    private void ensureRecipeIndex(RecipeManager recipeManager, HolderLookup.Provider registries) {
+        if (recipeManager == cachedRecipeManager && !recipesByOutput.isEmpty()) {
+            return;
+        }
+        recipesByOutput.clear();
+        calculatedCache.clear();
+        uncalculableCache.clear();
+        cachedRecipeManager = recipeManager;
+
+        for (RecipeHolder<?> holder : recipeManager.getRecipes()) {
+            Recipe<?> recipe = holder.value();
+            if (!(recipe instanceof CraftingRecipe || recipe instanceof AbstractCookingRecipe || recipe instanceof SingleItemRecipe)) {
+                continue;
+            }
+            ItemStack resultItem;
+            try {
+                resultItem = recipe.getResultItem(registries);
+            } catch (Exception e) {
+                continue;
+            }
+            if (resultItem == null || resultItem.isEmpty()) {
+                continue;
+            }
+            recipesByOutput.computeIfAbsent(resultItem.getItem(), ignored -> new ArrayList<>())
+                    .add(new RecipeEntry(recipe, Math.max(1, resultItem.getCount())));
+        }
+    }
+
+    private @Nullable Double calculateFromRecipe(Item target, double craftingBonus, Set<Item> visited, int depth) {
+        if (depth > MAX_RECIPE_DEPTH || isBlacklisted(target) || uncalculableCache.contains(target)) {
+            return null;
+        }
+        Double cached = baseValues.get(target);
+        if (cached != null) {
+            return cached;
+        }
+        cached = calculatedCache.get(target);
+        if (cached != null) {
+            return cached;
+        }
         if (!visited.add(target)) {
             return null;
         }
 
-        for (RecipeHolder<?> holder : recipeManager.getRecipes()) {
-            if (holder.value() instanceof Recipe<?> recipe) {
-                boolean validRecipeType = recipe instanceof CraftingRecipe
-                        || recipe instanceof AbstractCookingRecipe
-                        || recipe instanceof SingleItemRecipe;
-                if (!validRecipeType) {
+        List<RecipeEntry> candidates = recipesByOutput.getOrDefault(target, List.of());
+        for (RecipeEntry entry : candidates) {
+            double totalValue = 0.0;
+            boolean valid = true;
+
+            for (Ingredient ingredient : entry.recipe().getIngredients()) {
+                if (ingredient.isEmpty()) {
                     continue;
                 }
-
-                ItemStack resultItem;
-                try {
-                    resultItem = recipe.getResultItem(null);
-                } catch (Exception e) {
-                    continue;
+                ItemStack[] items = ingredient.getItems();
+                if (items.length == 0) {
+                    valid = false;
+                    break;
                 }
-                if (resultItem != null && resultItem.getItem() == target) {
-                    double totalValue = 0;
-                    boolean valid = true;
 
-                    for (Ingredient ingredient : recipe.getIngredients()) {
-                        if (ingredient.isEmpty()) {
-                            continue;
-                        }
-
-                        ItemStack[] items = ingredient.getItems();
-                        if (items.length == 0) {
-                            valid = false;
-                            break;
-                        }
-
-                        Item ingItem = items[0].getItem();
-                        if (isBlacklisted(ingItem) || uncalculableCache.contains(ingItem)) {
-                            valid = false;
-                            break;
-                        }
-
-                        Double ingValue = baseValues.get(ingItem);
-                        if (ingValue == null) {
-                            ingValue = calculatedCache.get(ingItem);
-                        }
-                        if (ingValue == null) {
-                            ingValue = calculateFromRecipe(ingItem, recipeManager, visited);
-                        }
-                        if (ingValue == null) {
-                            valid = false;
-                            break;
-                        }
-                        totalValue += ingValue;
+                Double bestIngValue = null;
+                for (ItemStack option : items) {
+                    Item ingItem = option.getItem();
+                    if (ingItem == Items.AIR || isBlacklisted(ingItem) || uncalculableCache.contains(ingItem)) {
+                        continue;
                     }
-
-                    if (valid && totalValue > 0) {
-                        double baseCost = totalValue / Math.max(1, resultItem.getCount());
-                        double bonus = TraderConfig.DYNAMIC_PRICING_CRAFTING_BONUS.get();
-                        visited.remove(target);
-                        return baseCost * (1.0 + bonus);
+                    Double ingValue = calculateFromRecipe(ingItem, craftingBonus, visited, depth + 1);
+                    if (ingValue != null && Double.isFinite(ingValue) && ingValue > 0.0
+                            && (bestIngValue == null || ingValue < bestIngValue)) {
+                        bestIngValue = ingValue;
                     }
+                }
+                if (bestIngValue == null) {
+                    valid = false;
+                    break;
+                }
+                totalValue += bestIngValue;
+            }
+
+            if (valid && Double.isFinite(totalValue) && totalValue > 0.0) {
+                double resultValue = (totalValue / entry.resultCount()) * (1.0 + craftingBonus);
+                if (Double.isFinite(resultValue) && resultValue > 0.0) {
+                    calculatedCache.put(target, resultValue);
+                    visited.remove(target);
+                    return resultValue;
                 }
             }
         }

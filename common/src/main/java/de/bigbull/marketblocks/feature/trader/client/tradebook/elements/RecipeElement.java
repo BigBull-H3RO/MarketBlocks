@@ -1,15 +1,18 @@
 package de.bigbull.marketblocks.feature.trader.client.tradebook.elements;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
+/**
+ * Renders crafting recipe grids inside the Trade Book guide pages.
+ */
 public class RecipeElement implements ITradeBookElement {
 
     private static final ResourceLocation CRAFTING_GRID = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/tradebook/crafting_grid.png");
@@ -29,12 +32,17 @@ public class RecipeElement implements ITradeBookElement {
     @Override
     public void render(GuiGraphics graphics, String insertion, int x, int y, int mouseX, int mouseY, float scale, TradeBookRenderContext context) {
         String recipeId = insertion.substring(7);
+        boolean isTradeStand = "TRADESTAND".equals(recipeId);
+        boolean isMarketCrate = "MARKETCRATE".equals(recipeId);
+        if (!isTradeStand && !isMarketCrate) {
+            return;
+        }
+
         int baseY = y + 4;
 
         graphics.pose().pushPose();
-
         graphics.pose().translate(x - 3, baseY, 0);
-        float inverseScale = 1.0f / TradeBookLayoutUtils.TEXT_SCALE;
+        float inverseScale = 1.0f / scale;
         graphics.pose().scale(inverseScale, inverseScale, 1.0f);
 
         graphics.blit(CRAFTING_GRID, 0, 0, 0, 0, 64, 64, 64, 64);
@@ -44,7 +52,7 @@ public class RecipeElement implements ITradeBookElement {
         double localMouseX = ((mouseX / scale) - (x - 3)) / inverseScale;
         double localMouseY = ((mouseY / scale) - baseY) / inverseScale;
 
-        if (recipeId.equals("TRADESTAND")) {
+        if (isTradeStand) {
             ItemStack planks = new ItemStack(Items.OAK_PLANKS);
             ItemStack slab = new ItemStack(Items.SMOOTH_STONE_SLAB);
             ItemStack stoneBricks = new ItemStack(Items.STONE_BRICKS);
@@ -52,25 +60,20 @@ public class RecipeElement implements ITradeBookElement {
             ItemStack sign = new ItemStack(Items.OAK_SIGN);
             ItemStack result = new ItemStack(RegistriesInit.TRADE_STAND_BLOCK.get());
 
-            // Row 1: # D #
             renderSlot(graphics, planks, 5, 5, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, slab, 24, 5, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, planks, 43, 5, localMouseX, localMouseY, mouseX, mouseY, context);
 
-            // Row 2: B E B
             renderSlot(graphics, stoneBricks, 5, 24, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, emerald, 24, 24, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, stoneBricks, 43, 24, localMouseX, localMouseY, mouseX, mouseY, context);
 
-            // Row 3: # S #
             renderSlot(graphics, planks, 5, 43, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, sign, 24, 43, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, planks, 43, 43, localMouseX, localMouseY, mouseX, mouseY, context);
 
-            // Result
             renderSlot(graphics, result, 96, 24, localMouseX, localMouseY, mouseX, mouseY, context);
-
-        } else if (recipeId.equals("MARKETCRATE")) {
+        } else {
             ItemStack planks = new ItemStack(Items.OAK_PLANKS);
             ItemStack emerald = new ItemStack(Items.EMERALD);
             ItemStack chest = new ItemStack(Items.CHEST);
@@ -78,22 +81,18 @@ public class RecipeElement implements ITradeBookElement {
             ItemStack sign = new ItemStack(Items.OAK_SIGN);
             ItemStack result = new ItemStack(RegistriesInit.MARKETCRATE_BLOCK.get());
 
-            // Row 1: # E #
             renderSlot(graphics, planks, 5, 5, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, emerald, 24, 5, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, planks, 43, 5, localMouseX, localMouseY, mouseX, mouseY, context);
 
-            // Row 2: # C #
             renderSlot(graphics, planks, 5, 24, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, chest, 24, 24, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, planks, 43, 24, localMouseX, localMouseY, mouseX, mouseY, context);
 
-            // Row 3: B S B
             renderSlot(graphics, barrel, 5, 43, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, sign, 24, 43, localMouseX, localMouseY, mouseX, mouseY, context);
             renderSlot(graphics, barrel, 43, 43, localMouseX, localMouseY, mouseX, mouseY, context);
 
-            // Result
             renderSlot(graphics, result, 96, 24, localMouseX, localMouseY, mouseX, mouseY, context);
         }
 
@@ -103,7 +102,9 @@ public class RecipeElement implements ITradeBookElement {
     private void renderSlot(GuiGraphics graphics, ItemStack stack, int x, int y,
             double localMouseX, double localMouseY, int mouseX, int mouseY,
             TradeBookRenderContext context) {
-        if (stack.isEmpty()) return;
+        if (stack.isEmpty()) {
+            return;
+        }
         graphics.renderItem(stack, x, y);
         if (localMouseX >= x && localMouseX < x + 16 && localMouseY >= y && localMouseY < y + 16) {
             context.setNextHoveredObject("recipe_" + stack.getItem().toString());

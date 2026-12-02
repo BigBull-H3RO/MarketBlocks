@@ -44,8 +44,14 @@ public final class VisualShopNpcRenderer {
     private static final float SPAWN_BOUNCE_SOUND_PITCH = 1.18F;
 
     private static final Map<IVisualShopNPC, ShopNpcAnimationState> ANIMATION_STATES = new WeakHashMap<>();
+    private static Level lastRenderLevel;
 
     private VisualShopNpcRenderer() {
+    }
+
+    public static void clearAnimationStates() {
+        ANIMATION_STATES.clear();
+        lastRenderLevel = null;
     }
 
     public static ShopNpcAnimationState getAnimationState(IVisualShopNPC host) {
@@ -56,6 +62,10 @@ public final class VisualShopNpcRenderer {
         Level level = host.getVisualLevel();
         if (level == null) {
             return;
+        }
+        if (lastRenderLevel != level) {
+            ANIMATION_STATES.clear();
+            lastRenderLevel = level;
         }
 
         VillagerSettings settings = host.getVillagerSettings();

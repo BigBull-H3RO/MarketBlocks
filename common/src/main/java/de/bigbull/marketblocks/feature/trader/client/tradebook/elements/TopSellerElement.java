@@ -1,16 +1,20 @@
 package de.bigbull.marketblocks.feature.trader.client.tradebook.elements;
 
-import java.util.UUID;
-
+import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement;
+import de.bigbull.marketblocks.feature.trader.client.tradebook.InteractiveZone;
+import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
+import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import de.bigbull.marketblocks.core.init.RegistriesInit;
-import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement;
-import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
-import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
 
+import java.util.UUID;
+
+/**
+ * Renders a top seller leaderboard entry inside the Trade Book.
+ */
 public class TopSellerElement implements ITradeBookElement {
 
     @Override
@@ -25,10 +29,18 @@ public class TopSellerElement implements ITradeBookElement {
 
     @Override
     public void render(GuiGraphics graphics, String insertion, int startX, int startY, int mouseX, int mouseY, float scale, TradeBookRenderContext context) {
-        String[] parts = insertion.split("\\|\\|");
-        if (parts.length < 5) return;
+        String[] parts = insertion.split("\\|\\|", -1);
+        if (parts.length < 5) {
+            return;
+        }
 
-        int rankIndex = Integer.parseInt(parts[1]);
+        int rankIndex;
+        try {
+            rankIndex = Integer.parseInt(parts[1]);
+        } catch (NumberFormatException e) {
+            return;
+        }
+
         String playerNameFull = parts[2];
         String shops = parts[3];
         String sales = parts[4];
@@ -36,7 +48,8 @@ public class TopSellerElement implements ITradeBookElement {
         if (parts.length > 5 && !parts[5].isEmpty()) {
             try {
                 playerUuid = UUID.fromString(parts[5]);
-            } catch (Exception ignored) {}
+            } catch (IllegalArgumentException ignored) {
+            }
         }
 
         boolean isTopThree = rankIndex < 3;
@@ -56,15 +69,10 @@ public class TopSellerElement implements ITradeBookElement {
         graphics.pose().popPose();
 
         int rankWidth = (int) (context.getFont().width(rankPrefix) * rankScale);
-
         TradeBookLayoutUtils.renderPlayerHead(graphics, playerUuid, playerNameFull, startX + rankWidth + 2, startY - 1, scale, 8, false);
 
-        String displayName = TradeBookLayoutUtils.truncate(playerNameFull, 12);
-        graphics.drawString(context.getFont(), displayName, startX + rankWidth + 14, startY, isTopThree ? 0xFFAA00 : 0x0000AA, false);
-
-        Component statsComp = Component.translatable("gui.marketblocks.trade_book.shops.player_stats", shops, sales);
-
-        int rightMargin = startX + (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
+        int lineWidth = (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
+        int rightMargin = startX + lineWidth;
         int salesWidth = context.getFont().width(sales);
         int salesX = rightMargin - salesWidth;
         graphics.drawString(context.getFont(), sales, salesX, startY, 0x555555, false);
@@ -82,17 +90,36 @@ public class TopSellerElement implements ITradeBookElement {
         int shopsIconX = shopsX - shopsIconWidth;
         TradeBookLayoutUtils.renderScaledIcon(graphics, new ItemStack(RegistriesInit.TRADE_STAND_BLOCK.get()), shopsIconX - 1, startY - 1, 0.5f / scale);
 
+        int nameX = startX + rankWidth + 14;
+        int maxNameWidth = shopsIconX - nameX - 4;
+        String displayName = TradeBookLayoutUtils.truncateByWidth(context.getFont(), playerNameFull, maxNameWidth);
+        graphics.drawString(context.getFont(), displayName, nameX, startY, isTopThree ? 0xFFAA00 : 0x0000AA, false);
+
+        if (!displayName.equals(playerNameFull)) {
+            int nameWidth = context.getFont().width(displayName);
+            context.addActiveZone(new InteractiveZone(
+                    (int) (nameX * scale),
+                    (int) (startY * scale),
+                    (int) (nameWidth * scale),
+                    Math.max(1, (int) (9 * scale)),
+                    () -> {
+                        context.setNextHoveredObject("seller_name_" + playerNameFull + "_" + rankIndex);
+                        context.addTooltip(() -> graphics.renderTooltip(context.getFont(),
+                                Component.literal(playerNameFull), mouseX, mouseY));
+                    }, null));
+        }
+
+        Component statsComp = Component.translatable("gui.marketblocks.trade_book.shops.player_stats", shops, sales);
         double scaledMouseX = mouseX / scale;
         double scaledMouseY = mouseY / scale;
-
         if (scaledMouseX >= shopsIconX && scaledMouseX <= rightMargin && scaledMouseY >= startY && scaledMouseY <= startY + 12) {
             context.setNextHoveredObject("stats_" + playerNameFull);
             context.addTooltip(() -> graphics.renderTooltip(context.getFont(), statsComp, mouseX, mouseY));
         }
 
-        if (startY < 170) {
-            int lineY = startY + 12;
-            graphics.fill(startX, lineY, startX + (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale), lineY + 1, 0x33000000);
+        int lineY = startY + 12;
+        if (lineY <= (int) (156 / scale)) {
+            graphics.fill(startX, lineY, startX + lineWidth, lineY + 1, 0x33000000);
         }
     }
 }

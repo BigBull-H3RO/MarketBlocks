@@ -20,6 +20,7 @@ import de.bigbull.marketblocks.feature.singleoffer.network.OfferStatusPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.TransactionLogSyncPacket;
 import de.bigbull.marketblocks.feature.trader.client.ShopBuyerRenderer;
 import de.bigbull.marketblocks.feature.trader.network.TradeBookOpenPacket;
+import de.bigbull.marketblocks.feature.visual.render.VisualShopNpcRenderer;
 import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
 import de.bigbull.marketblocks.network.NetworkHandler;
 import de.bigbull.marketblocks.platform.network.PacketContext;
@@ -115,6 +116,7 @@ public class MarketBlocksClient implements ClientModInitializer {
             TomlConfigManager.onClientDisconnect();
             MarketplaceClientState.reset();
             JourneyMapCompat.clearMarkers();
+            VisualShopNpcRenderer.clearAnimationStates();
         });
     }
 

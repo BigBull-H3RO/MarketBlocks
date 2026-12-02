@@ -1,12 +1,15 @@
 {
   "required": true,
   "minVersion": "0.8",
-  "package": "de.bigbull.marketblocks.client.mixin",
+  "package": "de.bigbull.marketblocks",
   "compatibilityLevel": "JAVA_21",
   "refmap": "marketblocks.refmap.json",
+  "mixins": [
+    "core.mixin.MobAccessor"
+  ],
   "client": [
-    "LevelRendererMixin",
-    "MultiPlayerGameModeMixin"
+    "client.mixin.LevelRendererMixin",
+    "client.mixin.MultiPlayerGameModeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

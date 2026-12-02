@@ -71,6 +71,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -105,7 +106,7 @@ public class ShopBuyerEntity extends PathfinderMob {
     private static final EntityDataAccessor<Integer> DATA_INTEREST_CATEGORY = SynchedEntityData
             .defineId(ShopBuyerEntity.class, EntityDataSerializers.INT);
 
-    public static final int REVENGE_MEMORY_TICKS = 6000;
+    private static final int REVENGE_MEMORY_TICKS = 6000;
 
     private static final int IDLE_TIMEOUT_TICKS = 6000;
     private static final int STUCK_WATCHDOG_TICKS = 40;
@@ -335,22 +336,16 @@ public class ShopBuyerEntity extends PathfinderMob {
             this.successfulPurchases = compound.getInt("SuccessfulPurchases");
         }
         this.carriesNonDroppableGoods = compound.getBoolean("CarriesNonDroppableGoods");
-        if (compound.contains("IsRaging")) {
-            this.isRaging = compound.getBoolean("IsRaging");
-            if (this.isRaging) {
-                equipRageWeapon();
-            }
+        this.isRaging = compound.getBoolean("IsRaging");
+        if (this.isRaging && this.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
+            equipRageWeapon();
         }
-        if (compound.contains("RageWindupTicks")) {
-            this.rageWindupTicks = compound.getInt("RageWindupTicks");
-        }
-        if (compound.hasUUID("AngryTargetUUID")) {
-            this.angryTargetUUID = compound.getUUID("AngryTargetUUID");
-        }
-        if (compound.contains("AngryTargetCooldownTicks")) {
-            this.angryTargetCooldownTicks = compound.getInt("AngryTargetCooldownTicks");
-        }
-        NbtUtils.readBlockPos(compound, "TargetShop").ifPresent(pos -> this.targetShop = pos);
+        this.rageWindupTicks = compound.contains("RageWindupTicks") ? compound.getInt("RageWindupTicks") : 0;
+        this.angryTargetUUID = compound.hasUUID("AngryTargetUUID") ? compound.getUUID("AngryTargetUUID") : null;
+        this.angryTargetCooldownTicks = compound.contains("AngryTargetCooldownTicks")
+                ? compound.getInt("AngryTargetCooldownTicks")
+                : 0;
+        this.targetShop = NbtUtils.readBlockPos(compound, "TargetShop").orElse(null);
 
         this.visitedShops.clear();
         if (compound.contains("VisitedShops", Tag.TAG_LIST)) {
@@ -403,8 +398,8 @@ public class ShopBuyerEntity extends PathfinderMob {
             } else if (damageSource.getDirectEntity() instanceof LivingEntity direct) {
                 attacker = direct;
             }
-            // Environmental damage has no attacker; flee instead of raging
-            if (attacker != null) {
+            if (attacker != null && attacker != this && attacker.isAlive()
+                    && !(attacker instanceof Player p && (p.isCreative() || p.isSpectator()))) {
                 triggerRageMode(attacker);
             }
         }
@@ -424,7 +419,7 @@ public class ShopBuyerEntity extends PathfinderMob {
 
         int dropChance = TraderConfig.PURCHASED_GOODS_DROP_CHANCE_PERCENT.get();
         int maxPercent = TraderConfig.PURCHASED_GOODS_MAX_DROP_QUANTITY_PERCENT.get();
-        if (this.isRaging) {
+        if (this.isRaging && dropChance > 0) {
             dropChance = Math.max(dropChance, 15);
             maxPercent = Math.max(maxPercent, 35);
         }
@@ -523,15 +518,17 @@ public class ShopBuyerEntity extends PathfinderMob {
         }
 
         if (this.shopsToVisit > 0 && !this.isRaging) {
-            if (this.targetShop == null) {
-                this.idleWithoutTargetTicks++;
+            boolean paused = this.isInvisible() || this.isScared();
+            if (paused) {
+                this.idleWithoutTargetTicks = 0;
+            } else {
+                if (this.targetShop == null) {
+                    this.idleWithoutTargetTicks++;
+                } else {
+                    this.idleWithoutTargetTicks = 0;
+                }
                 if (this.idleWithoutTargetTicks >= IDLE_TIMEOUT_TICKS
                         || (this.visitedShops.isEmpty() && this.tickCount >= IDLE_TIMEOUT_TICKS)) {
-                    this.shopsToVisit = 0;
-                }
-            } else {
-                this.idleWithoutTargetTicks = 0;
-                if (this.visitedShops.isEmpty() && this.tickCount >= IDLE_TIMEOUT_TICKS) {
                     this.shopsToVisit = 0;
                 }
             }
@@ -567,7 +564,13 @@ public class ShopBuyerEntity extends PathfinderMob {
                 if (this.angryTargetUUID != null) {
                     Player player = this.level().getPlayerByUUID(this.angryTargetUUID);
                     if (player != null) {
-                        calmDown(player.isCreative() || player.isSpectator());
+                        if (player.isAlive() && !player.isCreative() && !player.isSpectator()
+                                && this.distanceToSqr(player) <= RAGE_ESCAPE_DISTANCE_SQ) {
+                            this.setTarget(player);
+                            this.rageIdleTicks = 0;
+                        } else {
+                            calmDown(player.isCreative() || player.isSpectator());
+                        }
                         return;
                     }
                 }
@@ -681,6 +684,9 @@ public class ShopBuyerEntity extends PathfinderMob {
     }
 
     public void reduceBudget(int amount) {
+        if (amount <= 0) {
+            return;
+        }
         this.budget = Math.max(0, this.budget - amount);
     }
 
@@ -780,6 +786,9 @@ public class ShopBuyerEntity extends PathfinderMob {
             }
 
             // Filter continuous held right-clicks from deliberate rapid clicks
+            if (lastRawInteractionTimes.size() > 64) {
+                lastRawInteractionTimes.entrySet().removeIf(e -> (gameTime - e.getValue()) > 1200L);
+            }
             Long lastRaw = lastRawInteractionTimes.put(playerUuid, gameTime);
             if (lastRaw != null && (gameTime - lastRaw) <= HELD_CLICK_INTERVAL_TICKS) {
                 return InteractionResult.sidedSuccess(false);
@@ -791,6 +800,10 @@ public class ShopBuyerEntity extends PathfinderMob {
                 return InteractionResult.sidedSuccess(false);
             }
 
+            if (clickTimestamps.size() > 64) {
+                clickTimestamps.entrySet().removeIf(e -> e.getValue().isEmpty()
+                        || (gameTime - e.getValue().get(e.getValue().size() - 1)) > ANNOYANCE_CLICK_WINDOW_TICKS);
+            }
             List<Long> clicks = clickTimestamps.computeIfAbsent(playerUuid, k -> new ArrayList<>());
             clicks.add(gameTime);
             clicks.removeIf(t -> (gameTime - t) > ANNOYANCE_CLICK_WINDOW_TICKS);
@@ -818,6 +831,9 @@ public class ShopBuyerEntity extends PathfinderMob {
                 return InteractionResult.sidedSuccess(false);
             }
 
+            if (lastDialogTimes.size() > 64) {
+                lastDialogTimes.entrySet().removeIf(e -> (gameTime - e.getValue()) > 1200L);
+            }
             Long lastTime = lastDialogTimes.get(playerUuid);
             if (lastTime != null && (gameTime - lastTime) < DIALOG_COOLDOWN_TICKS) {
                 this.getLookControl().setLookAt(player, 30.0F, 30.0F);
@@ -828,9 +844,9 @@ public class ShopBuyerEntity extends PathfinderMob {
             Component rankInfo = Component.translatable(
                     "message.marketblocks.shop_buyer.info",
                     Component.translatable(
-                            "entity.marketblocks.shop_buyer.rank." + getTraderRank().name().toLowerCase()),
+                            "entity.marketblocks.shop_buyer.rank." + getTraderRank().name().toLowerCase(Locale.ROOT)),
                     Component.translatable(
-                            "entity.marketblocks.shop_buyer.category." + getInterestCategory().name().toLowerCase()))
+                            "entity.marketblocks.shop_buyer.category." + getInterestCategory().name().toLowerCase(Locale.ROOT)))
                     .withStyle(ChatFormatting.GRAY);
             player.sendSystemMessage(rankInfo);
 
@@ -844,9 +860,8 @@ public class ShopBuyerEntity extends PathfinderMob {
 
     @Override
     public boolean isWithinMeleeAttackRange(LivingEntity target) {
-        double reach = this.getBbWidth() * 2.0F + 1.2F;
-        double reachSqr = reach * reach + target.getBbWidth();
-        return this.distanceToSqr(target.getX(), target.getY(), target.getZ()) <= reachSqr;
+        double reach = this.getBbWidth() * 2.0F + 1.2F + target.getBbWidth() * 0.5D;
+        return this.distanceToSqr(target.getX(), target.getY(), target.getZ()) <= reach * reach;
     }
 
     @Override
@@ -863,7 +878,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         return isRaging;
     }
 
-    public void triggerRageMode(@Nullable LivingEntity target) {
+    private void triggerRageMode(@Nullable LivingEntity target) {
         enterRageState(target);
         if (target instanceof Player playerTarget) {
             int msgIndex = 1 + this.random.nextInt(3);
@@ -872,7 +887,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         }
     }
 
-    public void triggerRevenge(Player player) {
+    private void triggerRevenge(Player player) {
         enterRageState(player);
         player.sendSystemMessage(Component.translatable(
                 "message.marketblocks.shop_buyer.revenge", this.getName()));
@@ -930,7 +945,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         return null;
     }
 
-    public void calmDown(boolean clearGrudge) {
+    private void calmDown(boolean clearGrudge) {
         this.isRaging = false;
         this.setTarget(null);
         this.rageWindupTicks = 0;
@@ -1025,7 +1040,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         this.entityData.set(DATA_INTEREST_CATEGORY, category.ordinal());
     }
 
-    public boolean isInterestedIn(ShopCategory category) {
+    private boolean isInterestedIn(ShopCategory category) {
         if (category == null || category == ShopCategory.GENERAL) {
             return this.getInterestCategory() == InterestCategory.GENERAL;
         }
@@ -1043,7 +1058,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         };
     }
 
-    public double getBudgetFactor(ShopCategory category) {
+    private double getBudgetFactor(ShopCategory category) {
         if (isInterestedIn(category)) {
             return 1.0;
         }
@@ -1053,7 +1068,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         return 0.20;
     }
 
-    public boolean isRankInterested(ShopCategory category, double totalResultValue) {
+    private boolean isRankInterested(ShopCategory category, double totalResultValue) {
         if (this.getTraderRank() == TraderRank.NOBLE) {
             if (totalResultValue < 5.0) {
                 return false;
@@ -1065,7 +1080,7 @@ public class ShopBuyerEntity extends PathfinderMob {
         return true;
     }
 
-    public double getPriceTolerance() {
+    private double getPriceTolerance() {
         return switch (this.getTraderRank()) {
             case CITIZEN -> 0.85;
             case WEALTHY -> 0.95;
@@ -1083,27 +1098,35 @@ public class ShopBuyerEntity extends PathfinderMob {
         var recipes = level.getRecipeManager();
 
         Double resultVal = eco.evaluateItem(result.getItem(), recipes, level);
-        if (resultVal == null || resultVal <= 0.0) {
+        if (resultVal == null || !Double.isFinite(resultVal) || resultVal <= 0.0) {
             return OfferEvaluation.INVALID;
         }
-        double totalResultValue = resultVal * result.getCount();
+        double effectiveResultVal = resultVal;
+        if (result.isDamageableItem() && result.isDamaged() && result.getMaxDamage() > 0) {
+            double durabilityRatio = (double) (result.getMaxDamage() - result.getDamageValue()) / result.getMaxDamage();
+            if (durabilityRatio <= 0.0) {
+                return OfferEvaluation.INVALID;
+            }
+            effectiveResultVal *= durabilityRatio;
+        }
+        double totalResultValue = effectiveResultVal * result.getCount();
 
         double totalPaymentValue = 0.0;
         if (!payment1.isEmpty()) {
             Double p1Val = eco.evaluateItem(payment1.getItem(), recipes, level);
-            if (p1Val == null || p1Val <= 0.0) {
+            if (p1Val == null || !Double.isFinite(p1Val) || p1Val <= 0.0) {
                 return OfferEvaluation.INVALID;
             }
             totalPaymentValue += p1Val * payment1.getCount();
         }
         if (!payment2.isEmpty()) {
             Double p2Val = eco.evaluateItem(payment2.getItem(), recipes, level);
-            if (p2Val == null || p2Val <= 0.0) {
+            if (p2Val == null || !Double.isFinite(p2Val) || p2Val <= 0.0) {
                 return OfferEvaluation.INVALID;
             }
             totalPaymentValue += p2Val * payment2.getCount();
         }
-        if (totalPaymentValue <= 0.0) {
+        if (!Double.isFinite(totalPaymentValue) || totalPaymentValue <= 0.0) {
             return OfferEvaluation.INVALID;
         }
 
@@ -1195,6 +1218,9 @@ public class ShopBuyerEntity extends PathfinderMob {
     private class DrinkPotionGoal extends UseItemGoal<ShopBuyerEntity> {
         DrinkPotionGoal(ItemStack stack, SoundEvent sound, boolean isNightPotion) {
             super(ShopBuyerEntity.this, stack, sound, mob -> {
+                if (ShopBuyerEntity.this.isRaging() || ShopBuyerEntity.this.interactingWithShop) {
+                    return false;
+                }
                 if (ShopBuyerEntity.this.level() instanceof ServerLevel sl
                         && sl.getGameTime() < ShopBuyerEntity.this.nextDrinkGameTick) {
                     return false;
@@ -1206,6 +1232,11 @@ public class ShopBuyerEntity extends PathfinderMob {
                 return ShopBuyerEntity.this.level().isDay()
                         && ShopBuyerEntity.this.hasEffect(MobEffects.INVISIBILITY);
             });
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return !ShopBuyerEntity.this.isRaging() && super.canContinueToUse();
         }
 
         @Override

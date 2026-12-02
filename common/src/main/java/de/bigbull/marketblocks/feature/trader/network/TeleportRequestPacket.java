@@ -3,6 +3,8 @@ package de.bigbull.marketblocks.feature.trader.network;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
+import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -12,23 +14,28 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
-import de.bigbull.marketblocks.platform.network.PacketContext;
+
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Client-to-server packet sent when a player clicks the teleport button
- * in the Trade Book GUI. Replaces the previous approach of sending the
- * {@code mb_internal_tp} command from the client.
+ * Client-to-server packet that teleports a player to a shop selected in the Trade Book.
  */
 public record TeleportRequestPacket(String shopId) implements CustomPacketPayload {
+    private static final long TELEPORT_COOLDOWN_TICKS = 40L;
+    private static final Map<UUID, Long> LAST_TELEPORT_TICKS = new ConcurrentHashMap<>();
+
     public static final Type<TeleportRequestPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "teleport_request"));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, TeleportRequestPacket> CODEC = StreamCodec.composite(
-            ByteBufCodecs.STRING_UTF8, TeleportRequestPacket::shopId,
+            ByteBufCodecs.stringUtf8(32), TeleportRequestPacket::shopId,
             TeleportRequestPacket::new);
 
     @Override
@@ -36,62 +43,96 @@ public record TeleportRequestPacket(String shopId) implements CustomPacketPayloa
         return TYPE;
     }
 
-    /**
-     * Handles the teleport request on the server main thread.
-     * Validates permissions and teleports the player in front of the target block,
-     * accounting for horizontal facing direction.
-     */
+    public static void clearCooldowns() {
+        LAST_TELEPORT_TICKS.clear();
+    }
+
     public static void handle(TeleportRequestPacket packet, PacketContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) return;
-
-            // Permission check: must be permitted by teleport configuration
+            if (!(context.player() instanceof ServerPlayer player) || player.getServer() == null || !player.isAlive()) {
+                return;
+            }
             if (!Config.canPlayerTeleport(player)) {
+                return;
+            }
+
+            long now = player.serverLevel().getGameTime();
+            Long lastTick = LAST_TELEPORT_TICKS.get(player.getUUID());
+            if (lastTick != null && now >= lastTick && now - lastTick < TELEPORT_COOLDOWN_TICKS) {
                 return;
             }
 
             ShopDirectorySavedData shopData = ShopDirectorySavedData.get(player.serverLevel());
             ShopDirectorySavedData.ShopEntry shop = shopData.getShopById(packet.shopId());
-            
-            if (shop == null) return;
-            
+            if (shop == null) {
+                return;
+            }
+
             ServerLevel targetLevel = player.getServer().getLevel(shop.pos().dimension());
-            if (targetLevel == null) return;
+            if (targetLevel == null) {
+                return;
+            }
 
             BlockPos shopPos = shop.pos().pos();
+            if (!targetLevel.isInWorldBounds(shopPos)) {
+                return;
+            }
+
+            LAST_TELEPORT_TICKS.put(player.getUUID(), now);
 
             BlockEntity be = targetLevel.getBlockEntity(shopPos);
-            if (!(be instanceof SingleOfferShopBlockEntity)) {
+            if (!(be instanceof SingleOfferShopBlockEntity shopBe)) {
                 shopData.unregisterShop(shop.pos());
                 return;
             }
 
-            if (shop.isClosed() && !player.getUUID().equals(shop.ownerUUID()) && !player.hasPermissions(2)) {
+            boolean isPrivileged = player.hasPermissions(2) || shopBe.isOwner(player);
+            if (!isPrivileged && (shopBe.isClosed() || !shopBe.getAccessManager().canPlayerBuy(player))) {
                 return;
             }
 
-            double tpX = shopPos.getX() + 0.5;
-            double tpY = shopPos.getY();
-            double tpZ = shopPos.getZ() + 0.5;
+            BlockPos frontPos = shopPos;
             float yaw = player.getYRot();
             float pitch = player.getXRot();
 
             BlockState state = targetLevel.getBlockState(shopPos);
-
             if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
                 Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);
-                tpX += facing.getStepX();
-                tpZ += facing.getStepZ();
+                frontPos = shopPos.relative(facing);
                 yaw = facing.getOpposite().toYRot();
-                pitch = 0;
+                pitch = 0.0F;
             }
-            
-            // Verify the position is safe/within world bounds
-            if (!targetLevel.isInWorldBounds(shopPos) || !Double.isFinite(tpX) || !Double.isFinite(tpY) || !Double.isFinite(tpZ)) {
+
+            BlockPos safePos = isSafeTeleportPos(targetLevel, frontPos) ? frontPos : shopPos.above();
+            if (!isSafeTeleportPos(targetLevel, safePos)) {
+                return;
+            }
+
+            double tpX = safePos.getX() + 0.5D;
+            double tpY = safePos.getY();
+            double tpZ = safePos.getZ() + 0.5D;
+            if (!Double.isFinite(tpX) || !Double.isFinite(tpY) || !Double.isFinite(tpZ)) {
                 return;
             }
 
             player.teleportTo(targetLevel, tpX, tpY, tpZ, yaw, pitch);
         });
+    }
+
+    private static boolean isSafeTeleportPos(ServerLevel level, BlockPos pos) {
+        BlockPos headPos = pos.above();
+        if (!level.isInWorldBounds(pos) || !level.isInWorldBounds(headPos)) {
+            return false;
+        }
+        BlockState below = level.getBlockState(pos.below());
+        BlockState feet = level.getBlockState(pos);
+        BlockState head = level.getBlockState(headPos);
+        if (!feet.getFluidState().isEmpty() || !head.getFluidState().isEmpty()) {
+            return false;
+        }
+        if (below.is(Blocks.LAVA) || below.is(Blocks.MAGMA_BLOCK) || feet.is(BlockTags.FIRE)) {
+            return false;
+        }
+        return feet.getCollisionShape(level, pos).isEmpty() && head.getCollisionShape(level, headPos).isEmpty();
     }
 }

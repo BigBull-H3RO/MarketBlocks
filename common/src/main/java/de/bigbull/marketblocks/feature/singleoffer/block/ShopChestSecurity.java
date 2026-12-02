@@ -28,35 +28,32 @@ public final class ShopChestSecurity {
     }
 
     public static boolean canAccessChest(Level level, BlockPos chestPos, @Nullable Player player) {
-        SingleOfferShopBlockEntity shop = findProtectedShop(level, chestPos);
-        return shop == null || (player != null && shop.isOwner(player));
-    }
-
-    public static boolean isAdjacentToProtectedShopSide(Level level, BlockPos chestPos) {
-        return findProtectedShopSingle(level, chestPos) != null;
-    }
-
-    public static @Nullable SingleOfferShopBlockEntity findProtectedShop(Level level, BlockPos chestPos) {
         if (level == null || chestPos == null || !SingleOfferConfig.ENABLE_CHEST_EXTENSION.get() || !level.isLoaded(chestPos)) {
-            return null;
+            return true;
         }
-        SingleOfferShopBlockEntity shop = findProtectedShopSingle(level, chestPos);
-        if (shop != null) {
-            return shop;
+        if (hasUnauthorizedShopNeighbor(level, chestPos, player)) {
+            return false;
         }
 
         BlockState state = level.getBlockState(chestPos);
         if (state.getBlock() instanceof ChestBlock && state.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
             Direction connectedDir = ChestBlock.getConnectedDirection(state);
             BlockPos otherPos = chestPos.relative(connectedDir);
-            if (level.isLoaded(otherPos)) {
-                return findProtectedShopSingle(level, otherPos);
+            if (level.isLoaded(otherPos) && hasUnauthorizedShopNeighbor(level, otherPos, player)) {
+                return false;
             }
         }
-        return null;
+        return true;
     }
 
-    private static @Nullable SingleOfferShopBlockEntity findProtectedShopSingle(Level level, BlockPos pos) {
+    public static boolean isAdjacentToProtectedShopSide(Level level, BlockPos chestPos) {
+        if (level == null || chestPos == null || !SingleOfferConfig.ENABLE_CHEST_EXTENSION.get() || !level.isLoaded(chestPos)) {
+            return false;
+        }
+        return hasUnauthorizedShopNeighbor(level, chestPos, null);
+    }
+
+    private static boolean hasUnauthorizedShopNeighbor(Level level, BlockPos pos, @Nullable Player player) {
         for (Direction dir : DIRECTIONS) {
             BlockPos neighbor = pos.relative(dir);
             if (!level.isLoaded(neighbor)) {
@@ -65,12 +62,13 @@ public final class ShopChestSecurity {
             BlockEntity be = level.getBlockEntity(neighbor);
             if (be instanceof SingleOfferShopBlockEntity shop) {
                 SideMode mode = shop.getMode(dir.getOpposite());
-                if (mode == SideMode.INPUT || mode == SideMode.OUTPUT) {
-                    return shop;
+                if ((mode == SideMode.INPUT || mode == SideMode.OUTPUT)
+                        && (player == null || !shop.isOwner(player))) {
+                    return true;
                 }
             }
         }
-        return null;
+        return false;
     }
 
     public static InteractionResult tryDisableShowcaseWithAxe(

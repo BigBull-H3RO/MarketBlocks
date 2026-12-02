@@ -37,11 +37,6 @@ public class LeaveAndDespawnGoal extends Goal {
     }
 
     @Override
-    public boolean canContinueToUse() {
-        return !entity.isRaging() && super.canContinueToUse();
-    }
-
-    @Override
     public void start() {
         this.despawnTimer = SOFT_TIMEOUT_TICKS;
         this.repathCooldown = 0;
@@ -69,12 +64,7 @@ public class LeaveAndDespawnGoal extends Goal {
                 canDespawn = true;
             }
         } else if (despawnTimer < SOFT_TIMEOUT_TICKS - MIN_WALK_BEFORE_DESPAWN) {
-            Player nearest = entity.level().getNearestPlayer(entity, safeDistance);
-            if (nearest == null) {
-                canDespawn = true;
-            } else if (entity.distanceToSqr(nearest) >= 400.0D && !nearest.hasLineOfSight(entity)) {
-                canDespawn = true;
-            }
+            canDespawn = canQuietlyDespawn(safeDistance);
         }
 
         if (canDespawn) {
@@ -87,6 +77,20 @@ public class LeaveAndDespawnGoal extends Goal {
             }
             entity.discard();
         }
+    }
+
+    private boolean canQuietlyDespawn(double safeDistance) {
+        double safeDistSq = safeDistance * safeDistance;
+        for (Player player : entity.level().players()) {
+            if (!player.isAlive() || player.isSpectator()) {
+                continue;
+            }
+            double distSq = entity.distanceToSqr(player);
+            if (distSq < safeDistSq && (distSq < 400.0D || player.hasLineOfSight(entity))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void walkAwayFromPlayers() {

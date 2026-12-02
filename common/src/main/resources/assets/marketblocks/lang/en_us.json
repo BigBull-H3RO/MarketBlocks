@@ -309,6 +309,7 @@
   "gui.marketblocks.trade_book.marketplace.title": "=== Marketplace Top ===\n\n",
   "gui.marketblocks.trade_book.my_shops.empty": "You don't have any shops yet.\nPlace a Trade Stand or Market Crate to get started!",
   "gui.marketblocks.trade_book.my_shops.title": "=== My Shops ===\n\n",
+  "gui.marketblocks.trade_book.shop.sales": "Sales: %s",
   "gui.marketblocks.trade_book.shops.empty": "No active shops on the server.",
   "gui.marketblocks.trade_book.shops.player_stats": "Shops: %s | Sales: %s",
   "gui.marketblocks.trade_book.shops.title": "=== Top Sellers ===\n\n",

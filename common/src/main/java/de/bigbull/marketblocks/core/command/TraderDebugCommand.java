@@ -44,7 +44,7 @@ public final class TraderDebugCommand {
 
         TraderEconomyManager economy = TraderEconomyManager.get();
         var recipes = source.getServer().getRecipeManager();
-        Double base = economy.evaluateItem(item, recipes, null);
+        Double base = economy.evaluateItem(item, recipes, source.getLevel().registryAccess(), null);
         if (base == null) {
             source.sendFailure(Component.translatable("command.marketblocks.traderdebug.not_valued", id.toString()));
             return 0;

@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
+import java.util.Locale;
 
 public class TradeWithShopGoal extends Goal {
     private static final int CELEBRATE_TICKS = 35;
@@ -41,13 +42,15 @@ public class TradeWithShopGoal extends Goal {
             return false;
         }
         BlockPos target = entity.getTargetShop();
-        if (target == null) {
+        if (target == null || !entity.level().isLoaded(target)) {
             return false;
         }
         if (entity.blockPosition().equals(target) || entity.blockPosition().equals(target.above())) {
             return false;
         }
-        if (entity.getY() >= target.getY() + 0.30D && entity.distanceToSqr(Vec3.atCenterOf(target)) < 4.0D) {
+        double dx = entity.getX() - (target.getX() + 0.5D);
+        double dz = entity.getZ() - (target.getZ() + 0.5D);
+        if (entity.getY() >= target.getY() + 0.30D && (dx * dx + dz * dz) < 0.85D) {
             return false;
         }
         if (!MoveToShopGoal.isInFrontOfShop(entity.level(), target, entity.position())) {
@@ -134,7 +137,7 @@ public class TradeWithShopGoal extends Goal {
     }
 
     private void executeTrade(BlockPos target) {
-        if (!(entity.level() instanceof ServerLevel serverLevel)) {
+        if (!(entity.level() instanceof ServerLevel serverLevel) || !serverLevel.isLoaded(target)) {
             return;
         }
 
@@ -169,7 +172,7 @@ public class TradeWithShopGoal extends Goal {
                     int maxQty = Math.max(1, Math.min(desiredQty, affordableQty));
 
                     String rankName = entity.getTraderRank().name().charAt(0)
-                            + entity.getTraderRank().name().substring(1).toLowerCase();
+                            + entity.getTraderRank().name().substring(1).toLowerCase(Locale.ROOT);
                     String buyerName = entity.hasCustomName()
                             ? entity.getCustomName().getString() + " (" + rankName + ")"
                             : "Trader (" + rankName + ")";
@@ -177,7 +180,8 @@ public class TradeWithShopGoal extends Goal {
                     int bought = shop.getOfferManager().processNpcPurchase(maxQty, buyerName);
                     if (bought > 0) {
                         boughtSuccessfully = true;
-                        entity.reduceBudget(eval.budgetCost() * bought);
+                        int totalCost = (int) Math.min(Integer.MAX_VALUE, (long) eval.budgetCost() * bought);
+                        entity.reduceBudget(totalCost);
                         entity.incrementSuccessfulPurchases();
 
                         // Mark visited immediately so combat/panic interruptions during celebration cannot double-buy
@@ -186,7 +190,13 @@ public class TradeWithShopGoal extends Goal {
                         if (shop.isAdminShopEnabled()) {
                             entity.markCarryingNonDroppableGoods();
                         } else {
-                            entity.addPurchasedItem(result.copyWithCount(result.getCount() * bought));
+                            long totalResultCount = (long) result.getCount() * bought;
+                            int maxStack = Math.max(1, result.getMaxStackSize());
+                            while (totalResultCount > 0) {
+                                int chunk = (int) Math.min(maxStack, totalResultCount);
+                                entity.addPurchasedItem(result.copyWithCount(chunk));
+                                totalResultCount -= chunk;
+                            }
                         }
 
                         serverLevel.playSound(null, entity.blockPosition(), SoundEvents.WANDERING_TRADER_YES,

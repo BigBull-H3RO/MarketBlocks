@@ -16,6 +16,7 @@ import de.bigbull.marketblocks.feature.trader.ShopBuyerSpawner;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
 import de.bigbull.marketblocks.feature.trader.entity.ShopBuyerEntity;
 import de.bigbull.marketblocks.feature.trader.entity.ai.AttackShopBuyerGoal;
+import de.bigbull.marketblocks.feature.trader.network.TeleportRequestPacket;
 import de.bigbull.marketblocks.init.FabricRegistries;
 import de.bigbull.marketblocks.network.FabricNetwork;
 import de.bigbull.marketblocks.platform.CommonItemHandlerStorage;
@@ -59,10 +60,10 @@ public class MarketBlocks implements ModInitializer {
             }
             SideMode mode = be.getMode(side);
             if (mode == SideMode.INPUT) {
-                return new CommonItemHandlerStorage(be.getInputOnly(), be.getInputHandler());
+                return new CommonItemHandlerStorage(be.getInputOnly(), be.getInputHandler(), true, false);
             }
             if (mode == SideMode.OUTPUT) {
-                return new CommonItemHandlerStorage(be.getOutputOnly(), be.getOutputHandler());
+                return new CommonItemHandlerStorage(be.getOutputOnly(), be.getOutputHandler(), false, true);
             }
             return null;
         }, (BlockEntityType<SingleOfferShopBlockEntity>) RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get());
@@ -81,6 +82,8 @@ public class MarketBlocks implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             MarketplaceManager.get().shutdown();
             ShopBuyerSpawner.clearAll();
+            TraderEconomyManager.get().clearCache();
+            TeleportRequestPacket.clearCooldowns();
         });
 
         ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((server, resourceManager, success) -> {
@@ -155,6 +158,7 @@ public class MarketBlocks implements ModInitializer {
                     return InteractionResult.SUCCESS;
                 }
                 if (world.getBlockEntity(pos) instanceof ChestBlockEntity
+                        && (player == null || !player.hasPermissions(2))
                         && !ShopChestSecurity.canAccessChest(world, pos, player)) {
                     return InteractionResult.FAIL;
                 }
@@ -190,15 +194,9 @@ public class MarketBlocks implements ModInitializer {
             }
 
             GlobalPos globalPos = GlobalPos.of(serverPlayer.serverLevel().dimension(), pos);
-            MarketplaceLinkSavedData linkData = MarketplaceLinkSavedData.get(serverPlayer.serverLevel());
-            if (linkData.isLinked(globalPos)) {
-                if (!player.hasPermissions(2)) {
-                    player.sendSystemMessage(Component.translatable("command.marketblocks.break.denied"));
-                    return false;
-                }
-                linkData.removeLink(globalPos);
-                linkData.syncToAll(serverPlayer.getServer());
-                player.sendSystemMessage(Component.translatable("command.marketblocks.break.unlinked"));
+            if (MarketplaceLinkSavedData.get(serverPlayer.serverLevel()).isLinked(globalPos) && !player.hasPermissions(2)) {
+                player.sendSystemMessage(Component.translatable("command.marketblocks.break.denied"));
+                return false;
             }
 
             if (state.getBlock() instanceof ChestBlock && !ShopChestSecurity.canAccessChest(world, pos, player)) {
@@ -206,6 +204,19 @@ public class MarketBlocks implements ModInitializer {
                 return false;
             }
             return true;
+        });
+
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (world.isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
+                return;
+            }
+            GlobalPos globalPos = GlobalPos.of(serverPlayer.serverLevel().dimension(), pos);
+            MarketplaceLinkSavedData linkData = MarketplaceLinkSavedData.get(serverPlayer.serverLevel());
+            if (linkData.isLinked(globalPos)) {
+                linkData.removeLink(globalPos);
+                linkData.syncToAll(serverPlayer.getServer());
+                player.sendSystemMessage(Component.translatable("command.marketblocks.break.unlinked"));
+            }
         });
 
         Constants.LOG.info("MarketBlocks Fabric initialized successfully.");

@@ -23,6 +23,9 @@ import java.util.Set;
 public class NpcEconomySavedData extends SavedData {
     public static final String DATA_NAME = Constants.MOD_ID + "_npc_economy";
     private static final double TICKS_PER_HOUR = 72000.0;
+    private static final long MIN_DECAY_INTERVAL_TICKS = 20L;
+    private static final SavedData.Factory<NpcEconomySavedData> FACTORY =
+            new SavedData.Factory<>(NpcEconomySavedData::new, NpcEconomySavedData::load, null);
 
     private final Map<Item, Double> itemSaturation = new HashMap<>();
     private long lastDecayGameTime = 0L;
@@ -31,9 +34,8 @@ public class NpcEconomySavedData extends SavedData {
     }
 
     public static NpcEconomySavedData get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(NpcEconomySavedData::new, NpcEconomySavedData::load, null),
-                DATA_NAME);
+        ServerLevel storageLevel = level.getServer() != null ? level.getServer().overworld() : level;
+        return storageLevel.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
     private void applyDecay(ServerLevel level) {
@@ -45,17 +47,17 @@ public class NpcEconomySavedData extends SavedData {
         }
 
         long diff = currentGameTime - lastDecayGameTime;
-        if (diff <= 0) {
+        if (diff < MIN_DECAY_INTERVAL_TICKS) {
             return;
         }
 
         double decayRate = TraderConfig.DYNAMIC_PRICING_DECAY_RATE.get();
-        if (decayRate > 0 && !itemSaturation.isEmpty()) {
+        if (Double.isFinite(decayRate) && decayRate > 0.0 && !itemSaturation.isEmpty()) {
             double decayAmount = (diff / TICKS_PER_HOUR) * decayRate;
-            if (decayAmount > 0.0) {
+            if (Double.isFinite(decayAmount) && decayAmount > 0.0) {
                 itemSaturation.entrySet().removeIf(entry -> {
                     double newVal = entry.getValue() - decayAmount;
-                    if (newVal <= 0.0) {
+                    if (!Double.isFinite(newVal) || newVal <= 0.0) {
                         return true;
                     }
                     entry.setValue(newVal);
@@ -92,11 +94,18 @@ public class NpcEconomySavedData extends SavedData {
 
         applyDecay(level);
 
-        double extraSaturation = amount * TraderConfig.DYNAMIC_PRICING_SATURATION_PER_UNIT.get();
-        double maxSaturation = 1.0 - TraderConfig.DYNAMIC_PRICING_MIN_MULTIPLIER.get() + 0.1;
+        double saturationPerUnit = TraderConfig.DYNAMIC_PRICING_SATURATION_PER_UNIT.get();
+        double minMultiplier = TraderConfig.DYNAMIC_PRICING_MIN_MULTIPLIER.get();
+        if (!Double.isFinite(saturationPerUnit) || saturationPerUnit <= 0.0 || !Double.isFinite(minMultiplier)) {
+            return;
+        }
+        double extraSaturation = amount * saturationPerUnit;
+        double maxSaturation = 1.0 - minMultiplier + 0.1;
         double newVal = Math.min(maxSaturation, itemSaturation.getOrDefault(item, 0.0) + extraSaturation);
-        itemSaturation.put(item, newVal);
-        setDirty();
+        if (Double.isFinite(newVal) && newVal > 0.0) {
+            itemSaturation.put(item, newVal);
+            setDirty();
+        }
     }
 
     @Override
@@ -122,9 +131,11 @@ public class NpcEconomySavedData extends SavedData {
                 CompoundTag entryTag = list.getCompound(i);
                 if (entryTag.contains("Item", Tag.TAG_STRING)) {
                     ResourceLocation key = ResourceLocation.tryParse(entryTag.getString("Item"));
-                    if (key != null && BuiltInRegistries.ITEM.containsKey(key)) {
+                    double saturation = entryTag.getDouble("Saturation");
+                    if (key != null && BuiltInRegistries.ITEM.containsKey(key)
+                            && Double.isFinite(saturation) && saturation > 0.0) {
                         Item item = BuiltInRegistries.ITEM.get(key);
-                        data.itemSaturation.put(item, entryTag.getDouble("Saturation"));
+                        data.itemSaturation.put(item, saturation);
                     }
                 }
             }

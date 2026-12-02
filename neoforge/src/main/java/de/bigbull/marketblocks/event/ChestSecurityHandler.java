@@ -53,11 +53,14 @@ public class ChestSecurityHandler {
     public static void onRightClick(PlayerInteractEvent.RightClickBlock event) {
         Level level = event.getLevel();
         BlockPos pos = event.getPos();
+        Player player = event.getEntity();
+        if (level.isClientSide() && player != null && player.hasPermissions(2)) {
+            return;
+        }
         if (level.getBlockEntity(pos) instanceof ChestBlockEntity
-                && !ShopChestSecurity.canAccessChest(level, pos, event.getEntity())) {
+                && !ShopChestSecurity.canAccessChest(level, pos, player)) {
             event.setCanceled(true);
             event.setCancellationResult(InteractionResult.FAIL);
-            Player player = event.getEntity();
             if (!level.isClientSide() && player != null) {
                 player.displayClientMessage(Component.translatable("message.marketblocks.chest.locked"), true);
             }

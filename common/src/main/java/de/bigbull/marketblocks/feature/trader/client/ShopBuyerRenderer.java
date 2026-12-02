@@ -53,6 +53,6 @@ public class ShopBuyerRenderer extends MobRenderer<ShopBuyerEntity, VillagerMode
 
     @Override
     protected boolean shouldShowName(ShopBuyerEntity entity) {
-        return entity.hasCustomName() && entity == this.entityRenderDispatcher.crosshairPickEntity;
+        return super.shouldShowName(entity) && entity == this.entityRenderDispatcher.crosshairPickEntity;
     }
 }

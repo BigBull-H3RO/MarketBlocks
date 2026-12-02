@@ -6,6 +6,7 @@ import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.notification.PendingNotificationsSavedData;
 import de.bigbull.marketblocks.feature.trader.ShopBuyerSpawner;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
+import de.bigbull.marketblocks.feature.trader.network.TeleportRequestPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -40,6 +41,8 @@ public final class MarketBlocksLifecycleEvents {
     public static void handleServerStop(ServerStoppingEvent event) {
         MarketplaceManager.get().shutdown();
         ShopBuyerSpawner.clearAll();
+        TraderEconomyManager.get().clearCache();
+        TeleportRequestPacket.clearCooldowns();
     }
 
     @SubscribeEvent

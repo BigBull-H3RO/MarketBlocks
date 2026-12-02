@@ -51,20 +51,33 @@ public class FindShopGoal extends Goal {
         ShopDirectorySavedData data = ShopDirectorySavedData.get(serverLevel);
         boolean allowAdminShops = TraderConfig.ALLOW_ADMIN_SHOPS.get();
 
-        List<ShopDirectorySavedData.ShopEntry> candidates = new ArrayList<>();
+        record ShopCandidate(ShopDirectorySavedData.ShopEntry entry, boolean hasOffer) {
+        }
+
+        List<ShopCandidate> candidates = new ArrayList<>();
         for (ShopDirectorySavedData.ShopEntry shop : data.getShops()) {
             if (!allowAdminShops && shop.isAdminShop()) {
                 continue;
             }
             GlobalPos globalPos = shop.pos();
-            if (globalPos.dimension() != serverLevel.dimension()) {
+            if (!globalPos.dimension().equals(serverLevel.dimension())) {
                 continue;
             }
             BlockPos pos = globalPos.pos();
             if (!pos.closerToCenterThan(entity.position(), searchRadius) || entity.hasVisited(pos)) {
                 continue;
             }
-            candidates.add(shop);
+
+            if (serverLevel.isLoaded(pos)) {
+                BlockEntity be = serverLevel.getBlockEntity(pos);
+                if (be instanceof SingleOfferShopBlockEntity shopBlock) {
+                    if (!shopBlock.getGeneralSettings().isClosed()) {
+                        candidates.add(new ShopCandidate(shop, shopBlock.hasOffer()));
+                    }
+                }
+            } else if (!shop.isClosed()) {
+                candidates.add(new ShopCandidate(shop, true));
+            }
         }
 
         if (candidates.isEmpty() && entity.getVisitedShopCount() > 0) {
@@ -76,30 +89,9 @@ public class FindShopGoal extends Goal {
         List<ShopDirectorySavedData.ShopEntry> regularDeals = new ArrayList<>();
         List<ShopDirectorySavedData.ShopEntry> windowCandidates = new ArrayList<>();
 
-        for (ShopDirectorySavedData.ShopEntry shop : candidates) {
-            BlockPos pos = shop.pos().pos();
-            boolean hasOffer;
-
-            if (serverLevel.isLoaded(pos)) {
-                BlockEntity be = serverLevel.getBlockEntity(pos);
-                if (be instanceof SingleOfferShopBlockEntity shopBlock) {
-                    if (shopBlock.getGeneralSettings().isClosed()) {
-                        continue;
-                    }
-                    hasOffer = shopBlock.hasOffer();
-                } else if (be == null) {
-                    continue;
-                } else {
-                    hasOffer = true;
-                }
-            } else {
-                if (shop.isClosed()) {
-                    continue;
-                }
-                hasOffer = true;
-            }
-
-            if (!hasOffer || shop.isOutOfStock() || shop.isOutputFull()) {
+        for (ShopCandidate candidate : candidates) {
+            ShopDirectorySavedData.ShopEntry shop = candidate.entry();
+            if (!candidate.hasOffer() || shop.isOutOfStock() || shop.isOutputFull()) {
                 windowCandidates.add(shop);
                 continue;
             }
@@ -125,9 +117,12 @@ public class FindShopGoal extends Goal {
             pickRandomTarget(regularDeals);
             return true;
         }
-        if (!windowCandidates.isEmpty() && entity.getRandom().nextInt(100) < WINDOW_SHOPPING_CHANCE) {
-            pickRandomTarget(windowCandidates);
-            return true;
+        if (!windowCandidates.isEmpty()) {
+            if (entity.getRandom().nextInt(100) < WINDOW_SHOPPING_CHANCE) {
+                pickRandomTarget(windowCandidates);
+                return true;
+            }
+            entity.delayNextShopSearch(serverLevel.getGameTime(), 200);
         }
 
         return false;

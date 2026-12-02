@@ -34,6 +34,9 @@ public record OfferStatusPacket(BlockPos pos, boolean hasOffer) implements Custo
 
     public static void handle(OfferStatusPacket packet, PacketContext context) {
         context.enqueueWork(() -> {
+            if (context.player() == null || context.player().level() == null) {
+                return;
+            }
             Level level = context.player().level();
             if (level.getBlockEntity(packet.pos()) instanceof SingleOfferShopBlockEntity shopEntity) {
                 shopEntity.setHasOfferClient(packet.hasOffer());
