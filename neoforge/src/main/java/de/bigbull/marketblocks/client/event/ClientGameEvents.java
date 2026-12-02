@@ -1,6 +1,8 @@
 package de.bigbull.marketblocks.client.event;
 
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 
 import de.bigbull.marketblocks.network.NetworkHandler;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceOpenRequestPacket;
@@ -43,7 +45,8 @@ public final class ClientGameEvents {
     @SubscribeEvent
     public static void onClientLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         TomlConfigManager.onClientDisconnect();
-        de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState.reset();
+        MarketplaceClientState.reset();
+        JourneyMapCompat.clearMarkers();
     }
 
     @SubscribeEvent

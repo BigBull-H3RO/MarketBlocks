@@ -17,6 +17,7 @@ import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSyncPacket
 import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
 import de.bigbull.marketblocks.network.NetworkHandler;
 import de.bigbull.marketblocks.platform.Services;
+import de.bigbull.marketblocks.util.NameValidator;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
@@ -68,7 +69,7 @@ public final class MarketplaceManager {
     private static final int AUTO_SAVE_TICKS = 20 * 60;
     private static final int RUNTIME_UPKEEP_INTERVAL_TICKS = 20;
     private static final double MIN_DECAY_DELTA = 1e-4;
-    public static final int MAX_PAGE_NAME_LENGTH = 64;
+    public static final int MAX_PAGE_NAME_LENGTH = NameValidator.MAX_PAGE_NAME_LENGTH;
     public static final int MAX_PAGES = 100;
     public static final int MAX_OFFERS_PER_PAGE = 50;
 

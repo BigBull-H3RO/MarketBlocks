@@ -2,8 +2,10 @@ package de.bigbull.marketblocks.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.client.screen.MarketplaceScreen;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 import de.bigbull.marketblocks.feature.marketplace.network.LinkedBlocksSyncPacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceOpenRequestPacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSyncPacket;
@@ -121,7 +123,8 @@ public class MarketBlocksClient implements ClientModInitializer {
 
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             TomlConfigManager.onClientDisconnect();
-            de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState.reset();
+            MarketplaceClientState.reset();
+            JourneyMapCompat.clearMarkers();
         });
     }
 

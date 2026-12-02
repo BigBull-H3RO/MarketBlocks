@@ -28,25 +28,33 @@ public class CommonItemStackHandler implements ICommonItemHandler {
     @Override
     public void setStackInSlot(int slot, ItemStack stack) {
         validateSlotIndex(slot);
-        stacks.set(slot, stack);
+        stacks.set(slot, stack == null ? ItemStack.EMPTY : stack);
         onContentsChanged(slot);
     }
 
     @Override
     public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-        if (stack.isEmpty()) return ItemStack.EMPTY;
-        if (!isItemValid(slot, stack)) return stack;
-
+        if (stack == null || stack.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
         validateSlotIndex(slot);
+        if (!isItemValid(slot, stack)) {
+            return stack;
+        }
+
         ItemStack existing = stacks.get(slot);
         int limit = getStackLimit(slot, stack);
+        if (limit <= 0) {
+            return stack;
+        }
 
         if (existing.isEmpty()) {
+            int toInsert = Math.min(stack.getCount(), limit);
             if (!simulate) {
-                stacks.set(slot, stack.copyWithCount(Math.min(stack.getCount(), limit)));
+                stacks.set(slot, stack.copyWithCount(toInsert));
                 onContentsChanged(slot);
             }
-            return stack.getCount() > limit ? stack.copyWithCount(stack.getCount() - limit) : ItemStack.EMPTY;
+            return stack.getCount() > toInsert ? stack.copyWithCount(stack.getCount() - toInsert) : ItemStack.EMPTY;
         }
 
         if (!ItemStack.isSameItemSameComponents(existing, stack)) {
@@ -54,7 +62,9 @@ public class CommonItemStackHandler implements ICommonItemHandler {
         }
 
         int available = limit - existing.getCount();
-        if (available <= 0) return stack;
+        if (available <= 0) {
+            return stack;
+        }
 
         int toInsert = Math.min(stack.getCount(), available);
         if (!simulate) {
@@ -67,11 +77,15 @@ public class CommonItemStackHandler implements ICommonItemHandler {
 
     @Override
     public ItemStack extractItem(int slot, int amount, boolean simulate) {
-        if (amount <= 0) return ItemStack.EMPTY;
+        if (amount <= 0) {
+            return ItemStack.EMPTY;
+        }
         validateSlotIndex(slot);
 
         ItemStack existing = stacks.get(slot);
-        if (existing.isEmpty()) return ItemStack.EMPTY;
+        if (existing.isEmpty()) {
+            return ItemStack.EMPTY;
+        }
 
         int toExtract = Math.min(amount, existing.getCount());
         ItemStack extracted = existing.copyWithCount(toExtract);
@@ -90,6 +104,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
 
     @Override
     public int getSlotLimit(int slot) {
+        validateSlotIndex(slot);
         return 64;
     }
 
@@ -107,7 +122,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
 
     protected void validateSlotIndex(int slot) {
         if (slot < 0 || slot >= stacks.size()) {
-            throw new RuntimeException("Slot " + slot + " not in valid range - [0," + stacks.size() + ")");
+            throw new IndexOutOfBoundsException("Slot " + slot + " not in valid range - [0," + stacks.size() + ")");
         }
     }
 
@@ -127,7 +142,6 @@ public class CommonItemStackHandler implements ICommonItemHandler {
     }
 
     public void deserializeNBT(HolderLookup.Provider registries, CompoundTag nbt) {
-        setSize(nbt.contains("Size", Tag.TAG_INT) ? nbt.getInt("Size") : stacks.size());
         for (int i = 0; i < stacks.size(); i++) {
             stacks.set(i, ItemStack.EMPTY);
         }
@@ -139,14 +153,5 @@ public class CommonItemStackHandler implements ICommonItemHandler {
                 ItemStack.parse(registries, itemTags).ifPresent(stack -> stacks.set(slot, stack));
             }
         }
-        onLoad();
-    }
-
-    public void setSize(int size) {
-        while (stacks.size() < size) stacks.add(ItemStack.EMPTY);
-        while (stacks.size() > size) stacks.remove(stacks.size() - 1);
-    }
-
-    protected void onLoad() {
     }
 }

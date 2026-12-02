@@ -10,6 +10,7 @@ import de.bigbull.marketblocks.feature.singleoffer.network.SwitchTabPacket;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.singleoffer.menu.ShopMenu;
 import de.bigbull.marketblocks.feature.singleoffer.menu.ShopTab;
+import de.bigbull.marketblocks.client.gui.GuiExtraAreaProvider;
 import de.bigbull.marketblocks.client.gui.IconButton;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.WidgetSprites;
@@ -26,7 +27,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
  * Base container screen providing shared side-tab navigation for single-offer shops.
  */
 public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerMenu>
-        extends AbstractContainerScreen<T> {
+        extends AbstractContainerScreen<T> implements GuiExtraAreaProvider {
 
     public int getGuiLeft() {
         return this.leftPos;
@@ -143,6 +144,7 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
         return super.mouseClicked(mouseX, mouseY, button);
     }
 
+    @Override
     public List<Rect2i> getExtraAreas() {
         if (sideTabs.isEmpty()) {
             return Collections.emptyList();

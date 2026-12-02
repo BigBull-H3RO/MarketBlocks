@@ -522,12 +522,6 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         public boolean isActive() {
             return isTab(tab);
         }
-
-        @Override
-        public void setChanged() {
-            super.setChanged();
-            this.getItemHandler().setStackInSlot(this.getSlotIndex(), this.getItem());
-        }
     }
 
     private class GatedSlot extends BaseSlot {

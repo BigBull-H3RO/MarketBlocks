@@ -1,5 +1,6 @@
 package de.bigbull.marketblocks.feature.singleoffer.entity;
 
+import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
@@ -794,7 +795,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         if (be.needsPostLoadInit) {
             be.needsPostLoadInit = false;
             if (level.isClientSide) {
-                de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat.addShopMarker(be);
+                JourneyMapCompat.addShopMarker(be);
                 return;
             } else {
                 if (state.is(RegistriesInit.TRADE_STAND_BLOCK.get())) {
@@ -846,7 +847,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     public void setRemoved() {
         offerManager.flushPendingPurchaseNotification();
         if (level != null && level.isClientSide()) {
-            de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat.removeShopMarker(worldPosition);
+            JourneyMapCompat.removeShopMarker(GlobalPos.of(level.dimension(), worldPosition));
         }
         super.setRemoved();
         invalidateAdjacentCapabilities();
@@ -893,6 +894,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         if (level != null && level.isClientSide) {
             updateOfferSlot();
             visualManager.refreshPaymentFeedbackSnapshot(paymentHandler);
+            JourneyMapCompat.addShopMarker(this);
         }
     }
 
@@ -1012,6 +1014,9 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
         updateOfferSlot();
         visualManager.refreshPaymentFeedbackSnapshot(paymentHandler);
+        if (level != null && level.isClientSide) {
+            JourneyMapCompat.addShopMarker(this);
+        }
     }
 
     @Override

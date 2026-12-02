@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.feature.marketplace.client.screen;
 
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.client.gui.GuiExtraAreaProvider;
 import de.bigbull.marketblocks.client.gui.IconButton;
 import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
@@ -42,7 +43,7 @@ import java.util.function.Consumer;
 /**
  * Main container screen for the blockless marketplace.
  */
-public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> {
+public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> implements GuiExtraAreaProvider {
     private static final ResourceLocation BACKGROUND_TEXTURE = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID,
             "textures/gui/marketplace.png");
     private static final int RIGHT_SIDE_GAP = 2;
@@ -676,6 +677,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    @Override
     public List<Rect2i> getExtraAreas() {
         List<Rect2i> areas = new ArrayList<>();
         areas.addAll(this.pageSidebar.getExtraAreas(this.leftPos, this.height));
