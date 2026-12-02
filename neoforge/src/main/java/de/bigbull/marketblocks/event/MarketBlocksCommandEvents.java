@@ -5,9 +5,6 @@ import de.bigbull.marketblocks.network.NetworkHandler;
 
 import de.bigbull.marketblocks.Constants;
 
-import java.util.Locale;
-import java.util.Map;
-
 import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -18,14 +15,12 @@ import de.bigbull.marketblocks.core.command.MarketplaceAdminCommand;
 import de.bigbull.marketblocks.core.command.ShopSearchCommand;
 import de.bigbull.marketblocks.core.command.ShopStatsCommand;
 import de.bigbull.marketblocks.core.config.Config;
-import de.bigbull.marketblocks.core.data.MarketplaceLinkSavedData;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.GlobalPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.core.registries.Registries;
@@ -49,32 +44,6 @@ public final class MarketBlocksCommandEvents {
         private MarketBlocksCommandEvents() {
         }
 
-        private static final com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> LINK_SUGGESTIONS = (
-                        context, builder) -> {
-                String input = builder.getRemainingLowerCase();
-                for (Map.Entry<GlobalPos, MarketplaceLinkSavedData.LinkInfo> entry : MarketplaceLinkSavedData
-                                .get(context.getSource().getLevel()).getLinkedBlocks()
-                                .entrySet()) {
-                        String name = entry.getValue().name;
-                        if (name != null && !name.isEmpty()) {
-                                if (name.toLowerCase(Locale.ROOT).startsWith(input)) {
-                                        if (name.contains(" ")) {
-                                                builder.suggest("\"" + name + "\"");
-                                        } else {
-                                                builder.suggest(name);
-                                        }
-                                }
-                        } else {
-                                BlockPos pos = entry.getKey().pos();
-                                String coordName = pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
-                                if (coordName.startsWith(input)) {
-                                        builder.suggest(coordName);
-                                }
-                        }
-                }
-                return builder.buildFuture();
-        };
-
         @SubscribeEvent
         public static void registerCommands(RegisterCommandsEvent event) {
                 var buildContext = event.getBuildContext();
@@ -92,7 +61,7 @@ public final class MarketBlocksCommandEvents {
                                                                         MarketplaceManager.get().openShop(player);
                                                                         return 1;
                                                                 }))
-                                                .then(MarketplaceAdminCommand.build(LINK_SUGGESTIONS))
+                                                .then(MarketplaceAdminCommand.build())
                                                 .then(Commands.literal("internal")
                                                                 .requires(source -> source
                                                                                 .getEntity() instanceof ServerPlayer)

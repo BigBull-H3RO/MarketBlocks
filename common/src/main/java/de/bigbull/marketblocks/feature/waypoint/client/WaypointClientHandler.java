@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.feature.waypoint.client;
 
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
 import de.bigbull.marketblocks.platform.Services;
 import net.minecraft.ChatFormatting;
@@ -22,7 +23,8 @@ public final class WaypointClientHandler {
         BlockPos pos = new BlockPos(packet.x(), packet.y(), packet.z());
 
         boolean hasJourneyMap = Services.PLATFORM.isModLoaded("journeymap");
-        boolean hasXaero = Services.PLATFORM.isModLoaded("xaerominimap") || Services.PLATFORM.isModLoaded("xaeroworldmap");
+        boolean hasXaero = Config.ENABLE_XAEROS_COMPAT.get()
+                && (Services.PLATFORM.isModLoaded("xaerominimap") || Services.PLATFORM.isModLoaded("xaeroworldmap"));
         boolean handled = false;
 
         if (hasJourneyMap && JourneyMapCompat.createWaypoint(name, pos, packet.dim())) {

@@ -8,7 +8,6 @@ import de.bigbull.marketblocks.feature.singleoffer.settings.IoRedstoneControl;
 import de.bigbull.marketblocks.feature.visual.npc.VillagerVisualProfession;
 
 public class MarketCrateConfig {
-    public static final TomlConfigBuilder BUILDER = new TomlConfigBuilder();
     public static final TomlConfigSpec SPEC;
 
     public static final TomlConfigValue.BooleanValue MARKETCRATE_DEFAULT_EMIT_REDSTONE;
@@ -43,99 +42,65 @@ public class MarketCrateConfig {
     public static final TomlConfigValue.BooleanValue MARKETCRATE_DEFAULT_NOTIFY_CO_OWNERS;
 
     static {
-        BUILDER.push("General");
-        MARKETCRATE_DEFAULT_EMIT_REDSTONE = BUILDER
-                .comment("Emit redstone signal when a trade occurs (Default: false)")
-                .define("emitRedstone", false);
-        MARKETCRATE_DEFAULT_PURCHASE_SOUND = BUILDER
-                .comment("Play sound upon successful trade (Default: true)")
-                .define("purchaseSound", true);
-        MARKETCRATE_DEFAULT_IS_CLOSED = BUILDER
-                .comment("Whether newly placed Market Crates start as closed (Default: false)")
-                .define("isClosed", false);
-        BUILDER.pop();
+        TomlConfigBuilder builder = new TomlConfigBuilder();
 
-        BUILDER.push("Villager");
-        MARKETCRATE_DEFAULT_VILLAGER_NPC_ENABLED = BUILDER
-                .comment("Show visual NPC by default (Default: false)")
-                .define("enabled", false);
-        MARKETCRATE_DEFAULT_VILLAGER_PROFESSION = BUILDER
-                .comment("Default profession of the visual NPC")
-                .defineEnum("profession", VillagerVisualProfession.NONE);
-        MARKETCRATE_DEFAULT_PURCHASE_PARTICLES = BUILDER
-                .comment("Spawn happy villager particles upon trade (Default: true)")
-                .define("purchaseParticles", true);
-        MARKETCRATE_DEFAULT_PURCHASE_SOUNDS = BUILDER
-                .comment("Play villager trade sound upon purchase (Default: true)")
-                .define("purchaseSounds", true);
-        MARKETCRATE_DEFAULT_PAYMENT_SLOT_SOUNDS = BUILDER
-                .comment("Play villager ambient sounds when payment slots change (Default: false)")
-                .define("paymentSlotSounds", false);
-        MARKETCRATE_DEFAULT_USE_PLAYER_SKIN = BUILDER
-                .comment("Use the owner's player skin for the visual NPC (Default: false)")
-                .define("usePlayerSkin", false);
-        BUILDER.pop();
+        var general = ShopDefaultConfigHelper.defineGeneral(builder, "Market Crates");
+        MARKETCRATE_DEFAULT_EMIT_REDSTONE = general.emitRedstone();
+        MARKETCRATE_DEFAULT_PURCHASE_SOUND = general.purchaseSound();
+        MARKETCRATE_DEFAULT_IS_CLOSED = general.isClosed();
 
-        BUILDER.push("Visuals");
-        MARKETCRATE_DEFAULT_ITEM_VISIBLE = BUILDER
+        var villager = ShopDefaultConfigHelper.defineVillager(builder);
+        MARKETCRATE_DEFAULT_VILLAGER_NPC_ENABLED = villager.enabled();
+        MARKETCRATE_DEFAULT_VILLAGER_PROFESSION = villager.profession();
+        MARKETCRATE_DEFAULT_PURCHASE_PARTICLES = villager.purchaseParticles();
+        MARKETCRATE_DEFAULT_PURCHASE_SOUNDS = villager.purchaseSounds();
+        MARKETCRATE_DEFAULT_PAYMENT_SLOT_SOUNDS = villager.paymentSlotSounds();
+        MARKETCRATE_DEFAULT_USE_PLAYER_SKIN = villager.usePlayerSkin();
+
+        builder.push("Visuals");
+        MARKETCRATE_DEFAULT_ITEM_VISIBLE = builder
                 .comment("Display items in the crate (Default: true)")
                 .define("visible", true);
-        MARKETCRATE_DEFAULT_ITEM_FULLBRIGHT = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_FULLBRIGHT = builder
                 .comment("Render item with full brightness (Default: false)")
                 .define("fullbright", false);
-        MARKETCRATE_DEFAULT_ITEM_SCALE = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_SCALE = builder
                 .comment("Scale of items inside the crate (Default: 1.0)")
-                .defineInRange("scale", 1.0, 0.25, 1.5);
-        MARKETCRATE_DEFAULT_ITEM_COUNT = BUILDER
+                .defineInRange("scale", 1.0, 0.5, 1.5);
+        MARKETCRATE_DEFAULT_ITEM_COUNT = builder
                 .comment("Number of rendered items inside the crate (Default: 1)")
-                .defineInRange("itemCount", 1, 1, 96);
-        MARKETCRATE_DEFAULT_ITEM_LAYOUT_MODE = BUILDER
-                .comment("Layout mode for items inside the crate (STACKED, GRID, CIRCLE, RANDOM)")
+                .defineInRange("itemCount", 1, 1, 99);
+        MARKETCRATE_DEFAULT_ITEM_LAYOUT_MODE = builder
+                .comment("Layout mode for items inside the crate (SCATTERED, STACKED)")
                 .defineEnum("layoutMode", CrateLayoutMode.STACKED);
-        MARKETCRATE_DEFAULT_ITEM_DYNAMIC_FILL = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_DYNAMIC_FILL = builder
                 .comment("Dynamically scale rendered item count based on remaining stock (Default: false)")
                 .define("dynamicFill", false);
-        MARKETCRATE_DEFAULT_ITEM_ROTATION = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_ROTATION = builder
                 .comment("Base rotation angle in degrees (Default: 0.0)")
                 .defineInRange("rotation", 0.0, 0.0, 360.0);
-        MARKETCRATE_DEFAULT_ITEM_SPACING_XZ = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_SPACING_XZ = builder
                 .comment("Horizontal spacing between items (Default: 0.0)")
                 .defineInRange("spacingXZ", 0.0, -0.5, 0.5);
-        MARKETCRATE_DEFAULT_ITEM_SPACING_Y = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_SPACING_Y = builder
                 .comment("Vertical spacing between item layers (Default: 0.0)")
                 .defineInRange("spacingY", 0.0, 0.0, 2.0);
-        MARKETCRATE_DEFAULT_ITEM_CHAOS_ROTATION = BUILDER
+        MARKETCRATE_DEFAULT_ITEM_CHAOS_ROTATION = builder
                 .comment("Random jitter / chaos rotation amount (Default: 0.0)")
                 .defineInRange("chaosRotation", 0.0, 0.0, 1.0);
-        BUILDER.pop();
+        builder.pop();
 
-        BUILDER.push("IO");
-        MARKETCRATE_DEFAULT_REDSTONE_CONTROL = BUILDER
-                .comment("Redstone control mode for chest IO (IGNORED, LOW, HIGH)")
-                .defineEnum("redstoneControl", IoRedstoneControl.IGNORED);
-        MARKETCRATE_DEFAULT_ALLOW_IO = BUILDER
-                .comment("Allow chest IO interactions (Default: false)")
-                .define("allowIo", false);
-        MARKETCRATE_DEFAULT_AUTO_IO = BUILDER
-                .comment("Automatically pull/push items periodically (Default: false)")
-                .define("autoIo", false);
-        BUILDER.pop();
+        var io = ShopDefaultConfigHelper.defineIo(builder);
+        MARKETCRATE_DEFAULT_REDSTONE_CONTROL = io.redstoneControl();
+        MARKETCRATE_DEFAULT_ALLOW_IO = io.allowIo();
+        MARKETCRATE_DEFAULT_AUTO_IO = io.autoIo();
 
-        BUILDER.push("Notifications");
-        MARKETCRATE_DEFAULT_NOTIFY_PURCHASE = BUILDER
-                .comment("Notify owner upon purchase (Default: true)")
-                .define("notifyPurchase", true);
-        MARKETCRATE_DEFAULT_NOTIFY_OUT_OF_STOCK = BUILDER
-                .comment("Notify owner when stock is empty (Default: true)")
-                .define("notifyOutOfStock", true);
-        MARKETCRATE_DEFAULT_NOTIFY_OUTPUT_FULL = BUILDER
-                .comment("Notify owner when output inventory is full (Default: true)")
-                .define("notifyOutputFull", true);
-        MARKETCRATE_DEFAULT_NOTIFY_CO_OWNERS = BUILDER
-                .comment("Send notifications to co-owners as well (Default: false)")
-                .define("notifyCoOwners", false);
-        BUILDER.pop();
+        var notifications = ShopDefaultConfigHelper.defineNotifications(builder);
+        MARKETCRATE_DEFAULT_NOTIFY_PURCHASE = notifications.notifyPurchase();
+        MARKETCRATE_DEFAULT_NOTIFY_OUT_OF_STOCK = notifications.notifyOutOfStock();
+        MARKETCRATE_DEFAULT_NOTIFY_OUTPUT_FULL = notifications.notifyOutputFull();
+        MARKETCRATE_DEFAULT_NOTIFY_CO_OWNERS = notifications.notifyCoOwners();
 
-        SPEC = BUILDER.build();
+        SPEC = builder.build();
     }
 }

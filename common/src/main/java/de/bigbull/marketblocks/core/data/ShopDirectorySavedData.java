@@ -1,44 +1,56 @@
 package de.bigbull.marketblocks.core.data;
 
-import net.minecraft.core.HolderLookup;
-
+import de.bigbull.marketblocks.core.config.Config;
+import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.saveddata.SavedData;
 
-import java.util.List;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
-import net.minecraft.world.item.ItemStack;
-import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
-
-import java.util.Random;
-import net.minecraft.network.chat.Component;
-import de.bigbull.marketblocks.core.config.Config;
-
 /**
- * Maintains a global registry of all placed single-offer shops (Trade Stands, Market Crates) across the server.
- * This is used for commands (like /marketblocks list) and other global lookup features.
- * Uses a LinkedHashMap for O(1) lookups by position while preserving insertion order.
+ * Maintains a global registry of placed single-offer shops across all dimensions.
  */
 public class ShopDirectorySavedData extends SavedData {
     private static final String DATA_NAME = "marketblocks_shop_directory";
-
-    private final Map<GlobalPos, ShopEntry> shopsByPos = new LinkedHashMap<>();
+    private static final SavedData.Factory<ShopDirectorySavedData> FACTORY =
+            new SavedData.Factory<>(ShopDirectorySavedData::new, ShopDirectorySavedData::load, null);
     private static final Random RANDOM = new Random();
 
-    public record ShopEntry(GlobalPos pos, UUID ownerUUID, String ownerName, String shopName, String shopId, boolean isClosed, ShopCategory shopCategory, ItemStack payment1, ItemStack payment2, ItemStack result, int totalSales, boolean isAdminShop, boolean isMarketCrate, boolean hasShowcase, boolean isOutOfStock, boolean isOutputFull) {}
+    private final Map<GlobalPos, ShopEntry> shopsByPos = new LinkedHashMap<>();
+
+    public record ShopEntry(
+            GlobalPos pos,
+            UUID ownerUUID,
+            String ownerName,
+            String shopName,
+            String shopId,
+            boolean isClosed,
+            ShopCategory shopCategory,
+            ItemStack payment1,
+            ItemStack payment2,
+            ItemStack result,
+            int totalSales,
+            boolean isAdminShop,
+            boolean isOutOfStock,
+            boolean isOutputFull) {
+    }
 
     public static ShopDirectorySavedData get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(ShopDirectorySavedData::new, ShopDirectorySavedData::load, null),
-                DATA_NAME
-        );
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
     public List<ShopEntry> getShops() {
@@ -46,7 +58,9 @@ public class ShopDirectorySavedData extends SavedData {
     }
 
     public ShopEntry getShopById(String shopId) {
-        if (shopId == null) return null;
+        if (shopId == null) {
+            return null;
+        }
         for (ShopEntry s : shopsByPos.values()) {
             if (shopId.equals(s.shopId())) {
                 return s;
@@ -56,18 +70,43 @@ public class ShopDirectorySavedData extends SavedData {
     }
 
     private String generateUniqueShopId() {
-        String id;
-        boolean unique;
-        do {
-            int num = RANDOM.nextInt(0x10000); // 0 to 65535
-            id = String.format("%04X", num);
-            String finalId = id;
-            unique = shopsByPos.values().stream().noneMatch(s -> finalId.equals(s.shopId()));
-        } while (!unique);
-        return id;
+        Set<String> usedIds = new HashSet<>(shopsByPos.size());
+        for (ShopEntry entry : shopsByPos.values()) {
+            if (entry.shopId() != null) {
+                usedIds.add(entry.shopId());
+            }
+        }
+
+        for (int attempt = 0; attempt < 256; attempt++) {
+            String candidate = String.format("%04X", RANDOM.nextInt(0x10000));
+            if (!usedIds.contains(candidate)) {
+                return candidate;
+            }
+        }
+        for (int num = 0; num < 0x10000; num++) {
+            String candidate = String.format("%04X", num);
+            if (!usedIds.contains(candidate)) {
+                return candidate;
+            }
+        }
+        return UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
-    public String registerOrUpdateShop(GlobalPos pos, UUID ownerUUID, String ownerName, String shopName, boolean isClosed, ShopCategory shopCategory, ItemStack payment1, ItemStack payment2, ItemStack result, int totalSales, boolean isAdminShop, boolean isMarketCrate, boolean hasShowcase, boolean isOutOfStock, boolean isOutputFull, String preferredShopId) {
+    public String registerOrUpdateShop(
+            GlobalPos pos,
+            UUID ownerUUID,
+            String ownerName,
+            String shopName,
+            boolean isClosed,
+            ShopCategory shopCategory,
+            ItemStack payment1,
+            ItemStack payment2,
+            ItemStack result,
+            int totalSales,
+            boolean isAdminShop,
+            boolean isOutOfStock,
+            boolean isOutputFull,
+            String preferredShopId) {
         ShopEntry existing = shopsByPos.get(pos);
         String shopId;
         if (existing != null && existing.shopId() != null && !existing.shopId().isEmpty()) {
@@ -78,13 +117,27 @@ public class ShopDirectorySavedData extends SavedData {
             shopId = generateUniqueShopId();
         }
 
-        shopsByPos.put(pos, new ShopEntry(pos, ownerUUID, ownerName, shopName, shopId, isClosed, shopCategory, payment1, payment2, result, totalSales, isAdminShop, isMarketCrate, hasShowcase, isOutOfStock, isOutputFull));
+        shopsByPos.put(pos, new ShopEntry(
+                pos,
+                ownerUUID,
+                ownerName,
+                shopName,
+                shopId,
+                isClosed,
+                shopCategory,
+                copyStack(payment1),
+                copyStack(payment2),
+                copyStack(result),
+                totalSales,
+                isAdminShop,
+                isOutOfStock,
+                isOutputFull));
         setDirty();
         return shopId;
     }
 
-    public String registerOrUpdateShop(GlobalPos pos, UUID ownerUUID, String ownerName, String shopName, boolean isClosed, ShopCategory shopCategory, ItemStack payment1, ItemStack payment2, ItemStack result, int totalSales, boolean isAdminShop, boolean isMarketCrate, boolean hasShowcase, boolean isOutOfStock, boolean isOutputFull) {
-        return registerOrUpdateShop(pos, ownerUUID, ownerName, shopName, isClosed, shopCategory, payment1, payment2, result, totalSales, isAdminShop, isMarketCrate, hasShowcase, isOutOfStock, isOutputFull, null);
+    private static ItemStack copyStack(ItemStack stack) {
+        return stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
     }
 
     private boolean isShopIdAvailable(GlobalPos pos, String id) {
@@ -125,8 +178,6 @@ public class ShopDirectorySavedData extends SavedData {
             shopTag.putString("ShopCategory", entry.shopCategory() != null ? entry.shopCategory().getId() : ShopCategory.GENERAL.getId());
             shopTag.putInt("TotalSales", entry.totalSales());
             shopTag.putBoolean("IsAdminShop", entry.isAdminShop());
-            shopTag.putBoolean("IsMarketCrate", entry.isMarketCrate());
-            shopTag.putBoolean("HasShowcase", entry.hasShowcase());
             shopTag.putBoolean("IsOutOfStock", entry.isOutOfStock());
             shopTag.putBoolean("IsOutputFull", entry.isOutputFull());
 
@@ -148,7 +199,7 @@ public class ShopDirectorySavedData extends SavedData {
 
     public static ShopDirectorySavedData load(CompoundTag tag, HolderLookup.Provider registries) {
         ShopDirectorySavedData data = new ShopDirectorySavedData();
-        ListTag list = tag.getList("Shops", 10);
+        ListTag list = tag.getList("Shops", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag shopTag = list.getCompound(i);
             if (shopTag.contains("Pos")) {
@@ -156,12 +207,17 @@ public class ShopDirectorySavedData extends SavedData {
                     UUID ownerUUID = shopTag.contains("OwnerUUID") ? shopTag.getUUID("OwnerUUID") : null;
                     String ownerName = shopTag.getString("OwnerName");
                     String shopName = shopTag.getString("ShopName");
-                    String shopId = shopTag.contains("ShopId") && !shopTag.getString("ShopId").isEmpty() ? shopTag.getString("ShopId") : data.generateUniqueShopId();
+                    String rawShopId = shopTag.getString("ShopId");
+                    String shopId;
+                    if (!rawShopId.isEmpty()) {
+                        shopId = rawShopId;
+                    } else {
+                        shopId = data.generateUniqueShopId();
+                        data.setDirty();
+                    }
                     boolean isClosed = shopTag.getBoolean("IsClosed");
                     ShopCategory shopCategory = shopTag.contains("ShopCategory") ? ShopCategory.fromId(shopTag.getString("ShopCategory")) : ShopCategory.GENERAL;
                     boolean isAdminShop = shopTag.getBoolean("IsAdminShop");
-                    boolean isMarketCrate = shopTag.getBoolean("IsMarketCrate");
-                    boolean hasShowcase = shopTag.getBoolean("HasShowcase");
                     boolean isOutOfStock = shopTag.getBoolean("IsOutOfStock");
                     boolean isOutputFull = shopTag.getBoolean("IsOutputFull");
 
@@ -170,11 +226,24 @@ public class ShopDirectorySavedData extends SavedData {
                     ItemStack result = shopTag.contains("Result") ? ItemStack.parseOptional(registries, shopTag.getCompound("Result")) : ItemStack.EMPTY;
                     int totalSales = shopTag.getInt("TotalSales");
 
-                    data.shopsByPos.put(pos, new ShopEntry(pos, ownerUUID, ownerName, shopName, shopId, isClosed, shopCategory, payment1, payment2, result, totalSales, isAdminShop, isMarketCrate, hasShowcase, isOutOfStock, isOutputFull));
+                    data.shopsByPos.put(pos, new ShopEntry(
+                            pos,
+                            ownerUUID,
+                            ownerName,
+                            shopName,
+                            shopId,
+                            isClosed,
+                            shopCategory,
+                            payment1,
+                            payment2,
+                            result,
+                            totalSales,
+                            isAdminShop,
+                            isOutOfStock,
+                            isOutputFull));
                 });
             }
         }
         return data;
     }
 }
-

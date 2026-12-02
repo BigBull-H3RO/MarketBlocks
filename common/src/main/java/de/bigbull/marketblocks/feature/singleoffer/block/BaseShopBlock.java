@@ -2,6 +2,7 @@ package de.bigbull.marketblocks.feature.singleoffer.block;
 
 import de.bigbull.marketblocks.platform.Services;
 
+import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.log.ShopTransactionLogSavedData;
@@ -60,6 +61,11 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
     }
 
     public abstract ShopRenderConfig getRenderConfig(BlockState state);
+
+    @Override
+    public float getExplosionResistance() {
+        return SingleOfferConfig.SHOP_BLAST_RESISTANCE.get().floatValue();
+    }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {

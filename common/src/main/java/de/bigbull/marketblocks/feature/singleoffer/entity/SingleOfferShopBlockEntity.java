@@ -295,9 +295,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         if (level instanceof ServerLevel serverLevel) {
             ShopDirectorySavedData data = ShopDirectorySavedData.get(serverLevel);
             GlobalPos globalPos = GlobalPos.of(serverLevel.dimension(), getBlockPos());
-            boolean isMarketCrate = this.getBlockState().is(RegistriesInit.MARKETCRATE_BLOCK.get());
-            boolean hasShowcase = this.getBlockState().hasProperty(TradeStandBlock.HAS_SHOWCASE) && this.getBlockState().getValue(TradeStandBlock.HAS_SHOWCASE);
-            
+
             boolean currentOutOfStock = hasOffer() && !isAdminShopEnabled() && !offerManager.hasResultItemInInput(false);
             boolean currentOutputFull = !isAdminShopEnabled() && settingsManager.isOutputFull();
             this.lastDirectoryOutOfStock = currentOutOfStock;
@@ -307,7 +305,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             String dirOwnerName = isAdminShopEnabled() ? "" : getOwnerName();
             this.shopId = data.registerOrUpdateShop(globalPos, dirOwnerUUID, dirOwnerName, getShopName(),
                     getGeneralSettings().isClosed(), settingsManager.getShopCategory(), getOfferPayment1(),
-                    getOfferPayment2(), getOfferResult(), totalSales, isAdminShopEnabled(), isMarketCrate, hasShowcase,
+                    getOfferPayment2(), getOfferResult(), totalSales, isAdminShopEnabled(),
                     currentOutOfStock, currentOutputFull, this.shopId);
             if (!Objects.equals(oldId, this.shopId)) {
                 setChanged();

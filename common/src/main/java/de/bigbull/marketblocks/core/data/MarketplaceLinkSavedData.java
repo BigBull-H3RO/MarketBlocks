@@ -1,34 +1,35 @@
 package de.bigbull.marketblocks.core.data;
 
-import java.util.Iterator;
+import de.bigbull.marketblocks.feature.marketplace.network.LinkedBlocksSyncPacket;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.MinecraftServer;
-
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
-import de.bigbull.marketblocks.network.NetworkHandler;
-import de.bigbull.marketblocks.feature.marketplace.network.LinkedBlocksSyncPacket;
-import java.util.ArrayList;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 
 /**
- * Manages the persistence of physical blocks that are linked to the Marketplace.
- * This allows players to click a physical block in the world to open the global Marketplace UI.
- * 
- * Data is stored globally in the overworld to ensure it persists regardless of the dimension it's accessed from.
+ * Stores blocks linked to open the global Marketplace across dimensions.
  */
 public class MarketplaceLinkSavedData extends SavedData {
+    private static final String DATA_NAME = "marketblocks_marketplace_links";
+    private static final SavedData.Factory<MarketplaceLinkSavedData> FACTORY =
+            new SavedData.Factory<>(MarketplaceLinkSavedData::new, MarketplaceLinkSavedData::load, null);
 
     public static class LinkInfo {
         public final GlobalPos blockPos;
@@ -49,10 +50,7 @@ public class MarketplaceLinkSavedData extends SavedData {
     private final Map<GlobalPos, LinkInfo> linkedBlocks = new HashMap<>();
 
     public static MarketplaceLinkSavedData get(ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(MarketplaceLinkSavedData::new, MarketplaceLinkSavedData::load, null),
-                "marketblocks_marketplace_links"
-        );
+        return level.getServer().overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
     public boolean isLinked(GlobalPos pos) {
@@ -80,7 +78,10 @@ public class MarketplaceLinkSavedData extends SavedData {
         return false;
     }
 
-    public int removeLinkByName(String name) {
+    public int removeLinkByName(String name, ResourceKey<Level> currentDimension) {
+        if (name == null || name.isEmpty()) {
+            return 0;
+        }
         int count = 0;
         Iterator<Map.Entry<GlobalPos, LinkInfo>> iterator = linkedBlocks.entrySet().iterator();
         while (iterator.hasNext()) {
@@ -88,8 +89,12 @@ public class MarketplaceLinkSavedData extends SavedData {
             String linkName = entry.getValue().name;
             BlockPos pos = entry.getKey().pos();
             String coordName = pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
+            String dimCoordName = entry.getKey().dimension().location() + "@" + coordName;
 
-            if (name.equals(linkName) || name.equals(coordName)) {
+            boolean matchesName = linkName != null && name.equals(linkName);
+            boolean matchesDimCoord = name.equals(dimCoordName);
+            boolean matchesLocalCoord = entry.getKey().dimension().equals(currentDimension) && name.equals(coordName);
+            if (matchesName || matchesDimCoord || matchesLocalCoord) {
                 iterator.remove();
                 count++;
             }
@@ -116,9 +121,7 @@ public class MarketplaceLinkSavedData extends SavedData {
         ListTag list = new ListTag();
         for (LinkInfo info : linkedBlocks.values()) {
             CompoundTag itemTag = new CompoundTag();
-            GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, info.blockPos).result().ifPresent(posTag -> {
-                itemTag.put("BlockPos", posTag);
-            });
+            GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, info.blockPos).result().ifPresent(posTag -> itemTag.put("BlockPos", posTag));
             if (info.name != null) {
                 itemTag.putString("Name", info.name);
             }
@@ -166,4 +169,3 @@ public class MarketplaceLinkSavedData extends SavedData {
         return data;
     }
 }
-
