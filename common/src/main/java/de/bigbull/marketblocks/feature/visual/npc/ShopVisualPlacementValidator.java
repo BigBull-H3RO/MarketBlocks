@@ -2,15 +2,14 @@ package de.bigbull.marketblocks.feature.visual.npc;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Validates the physical placement of visual NPCs behind shop blocks.
- * Ensures the NPC has a solid surface to stand on and enough vertical clearance.
+ * Validates whether a visual clerk NPC can stand behind a shop block.
  */
 public final class ShopVisualPlacementValidator {
     private ShopVisualPlacementValidator() {
@@ -64,5 +63,3 @@ public final class ShopVisualPlacementValidator {
         return level.noCollision(villagerSpace);
     }
 }
-
-

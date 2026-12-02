@@ -1,40 +1,38 @@
 package de.bigbull.marketblocks.feature.visual.render;
 
-import net.minecraft.client.player.RemotePlayer;
-import net.minecraft.network.chat.Component;
-
 import com.mojang.blaze3d.vertex.PoseStack;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.singleoffer.settings.VillagerSettings;
 import de.bigbull.marketblocks.feature.visual.npc.IVisualShopNPC;
 import de.bigbull.marketblocks.feature.visual.npc.ShopNpcAnimationState;
 import de.bigbull.marketblocks.feature.visual.npc.ShopVisualPlacementValidator;
-import de.bigbull.marketblocks.feature.singleoffer.settings.VillagerSettings;
 import de.bigbull.marketblocks.feature.visual.npc.VisualNpcAnimationEvent;
 import de.bigbull.marketblocks.feature.visual.npc.VisualNpcPlacement;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerData;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 
 /**
- * Client-side renderer for the visual NPC (Villager or custom player skin) associated with a shop.
- * Handles rendering the NPC model, spawn/despawn animations, head tracking, and particle effects.
+ * Client-side renderer for visual shop clerk NPCs.
  */
 public final class VisualShopNpcRenderer {
     private static final float SPAWN_DROP_START_Y = 80.0F;
-    private static final int SPAWN_FALL_SOUND_START_OFFSET_TICKS = 0;
     private static final float SPAWN_DROP_DURATION = 71.0F;
     private static final float SPAWN_BOUNCE_DURATION = 8.0F;
     private static final float DESPAWN_DURATION = 10.0F;
@@ -64,9 +62,17 @@ public final class VisualShopNpcRenderer {
         ShopNpcAnimationState state = getAnimationState(host);
         long now = level.getGameTime();
 
-        processAnimationEvents(host, settings, state, level, now);
-        processPurchaseEffects(host, settings, state, level, now);
-        processPaymentFeedbackEffects(host, settings, state, level, now);
+        VisualNpcPlacement[] cachedPlacement = new VisualNpcPlacement[1];
+        Supplier<VisualNpcPlacement> placementSupplier = () -> {
+            if (cachedPlacement[0] == null) {
+                cachedPlacement[0] = ShopVisualPlacementValidator.validate(level, host.getVisualShopPos(), host.getVisualFacing());
+            }
+            return cachedPlacement[0];
+        };
+
+        processAnimationEvents(host, settings, state, placementSupplier, level, now);
+        processPurchaseEffects(host, settings, state, placementSupplier, level, now);
+        processPaymentFeedbackEffects(host, settings, state, placementSupplier, level, now);
 
         boolean spawnActive = state.getSpawnAnimationStartTick() >= 0 && now - state.getSpawnAnimationStartTick() <= (long) (SPAWN_DROP_DURATION + SPAWN_BOUNCE_DURATION);
         boolean despawnActive = state.getDespawnAnimationStartTick() >= 0 && now - state.getDespawnAnimationStartTick() <= (long) DESPAWN_DURATION;
@@ -74,7 +80,7 @@ public final class VisualShopNpcRenderer {
             return;
         }
 
-        VisualNpcPlacement placement = ShopVisualPlacementValidator.validate(level, host.getVisualShopPos(), host.getVisualFacing());
+        VisualNpcPlacement placement = placementSupplier.get();
         if (!placement.canSpawn()) {
             return;
         }
@@ -83,7 +89,7 @@ public final class VisualShopNpcRenderer {
         Vec3 spawnPos = placement.spawnPos();
         if (spawnActive) {
             float age = (now - state.getSpawnAnimationStartTick()) + partialTick;
-            if (age < SPAWN_DROP_DURATION && age >= SPAWN_FALL_SOUND_START_OFFSET_TICKS && state.getLastSpawnWhooshTick() < 0) {
+            if (age < SPAWN_DROP_DURATION && state.getLastSpawnWhooshTick() < 0) {
                 level.playLocalSound(spawnPos.x, spawnPos.y + Math.max(animationYOffset, 2.0F), spawnPos.z,
                         RegistriesInit.VISUAL_NPC_FALL_SOUND.get(), SoundSource.BLOCKS, SPAWN_FALL_SOUND_VOLUME, SPAWN_FALL_SOUND_PITCH, false);
                 state.setLastSpawnWhooshTick(now);
@@ -94,6 +100,7 @@ public final class VisualShopNpcRenderer {
                     SoundEvents.SLIME_BLOCK_FALL, SoundSource.BLOCKS, SPAWN_BOUNCE_SOUND_VOLUME, SPAWN_BOUNCE_SOUND_PITCH, false);
             state.setSpawnLandSoundPlayed(true);
         }
+
         float bodyYaw = host.getVisualFacing().toYRot();
         LookTarget lookTarget = calculateLookTarget(level, spawnPos, now, partialTick, bodyYaw);
         float headYaw = state.smoothRenderYaw(lookTarget.yaw());
@@ -103,82 +110,66 @@ public final class VisualShopNpcRenderer {
         EntityRenderDispatcher dispatcher = Minecraft.getInstance().getEntityRenderDispatcher();
 
         if (settings.usePlayerSkin()) {
-            String skinName = settings.playerSkinName();
-            RemotePlayer player = state.getOrCreateRenderPlayer(level, skinName == null ? "" : skinName);
-            player.noCulling = true;
-            player.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-            player.setYRot(bodyYaw);
-            player.yBodyRot = bodyYaw;
-            player.yBodyRotO = bodyYaw;
-            player.setYHeadRot(headYaw);
-            player.yHeadRot = headYaw;
-            player.yHeadRotO = headYaw;
-            player.setXRot(headPitch);
-            player.xRotO = headPitch;
-            player.tickCount = (int) now;
-            if (!settings.npcName().isBlank()) {
-                player.setCustomNameVisible(true);
-                player.setCustomName(Component.literal(settings.npcName()));
-            } else {
-                player.setCustomNameVisible(false);
-                player.setCustomName(null);
+            RemotePlayer player = state.getOrCreateRenderPlayer(level, settings.playerSkinName());
+            if (player == null) {
+                return;
             }
-
+            boolean restoreShadow = Minecraft.getInstance().options.entityShadows().get();
             dispatcher.setRenderShadow(false);
-
-            dispatcher.render(
-                    player,
-                    spawnPos.x - shopPos.getX(),
-                    spawnPos.y - shopPos.getY() + animationYOffset,
-                    spawnPos.z - shopPos.getZ(),
-                    bodyYaw,
-                    partialTick,
-                    poseStack,
-                    bufferSource,
-                    packedLight
-            );
-
-            dispatcher.setRenderShadow(true);
+            try {
+                configureAndRenderEntity(player, dispatcher, settings, spawnPos, shopPos, animationYOffset,
+                        bodyYaw, headYaw, headPitch, now, partialTick, poseStack, bufferSource, packedLight);
+            } finally {
+                dispatcher.setRenderShadow(restoreShadow);
+            }
         } else {
             Villager villager = state.getOrCreateRenderVillager(level);
-            villager.noCulling = true;
-            VillagerData data = villager.getVillagerData().setProfession(settings.profession().toVillagerProfession());
-            villager.setVillagerData(data);
-            villager.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-            villager.setYRot(bodyYaw);
-            villager.yBodyRot = bodyYaw;
-            villager.yBodyRotO = bodyYaw;
-            villager.setYHeadRot(headYaw);
-            villager.yHeadRot = headYaw;
-            villager.yHeadRotO = headYaw;
-            villager.setXRot(headPitch);
-            villager.xRotO = headPitch;
-            villager.tickCount = (int) now;
-            if (!settings.npcName().isBlank()) {
-                villager.setCustomNameVisible(true);
-                villager.setCustomName(Component.literal(settings.npcName()));
-            } else {
-                villager.setCustomNameVisible(false);
-                villager.setCustomName(null);
-            }
-            dispatcher.render(
-                    villager,
-                    spawnPos.x - shopPos.getX(),
-                    spawnPos.y - shopPos.getY() + animationYOffset,
-                    spawnPos.z - shopPos.getZ(),
-                    bodyYaw,
-                    partialTick,
-                    poseStack,
-                    bufferSource,
-                    packedLight
-            );
+            villager.setVillagerData(villager.getVillagerData().setProfession(settings.profession().toVillagerProfession()));
+            configureAndRenderEntity(villager, dispatcher, settings, spawnPos, shopPos, animationYOffset,
+                    bodyYaw, headYaw, headPitch, now, partialTick, poseStack, bufferSource, packedLight);
         }
     }
 
-    private static void processAnimationEvents(IVisualShopNPC host, VillagerSettings settings, ShopNpcAnimationState state, Level level, long now) {
+    private static void configureAndRenderEntity(LivingEntity entity, EntityRenderDispatcher dispatcher, VillagerSettings settings,
+            Vec3 spawnPos, BlockPos shopPos, float animationYOffset, float bodyYaw, float headYaw, float headPitch,
+            long now, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
+        entity.noCulling = true;
+        entity.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+        entity.setYRot(bodyYaw);
+        entity.yBodyRot = bodyYaw;
+        entity.yBodyRotO = bodyYaw;
+        entity.setYHeadRot(headYaw);
+        entity.yHeadRot = headYaw;
+        entity.yHeadRotO = headYaw;
+        entity.setXRot(headPitch);
+        entity.xRotO = headPitch;
+        entity.tickCount = (int) now;
+        if (!settings.npcName().isBlank()) {
+            entity.setCustomNameVisible(true);
+            entity.setCustomName(Component.literal(settings.npcName()));
+        } else {
+            entity.setCustomNameVisible(false);
+            entity.setCustomName(null);
+        }
+
+        dispatcher.render(
+                entity,
+                spawnPos.x - shopPos.getX(),
+                spawnPos.y - shopPos.getY() + animationYOffset,
+                spawnPos.z - shopPos.getZ(),
+                bodyYaw,
+                partialTick,
+                poseStack,
+                bufferSource,
+                packedLight
+        );
+    }
+
+    private static void processAnimationEvents(IVisualShopNPC host, VillagerSettings settings, ShopNpcAnimationState state,
+            Supplier<VisualNpcPlacement> placementSupplier, Level level, long now) {
         int currentNonce = host.getVisualAnimationNonce();
         if (!state.isAnimationNonceInitialized()) {
-            state.primeAnimationNonce(currentNonce);
+            state.setLastAnimationNonce(currentNonce);
             return;
         }
 
@@ -192,7 +183,7 @@ public final class VisualShopNpcRenderer {
             return;
         }
 
-        VisualNpcPlacement placement = ShopVisualPlacementValidator.validate(level, host.getVisualShopPos(), host.getVisualFacing());
+        VisualNpcPlacement placement = placementSupplier.get();
         if (!placement.canSpawn()) {
             return;
         }
@@ -212,10 +203,11 @@ public final class VisualShopNpcRenderer {
         }
     }
 
-    private static void processPurchaseEffects(IVisualShopNPC host, VillagerSettings settings, ShopNpcAnimationState state, Level level, long now) {
+    private static void processPurchaseEffects(IVisualShopNPC host, VillagerSettings settings, ShopNpcAnimationState state,
+            Supplier<VisualNpcPlacement> placementSupplier, Level level, long now) {
         int currentCounter = host.getVisualPurchaseCounter();
         if (!state.isPurchaseCounterInitialized()) {
-            state.primePurchaseCounter(currentCounter);
+            state.setLastPurchaseCounter(currentCounter);
             return;
         }
 
@@ -223,7 +215,7 @@ public final class VisualShopNpcRenderer {
             return;
         }
 
-        VisualNpcPlacement placement = ShopVisualPlacementValidator.validate(level, host.getVisualShopPos(), host.getVisualFacing());
+        VisualNpcPlacement placement = placementSupplier.get();
         if (placement.canSpawn() && settings.npcEnabled()) {
             if (settings.purchaseParticlesEnabled()) {
                 for (int i = 0; i < 10; i++) {
@@ -246,13 +238,11 @@ public final class VisualShopNpcRenderer {
             if (settings.purchaseSoundsEnabled()) {
                 long elapsed = now - state.getLastPurchaseFeedbackTick();
                 long cooldown = state.getNextPurchaseSoundCooldownTicks();
-                // If it's a new interaction session (paused > 35 ticks / 1.75s) or cooldown passed
                 if (elapsed > 35L || (cooldown > 0L && elapsed >= cooldown)) {
                     float pitch = 0.95F + level.random.nextFloat() * 0.20F;
                     level.playLocalSound(placement.spawnPos().x, placement.spawnPos().y + 1.0D, placement.spawnPos().z,
                             SoundEvents.VILLAGER_YES, SoundSource.BLOCKS, 0.6F, pitch, false);
                     state.setLastPurchaseFeedbackTick(now);
-                    // Natural random cooldown between 18 and 38 ticks (approx 0.9s - 1.9s)
                     state.setNextPurchaseSoundCooldownTicks(18L + level.random.nextInt(21));
                 }
             }
@@ -261,7 +251,8 @@ public final class VisualShopNpcRenderer {
         state.setLastPurchaseCounter(currentCounter);
     }
 
-    private static void processPaymentFeedbackEffects(IVisualShopNPC host, VillagerSettings settings, ShopNpcAnimationState state, Level level, long now) {
+    private static void processPaymentFeedbackEffects(IVisualShopNPC host, VillagerSettings settings, ShopNpcAnimationState state,
+            Supplier<VisualNpcPlacement> placementSupplier, Level level, long now) {
         int currentSuccessCounter = host.getVisualPaymentSuccessCounter();
         int currentFailCounter = host.getVisualPaymentFailCounter();
 
@@ -277,16 +268,12 @@ public final class VisualShopNpcRenderer {
             return;
         }
 
-        VisualNpcPlacement placement = ShopVisualPlacementValidator.validate(level, host.getVisualShopPos(), host.getVisualFacing());
+        VisualNpcPlacement placement = placementSupplier.get();
         if (placement.canSpawn() && settings.npcEnabled() && settings.paymentSlotSoundsEnabled()) {
             if (now - state.getLastPaymentFeedbackTick() > 4L) {
-                if (successTriggered) {
-                    level.playLocalSound(placement.spawnPos().x, placement.spawnPos().y + 1.0D, placement.spawnPos().z,
-                            SoundEvents.VILLAGER_TRADE, SoundSource.BLOCKS, 0.4F, 1.0F, false);
-                } else {
-                    level.playLocalSound(placement.spawnPos().x, placement.spawnPos().y + 1.0D, placement.spawnPos().z,
-                            SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.4F, 1.0F, false);
-                }
+                level.playLocalSound(placement.spawnPos().x, placement.spawnPos().y + 1.0D, placement.spawnPos().z,
+                        successTriggered ? SoundEvents.VILLAGER_TRADE : SoundEvents.VILLAGER_NO,
+                        SoundSource.BLOCKS, 0.4F, 1.0F, false);
                 state.setLastPaymentFeedbackTick(now);
             }
         }
@@ -338,16 +325,14 @@ public final class VisualShopNpcRenderer {
             float rawYaw = (float) (Mth.atan2(dz, dx) * (180F / Math.PI)) - 90.0F;
             float delta = Mth.wrapDegrees(rawYaw - bodyYaw);
 
-            // Only track players in front of the counter (within head turning reach)
-            // Players behind the NPC are ignored so they don't hijack focus
+            // Ignore players behind the counter so they do not pull focus away from customers.
             if (Math.abs(delta) > HEAD_YAW_LIMIT + 5.0F) {
                 continue;
             }
 
             bestDistSq = distSq;
             bestPlayer = player;
-            float clampedDelta = Mth.clamp(delta, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
-            bestYaw = bodyYaw + clampedDelta;
+            bestYaw = bodyYaw + Mth.clamp(delta, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
 
             double horizontal = Math.sqrt(dx * dx + dz * dz);
             bestPitch = Mth.clamp(

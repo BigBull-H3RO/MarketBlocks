@@ -1065,9 +1065,4 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             updateShopDirectory();
         }
     }
-
-    @Override
-    public boolean isVisualXpPurchaseFeedbackEnabled() {
-        return isPurchaseXpFeedbackSound();
-    }
 }

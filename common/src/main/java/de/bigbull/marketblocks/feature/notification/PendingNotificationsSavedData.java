@@ -16,10 +16,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Saved data for tracking pending shop notifications such as out of stock or output full.
+ * World-level storage for offline shop owner notifications.
  */
 public class PendingNotificationsSavedData extends SavedData {
     public static final String DATA_NAME = Constants.MOD_ID + "_pending_notifications";
+    private static final SavedData.Factory<PendingNotificationsSavedData> FACTORY =
+            new SavedData.Factory<>(PendingNotificationsSavedData::new, PendingNotificationsSavedData::load, null);
 
     private final Map<UUID, Set<BlockPos>> outOfStockShops = new HashMap<>();
     private final Map<UUID, Set<BlockPos>> outputFullShops = new HashMap<>();
@@ -28,32 +30,35 @@ public class PendingNotificationsSavedData extends SavedData {
     }
 
     public static PendingNotificationsSavedData get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(PendingNotificationsSavedData::new, PendingNotificationsSavedData::load, null),
-                DATA_NAME);
+        ServerLevel overworld = level.getServer().overworld();
+        return overworld.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
     public void addOutOfStock(UUID player, BlockPos pos) {
-        outOfStockShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos);
-        setDirty();
+        if (outOfStockShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos)) {
+            setDirty();
+        }
     }
 
     public void addOutputFull(UUID player, BlockPos pos) {
-        outputFullShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos);
-        setDirty();
+        if (outputFullShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos)) {
+            setDirty();
+        }
     }
 
     public Set<BlockPos> getAndClearOutOfStock(UUID player) {
         Set<BlockPos> pos = outOfStockShops.remove(player);
-        if (pos != null)
+        if (pos != null) {
             setDirty();
+        }
         return pos == null ? Set.of() : pos;
     }
 
     public Set<BlockPos> getAndClearOutputFull(UUID player) {
         Set<BlockPos> pos = outputFullShops.remove(player);
-        if (pos != null)
+        if (pos != null) {
             setDirty();
+        }
         return pos == null ? Set.of() : pos;
     }
 
@@ -74,6 +79,9 @@ public class PendingNotificationsSavedData extends SavedData {
     private static ListTag saveMap(Map<UUID, Set<BlockPos>> map) {
         ListTag list = new ListTag();
         for (Map.Entry<UUID, Set<BlockPos>> entry : map.entrySet()) {
+            if (entry.getValue().isEmpty()) {
+                continue;
+            }
             CompoundTag entryTag = new CompoundTag();
             entryTag.putUUID("UUID", entry.getKey());
             ListTag posList = new ListTag();
@@ -91,8 +99,9 @@ public class PendingNotificationsSavedData extends SavedData {
     }
 
     private static void loadMap(CompoundTag parentTag, String key, Map<UUID, Set<BlockPos>> map) {
-        if (!parentTag.contains(key, Tag.TAG_LIST))
+        if (!parentTag.contains(key, Tag.TAG_LIST)) {
             return;
+        }
         ListTag list = parentTag.getList(key, Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entryTag = list.getCompound(i);
@@ -104,7 +113,9 @@ public class PendingNotificationsSavedData extends SavedData {
                     CompoundTag posTag = posList.getCompound(j);
                     posSet.add(new BlockPos(posTag.getInt("X"), posTag.getInt("Y"), posTag.getInt("Z")));
                 }
-                map.put(uuid, posSet);
+                if (!posSet.isEmpty()) {
+                    map.put(uuid, posSet);
+                }
             }
         }
     }

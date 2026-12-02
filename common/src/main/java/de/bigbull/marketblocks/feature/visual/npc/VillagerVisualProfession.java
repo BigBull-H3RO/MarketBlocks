@@ -5,31 +5,29 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.npc.VillagerProfession;
 
 /**
- * Represents the visual profession applied to a rendered shop villager.
+ * Visual profession options for rendered shop clerk villagers.
  */
 public enum VillagerVisualProfession {
-    NONE("none", "none"),
-    ARMORER("armorer", "armorer"),
-    BUTCHER("butcher", "butcher"),
-    CARTOGRAPHER("cartographer", "cartographer"),
-    CLERIC("cleric", "cleric"),
-    FARMER("farmer", "farmer"),
-    FISHERMAN("fisherman", "fisherman"),
-    FLETCHER("fletcher", "fletcher"),
-    LEATHERWORKER("leatherworker", "leatherworker"),
-    LIBRARIAN("librarian", "librarian"),
-    MASON("mason", "mason"),
-    NITWIT("nitwit", "nitwit"),
-    SHEPHERD("shepherd", "shepherd"),
-    TOOLSMITH("toolsmith", "toolsmith"),
-    WEAPONSMITH("weaponsmith", "weaponsmith");
+    NONE("none"),
+    ARMORER("armorer"),
+    BUTCHER("butcher"),
+    CARTOGRAPHER("cartographer"),
+    CLERIC("cleric"),
+    FARMER("farmer"),
+    FISHERMAN("fisherman"),
+    FLETCHER("fletcher"),
+    LEATHERWORKER("leatherworker"),
+    LIBRARIAN("librarian"),
+    MASON("mason"),
+    NITWIT("nitwit"),
+    SHEPHERD("shepherd"),
+    TOOLSMITH("toolsmith"),
+    WEAPONSMITH("weaponsmith");
 
     private final String serializedName;
-    private final String vanillaId;
 
-    VillagerVisualProfession(String serializedName, String vanillaId) {
+    VillagerVisualProfession(String serializedName) {
         this.serializedName = serializedName;
-        this.vanillaId = vanillaId;
     }
 
     public String serializedName() {
@@ -42,15 +40,14 @@ public enum VillagerVisualProfession {
 
     public VillagerVisualProfession next() {
         VillagerVisualProfession[] values = values();
-        int next = (ordinal() + 1) % values.length;
-        return values[next];
+        return values[(ordinal() + 1) % values.length];
     }
 
     public VillagerProfession toVillagerProfession() {
         if (this == NONE) {
             return VillagerProfession.NONE;
         }
-        ResourceLocation id = ResourceLocation.withDefaultNamespace(vanillaId);
+        ResourceLocation id = ResourceLocation.withDefaultNamespace(serializedName);
         return BuiltInRegistries.VILLAGER_PROFESSION.getOptional(id).orElse(VillagerProfession.NONE);
     }
 
@@ -66,4 +63,3 @@ public enum VillagerVisualProfession {
         return NONE;
     }
 }
-
