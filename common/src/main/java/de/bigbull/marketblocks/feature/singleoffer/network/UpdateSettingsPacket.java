@@ -1,24 +1,23 @@
 package de.bigbull.marketblocks.feature.singleoffer.network;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.singleoffer.block.BaseShopBlock;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
+import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
+import de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.GeneralSettings;
+import de.bigbull.marketblocks.feature.singleoffer.settings.IoRedstoneControl;
 import de.bigbull.marketblocks.feature.singleoffer.settings.IoSettings;
+import de.bigbull.marketblocks.feature.singleoffer.settings.NotificationSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.OfferItemSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.VillagerSettings;
-import de.bigbull.marketblocks.feature.singleoffer.settings.NotificationSettings;
-import de.bigbull.marketblocks.feature.singleoffer.settings.IoRedstoneControl;
 import de.bigbull.marketblocks.feature.visual.npc.ShopVisualPlacementValidator;
 import de.bigbull.marketblocks.feature.visual.npc.VisualNpcPlacementResult;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -29,11 +28,13 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import de.bigbull.marketblocks.platform.network.PacketContext;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * A packet sent from the client to the server to save all shop settings.
- * Validates the settings and triggers relevant advancements on success.
+ * Client-to-server packet that saves all single-offer shop settings.
  */
 public record UpdateSettingsPacket(
         BlockPos pos,
@@ -56,16 +57,14 @@ public record UpdateSettingsPacket(
                 AccessSettings.STREAM_CODEC.encode(buf, packet.accessSettings());
                 NotificationSettings.STREAM_CODEC.encode(buf, packet.notificationSettings());
             },
-            buf -> {
-                BlockPos pos = BlockPos.STREAM_CODEC.decode(buf);
-                IoSettings io = IoSettings.STREAM_CODEC.decode(buf);
-                GeneralSettings general = GeneralSettings.STREAM_CODEC.decode(buf);
-                VillagerSettings villager = VillagerSettings.STREAM_CODEC.decode(buf);
-                OfferItemSettings offerItem = OfferItemSettings.STREAM_CODEC.decode(buf);
-                AccessSettings access = AccessSettings.STREAM_CODEC.decode(buf);
-                NotificationSettings notifications = NotificationSettings.STREAM_CODEC.decode(buf);
-                return new UpdateSettingsPacket(pos, io, general, villager, offerItem, access, notifications);
-            });
+            buf -> new UpdateSettingsPacket(
+                    BlockPos.STREAM_CODEC.decode(buf),
+                    IoSettings.STREAM_CODEC.decode(buf),
+                    GeneralSettings.STREAM_CODEC.decode(buf),
+                    VillagerSettings.STREAM_CODEC.decode(buf),
+                    OfferItemSettings.STREAM_CODEC.decode(buf),
+                    AccessSettings.STREAM_CODEC.decode(buf),
+                    NotificationSettings.STREAM_CODEC.decode(buf)));
 
     @Override
     public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
@@ -78,41 +77,61 @@ public record UpdateSettingsPacket(
                 return;
             }
             Level level = player.level();
-            if (player.containerMenu instanceof de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu menu
-                    && menu.getBlockEntity() == level.getBlockEntity(packet.pos())
-                    && menu.stillValid(player)
-                    && menu.getBlockEntity() instanceof SingleOfferShopBlockEntity blockEntity
-                    && blockEntity.isOwner(player)) {
+            if (!(player.containerMenu instanceof SingleOfferShopMenu menu)) {
+                return;
+            }
+            SingleOfferShopBlockEntity blockEntity = menu.getBlockEntity();
+            if (blockEntity != level.getBlockEntity(packet.pos())
+                    || !menu.stillValid(player)
+                    || !blockEntity.isOwner(player)) {
+                return;
+            }
 
-                Direction facing = blockEntity.getBlockState().getValue(BaseShopBlock.FACING);
-                VillagerSettings villager = packet.villagerSettings();
+            Direction facing = blockEntity.getBlockState().getValue(BaseShopBlock.FACING);
+            VillagerSettings villager = packet.villagerSettings();
 
-                if (villager.npcEnabled()) {
-                    boolean isValid = ShopVisualPlacementValidator.validate(level, packet.pos(), facing)
-                            .result() == VisualNpcPlacementResult.OK;
-                    if (!isValid) {
-                        villager = villager.withNpcEnabled(false);
-                        player.sendSystemMessage(Component.translatable("gui.marketblocks.visuals.error.space_blocked")
-                                .withStyle(ChatFormatting.RED));
-                    }
+            if (villager.npcEnabled()) {
+                boolean isValid = ShopVisualPlacementValidator.validate(level, packet.pos(), facing)
+                        .result() == VisualNpcPlacementResult.OK;
+                if (!isValid) {
+                    villager = villager.withNpcEnabled(false);
+                    player.sendSystemMessage(Component.translatable("gui.marketblocks.visuals.error.space_blocked")
+                            .withStyle(ChatFormatting.RED));
                 }
+            }
 
-                AccessSettings incomingAccess = packet.accessSettings();
-                AccessSettings existingAccess = blockEntity.getSettingsManager().getAccessSettings();
-                boolean isPrimaryOwner = blockEntity.getAccessManager().isPrimaryOwner(player);
-                boolean isAdminMode = player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER) && MarketplaceManager.get().isEditModeEnabled(player);
+            AccessSettings incomingAccess = packet.accessSettings();
+            AccessSettings existingAccess = blockEntity.getSettingsManager().getAccessSettings();
+            boolean isPrimaryOwner = blockEntity.getAccessManager().isPrimaryOwner(player);
+            boolean isAdminMode = player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)
+                    && MarketplaceManager.get().isEditModeEnabled(player);
 
-                boolean newAdminShopEnabled = existingAccess.adminShopEnabled();
-                if (isAdminMode) {
-                    newAdminShopEnabled = incomingAccess.adminShopEnabled();
-                }
+            boolean newAdminShopEnabled = isAdminMode ? incomingAccess.adminShopEnabled() : existingAccess.adminShopEnabled();
 
-                UUID newOwnerId = existingAccess.ownerId();
-                String newOwnerName = existingAccess.ownerName();
+            UUID newOwnerId;
+            String newOwnerName;
+            Map<UUID, String> newAdditionalOwners;
+            AccessMode newAccessMode;
+            Map<UUID, String> newAccessList;
 
-                Map<UUID, String> newAdditionalOwners = existingAccess.additionalOwners();
-                de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode newAccessMode = existingAccess.accessMode();
-                Map<UUID, String> newAccessList = existingAccess.accessList();
+            if (newAdminShopEnabled) {
+                newOwnerId = null;
+                newOwnerName = "";
+                newAdditionalOwners = Map.of();
+                newAccessMode = incomingAccess.accessMode();
+                newAccessList = Map.of();
+            } else if (existingAccess.adminShopEnabled()) {
+                newOwnerId = player.getUUID();
+                newOwnerName = player.getName().getString();
+                newAdditionalOwners = Map.of();
+                newAccessMode = incomingAccess.accessMode();
+                newAccessList = incomingAccess.accessList();
+            } else {
+                newOwnerId = existingAccess.ownerId();
+                newOwnerName = existingAccess.ownerName();
+                newAdditionalOwners = existingAccess.additionalOwners();
+                newAccessMode = existingAccess.accessMode();
+                newAccessList = existingAccess.accessList();
 
                 if (isPrimaryOwner) {
                     newAdditionalOwners = incomingAccess.additionalOwners();
@@ -124,43 +143,43 @@ public record UpdateSettingsPacket(
                         Map<UUID, String> truncated = new HashMap<>();
                         int count = 0;
                         for (var entry : newAdditionalOwners.entrySet()) {
-                            if (count >= maxOwners)
+                            if (count >= maxOwners) {
                                 break;
+                            }
                             truncated.put(entry.getKey(), entry.getValue());
                             count++;
                         }
                         newAdditionalOwners = truncated;
                     }
                 }
+            }
 
-                blockEntity.updateSettingsBatch(
-                        packet.ioSettings(),
-                        packet.generalSettings(),
-                        villager,
-                        packet.offerItemSettings(),
-                        new AccessSettings(newAdminShopEnabled, newOwnerId, newOwnerName, newAdditionalOwners, newAccessMode, newAccessList),
-                        packet.notificationSettings());
+            blockEntity.updateSettingsBatch(
+                    packet.ioSettings(),
+                    packet.generalSettings(),
+                    villager,
+                    packet.offerItemSettings(),
+                    new AccessSettings(newAdminShopEnabled, newOwnerId, newOwnerName, newAdditionalOwners, newAccessMode, newAccessList),
+                    packet.notificationSettings());
 
-                if (villager.npcEnabled()) {
-                    RegistriesInit.SHOP_NPC_TRIGGER.get().trigger(player);
-                }
-
-                if (!newAdditionalOwners.isEmpty()) {
-                    RegistriesInit.SHOP_CO_OWNER_TRIGGER.get().trigger(player);
-                }
-
-                if (villager.npcEnabled() && (!villager.npcName().isEmpty() || villager.usePlayerSkin())) {
-                    RegistriesInit.SHOP_NPC_CUSTOMIZE_TRIGGER.get().trigger(player);
-                }
-
-                if (packet.generalSettings().emitRedstone() || packet.ioSettings()
-                        .redstoneControl() != IoRedstoneControl.IGNORED) {
-                    RegistriesInit.SHOP_REDSTONE_TRIGGER.get().trigger(player);
-                }
-
-                if (packet.ioSettings().autoIo()) {
-                    RegistriesInit.SHOP_AUTO_IO_TRIGGER.get().trigger(player);
-                }
+            if (newAdminShopEnabled) {
+                RegistriesInit.SHOP_ADMIN_MODE_TRIGGER.get().trigger(player);
+            }
+            if (villager.npcEnabled()) {
+                RegistriesInit.SHOP_NPC_TRIGGER.get().trigger(player);
+            }
+            if (!newAdditionalOwners.isEmpty()) {
+                RegistriesInit.SHOP_CO_OWNER_TRIGGER.get().trigger(player);
+            }
+            if (villager.npcEnabled() && (!villager.npcName().isEmpty() || villager.usePlayerSkin())) {
+                RegistriesInit.SHOP_NPC_CUSTOMIZE_TRIGGER.get().trigger(player);
+            }
+            if (packet.generalSettings().emitRedstone()
+                    || packet.ioSettings().redstoneControl() != IoRedstoneControl.IGNORED) {
+                RegistriesInit.SHOP_REDSTONE_TRIGGER.get().trigger(player);
+            }
+            if (packet.ioSettings().autoIo()) {
+                RegistriesInit.SHOP_AUTO_IO_TRIGGER.get().trigger(player);
             }
         });
     }

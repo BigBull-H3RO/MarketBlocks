@@ -3,7 +3,6 @@ package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 import de.bigbull.marketblocks.client.gui.CompactCheckbox;
 import de.bigbull.marketblocks.client.gui.CompactNumberBox;
 import de.bigbull.marketblocks.client.gui.CustomSlider;
-import de.bigbull.marketblocks.client.gui.FloatSlider;
 import de.bigbull.marketblocks.client.gui.GroupBox;
 import de.bigbull.marketblocks.client.gui.GuiConstants;
 import de.bigbull.marketblocks.client.gui.IconButton;
@@ -15,10 +14,10 @@ import de.bigbull.marketblocks.feature.singleoffer.block.ShopVisualType;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.GeneralSettings;
-import de.bigbull.marketblocks.feature.singleoffer.settings.OfferItemSettings;
-import de.bigbull.marketblocks.feature.singleoffer.settings.VillagerSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.IoSettings;
 import de.bigbull.marketblocks.feature.singleoffer.settings.NotificationSettings;
+import de.bigbull.marketblocks.feature.singleoffer.settings.OfferItemSettings;
+import de.bigbull.marketblocks.feature.singleoffer.settings.VillagerSettings;
 import de.bigbull.marketblocks.feature.visual.npc.VisualNpcPlacementResult;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -28,11 +27,9 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
-import net.minecraft.network.chat.Style;
-import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
@@ -41,8 +38,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 /**
- * Builds the category-dependent settings widgets for the single-offer shop
- * screen.
+ * Builds and renders the category sections for the single-offer settings tab.
  */
 public final class SingleOfferSettingsSections {
     private static final int SETTINGS_CATEGORY_BUTTON_Y_OFFSET = -28;
@@ -51,41 +47,32 @@ public final class SingleOfferSettingsSections {
     private static final int SETTINGS_CATEGORY_BUTTON_HEIGHT = 32;
     private static final int SETTINGS_CATEGORY_BUTTON_GAP = 1;
 
-    private static WidgetSprites getSettingsTabSprites(int index, int total) {
-        String suffix = (index == 0) ? "1" : "2";
-        return new WidgetSprites(
-                Identifier.withDefaultNamespace("container/creative_inventory/tab_top_unselected_" + suffix),
-                Identifier.withDefaultNamespace("container/creative_inventory/tab_top_unselected_" + suffix),
-                Identifier.withDefaultNamespace("container/creative_inventory/tab_top_unselected_" + suffix), // Hover
-                                                                                                                    // equals
-                                                                                                                    // unselected
-                Identifier.withDefaultNamespace("container/creative_inventory/tab_top_selected_" + suffix));
+    private SingleOfferSettingsSections() {
     }
 
-    private SingleOfferSettingsSections() {
+    private static WidgetSprites getSettingsTabSprites(int index) {
+        String suffix = (index == 0) ? "1" : "2";
+        Identifier unselected = Identifier.withDefaultNamespace(
+                "container/creative_inventory/tab_top_unselected_" + suffix);
+        Identifier selected = Identifier.withDefaultNamespace(
+                "container/creative_inventory/tab_top_selected_" + suffix);
+        return new WidgetSprites(unselected, unselected, unselected, selected);
     }
 
     public static List<IconButton> buildCategoryButtons(SingleOfferShopScreen host, SettingsCategory activeCategory,
             Consumer<SettingsCategory> onSwitch) {
-        List<IconButton> tabs = new java.util.ArrayList<>();
-        int x = host.settingsLeftPos() + SETTINGS_CATEGORY_BUTTON_X_OFFSET;
-        int y = host.settingsTopPos() + SETTINGS_CATEGORY_BUTTON_Y_OFFSET;
-
-        int totalTabs = 0;
-        for (SettingsCategory category : SettingsCategory.values()) {
-            if (!category.isEnabled())
-                continue;
-            if (category == SettingsCategory.ACCESS && !host.getMenu().isPrimaryOwner())
-                continue;
-            totalTabs++;
-        }
+        List<IconButton> tabs = new ArrayList<>();
+        int x = host.getGuiLeft() + SETTINGS_CATEGORY_BUTTON_X_OFFSET;
+        int y = host.getGuiTop() + SETTINGS_CATEGORY_BUTTON_Y_OFFSET;
 
         int index = 0;
         for (SettingsCategory category : SettingsCategory.values()) {
-            if (!category.isEnabled())
+            if (!category.isEnabled()) {
                 continue;
-            if (category == SettingsCategory.ACCESS && !host.getMenu().isPrimaryOwner())
+            }
+            if (category == SettingsCategory.ACCESS && !host.getMenu().isPrimaryOwner()) {
                 continue;
+            }
 
             boolean isSelected = category == activeCategory;
             int currentHeight = isSelected ? SETTINGS_CATEGORY_BUTTON_HEIGHT : 28;
@@ -96,7 +83,7 @@ public final class SingleOfferSettingsSections {
                     currentY,
                     SETTINGS_CATEGORY_BUTTON_WIDTH,
                     currentHeight,
-                    getSettingsTabSprites(index, totalTabs),
+                    getSettingsTabSprites(index),
                     category.icon(),
                     b -> {
                         if (category != activeCategory) {
@@ -118,23 +105,19 @@ public final class SingleOfferSettingsSections {
     public static EditBox buildGeneralSection(SingleOfferShopScreen host,
             GeneralSettings.Draft draft,
             Runnable onDirty) {
-        // Compact Icon-Only Status Toggle (top-right header: 14x14 at leftPos + 154, topPos + 5)
+        int leftPos = host.getGuiLeft();
+        int topPos = host.getGuiTop();
+
         host.addSettingsWidget(new StatusToggleButton(
-                host.settingsLeftPos() + 154,
-                host.settingsTopPos() + 5,
-                14,
-                14,
-                host.settingsFont(),
+                leftPos + 154, topPos + 5, 14, 14,
                 draft.isClosed(),
                 (btn, paused) -> {
                     draft.setIsClosed(paused);
                     onDirty.run();
                 }));
 
-        // --- GroupBox 1: SHOP-PROFIL (y = 23, h = 46, ends at 69) ---
-        // Row 1: Name field & Shop ID badge
         EditBox nameField = host.addSettingsWidget(
-                new EditBox(host.settingsFont(), host.settingsLeftPos() + 44, host.settingsTopPos() + 30, 77, 14,
+                new EditBox(host.settingsFont(), leftPos + 44, topPos + 30, 77, 14,
                         Component.translatable("gui.marketblocks.shop_name")));
         nameField.setMaxLength(32);
         nameField.setValue(draft.shopName());
@@ -144,11 +127,9 @@ public final class SingleOfferSettingsSections {
         });
         nameField.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.shop_name.tooltip")));
 
-        String shopId = host.getMenu().getShopId();
         host.addSettingsWidget(new ShopIdButton(
-                host.settingsLeftPos() + 124, host.settingsTopPos() + 30, 40, 14, shopId));
+                leftPos + 124, topPos + 30, 40, 14, host.getMenu().getShopId()));
 
-        // Row 2: Category button
         Button categoryBtn = host.addSettingsWidget(Button.builder(
                 Component.translatable("gui.marketblocks.category." + draft.shopCategory().getId()),
                 b -> {
@@ -156,14 +137,12 @@ public final class SingleOfferSettingsSections {
                     b.setMessage(Component.translatable("gui.marketblocks.category." + draft.shopCategory().getId()));
                     onDirty.run();
                 })
-                .bounds(host.settingsLeftPos() + 12, host.settingsTopPos() + 48, 152, 16)
+                .bounds(leftPos + 12, topPos + 48, 152, 16)
                 .build());
         categoryBtn.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.category.tooltip")));
 
-        // --- GroupBox 2: FUNKTIONEN & SIGNALE (y = 75, h = 40, exact 6px gap to Box 1) ---
-        // Row 1: Redstone Signal Checkbox (7px top offset to border, identical to NPC settings)
         CompactCheckbox emitCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                host.settingsLeftPos() + 12, host.settingsTopPos() + 82,
+                leftPos + 12, topPos + 82,
                 Component.translatable("gui.marketblocks.emit_redstone"),
                 host.settingsFont(),
                 draft.emitRedstone(),
@@ -173,9 +152,8 @@ public final class SingleOfferSettingsSections {
                 }).setCompactText(true).setBoxOnRightEdge(true).setCustomWidth(152));
         emitCheckbox.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.emit_redstone.tooltip")));
 
-        // Row 2: XP Sound Checkbox
         CompactCheckbox xpSoundCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                host.settingsLeftPos() + 12, host.settingsTopPos() + 98,
+                leftPos + 12, topPos + 98,
                 Component.translatable("gui.marketblocks.purchase_sound"),
                 host.settingsFont(),
                 draft.purchaseXpFeedbackSound(),
@@ -188,29 +166,18 @@ public final class SingleOfferSettingsSections {
         return nameField;
     }
 
-    /**
-     * Renders background group boxes and static labels for the General tab.
-     */
     public static void renderGeneralBg(GuiGraphics graphics, Font font, int leftPos, int topPos) {
         Component statusLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.general.status_label"));
         graphics.drawString(font, statusLabel, leftPos + 150 - font.width(statusLabel), topPos + 8, 0xFF404040, false);
 
-        // GroupBox 1: Shop-Profil (h = 46, ends at 69)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.general.group.shop_profile"),
                 leftPos + 7, topPos + 23, 162, 46);
 
-        Component nameLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.general.shop_name_label"));
-        int maxNameLabelW = 44 - 12;
-        if (font.width(nameLabel) > maxNameLabelW) {
-            String dots = "...";
-            int maxW = Math.max(0, maxNameLabelW - font.width(GuiConstants.compact(dots)));
-            FormattedText head = font.getSplitter().headByWidth(nameLabel, maxW, Style.EMPTY);
-            nameLabel = GuiConstants.compact(head.getString() + dots);
-        }
+        Component nameLabel = ShopUiHelper.truncateCompact(
+                font, Component.translatable("gui.marketblocks.general.shop_name_label"), 32);
         graphics.drawString(font, nameLabel, leftPos + 12, topPos + 33, 0xFF404040, false);
 
-        // GroupBox 2: Funktionen & Signale (starts at 75, exact 6px gap, h = 40)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.general.group.features"),
                 leftPos + 7, topPos + 75, 162, 40);
@@ -219,12 +186,11 @@ public final class SingleOfferSettingsSections {
     public static void buildIoSection(SingleOfferShopScreen host,
             IoSettings.Draft draft,
             Runnable onDirty) {
-        int leftX = host.settingsLeftPos() + 12;
-        int topBtnX = host.settingsLeftPos() + 134;
-        int topBtnY = host.settingsTopPos() + 5;
+        int leftPos = host.getGuiLeft();
+        int topPos = host.getGuiTop();
+        int leftX = leftPos + 12;
         List<Consumer<Boolean>> sectionWidgets = new ArrayList<>();
 
-        // Master Toggle Button (top right, 34x14)
         host.addSettingsWidget(Button.builder(
                 toggleStateLabel(draft.allowIo()),
                 b -> {
@@ -236,64 +202,25 @@ public final class SingleOfferSettingsSections {
                     }
                     onDirty.run();
                 })
-                .bounds(topBtnX, topBtnY, 34, 14)
+                .bounds(leftPos + 134, topPos + 5, 34, 14)
                 .tooltip(Tooltip.create(Component.translatable("gui.marketblocks.io.master_toggle.tooltip")))
                 .build());
 
         boolean enabled = draft.allowIo();
+        int cx = leftPos + 47;
+        int cy = topPos + 47;
 
-        // --- GroupBox 1: BLOCK-SEITEN / TRICHTER (y = 23, h = 62) ---
-        int cx = host.settingsLeftPos() + 7 + 40;
-        int cy = host.settingsTopPos() + 23 + 24;
+        SideModeButton backButton = createSideButton(host, cx, cy - 17, "gui.marketblocks.side.back",
+                Direction.NORTH, draft, enabled, onDirty);
+        SideModeButton leftButton = createSideButton(host, cx - 17, cy, "gui.marketblocks.side.left",
+                Direction.WEST, draft, enabled, onDirty);
+        SideModeButton rightButton = createSideButton(host, cx + 17, cy, "gui.marketblocks.side.right",
+                Direction.EAST, draft, enabled, onDirty);
+        SideModeButton bottomButton = createSideButton(host, cx, cy + 17, "gui.marketblocks.side.bottom",
+                Direction.DOWN, draft, enabled, onDirty);
 
-        // Top: Hinten (Direction.NORTH)
-        SideModeButton backButton = host.addSettingsWidget(
-                new SideModeButton(cx, cy - 17, 16, 16,
-                        Component.translatable("gui.marketblocks.side.back"),
-                        draft.getMode(Direction.NORTH), m -> {
-                            draft.setMode(Direction.NORTH, m);
-                            onDirty.run();
-                        }));
-        backButton.active = enabled;
-        backButton.updateTooltip();
+        int b2Y = topPos + 91;
 
-        // Left: Links (Direction.WEST)
-        SideModeButton leftButton = host.addSettingsWidget(
-                new SideModeButton(cx - 17, cy, 16, 16,
-                        Component.translatable("gui.marketblocks.side.left"),
-                        draft.getMode(Direction.WEST), m -> {
-                            draft.setMode(Direction.WEST, m);
-                            onDirty.run();
-                        }));
-        leftButton.active = enabled;
-        leftButton.updateTooltip();
-
-        // Right: Rechts (Direction.EAST)
-        SideModeButton rightButton = host.addSettingsWidget(
-                new SideModeButton(cx + 17, cy, 16, 16,
-                        Component.translatable("gui.marketblocks.side.right"),
-                        draft.getMode(Direction.EAST), m -> {
-                            draft.setMode(Direction.EAST, m);
-                            onDirty.run();
-                        }));
-        rightButton.active = enabled;
-        rightButton.updateTooltip();
-
-        // Bottom: Unten (Direction.DOWN)
-        SideModeButton bottomButton = host.addSettingsWidget(
-                new SideModeButton(cx, cy + 17, 16, 16,
-                        Component.translatable("gui.marketblocks.side.bottom"),
-                        draft.getMode(Direction.DOWN), m -> {
-                            draft.setMode(Direction.DOWN, m);
-                            onDirty.run();
-                        }));
-        bottomButton.active = enabled;
-        bottomButton.updateTooltip();
-
-        // --- GroupBox 2: AUTOMATISIERUNG & REDSTONE (y = 91, h = 45, 6px gap) ---
-        int b2Y = host.settingsTopPos() + 91;
-
-        // Row 1: Auto-IO Checkbox
         CompactCheckbox autoIoCb = host.addSettingsWidget(new CompactCheckbox(
                 leftX, b2Y + 8,
                 Component.translatable("gui.marketblocks.io.auto_io"), host.settingsFont(),
@@ -308,7 +235,6 @@ public final class SingleOfferSettingsSections {
             autoIoCb.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.io.auto_io.tooltip")));
         }
 
-        // Row 2: Redstone Control Button
         Button redstoneBtn = host.addSettingsWidget(Button.builder(
                 Component.translatable(draft.redstoneControl().translationKey()),
                 b -> {
@@ -323,7 +249,6 @@ public final class SingleOfferSettingsSections {
             redstoneBtn.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.io.redstone_control.tooltip")));
         }
 
-        // Updater for when allowIo is toggled
         sectionWidgets.add(en -> {
             backButton.active = en;
             backButton.updateTooltip();
@@ -342,91 +267,87 @@ public final class SingleOfferSettingsSections {
         });
     }
 
-    /**
-     * Renders background group boxes, labels, and schematic cross/legend for the I/O tab.
-     */
+    private static SideModeButton createSideButton(SingleOfferShopScreen host, int x, int y, String labelKey,
+            Direction direction, IoSettings.Draft draft, boolean enabled, Runnable onDirty) {
+        SideModeButton button = host.addSettingsWidget(new SideModeButton(
+                x, y, 16, 16,
+                Component.translatable(labelKey),
+                draft.getMode(direction),
+                mode -> {
+                    draft.setMode(direction, mode);
+                    onDirty.run();
+                }));
+        button.active = enabled;
+        button.updateTooltip();
+        return button;
+    }
+
     public static void renderIoBg(GuiGraphics graphics, Font font, int leftPos, int topPos, boolean enabled) {
         int groupTitleColor = enabled ? GroupBox.DEFAULT_TITLE_COLOR : 0xFF808080;
         int groupBorderColor = enabled ? GroupBox.DEFAULT_BORDER_COLOR : 0xFF888888;
 
-        // Header Status Label: "I/O:"
         Component statusLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.io.status_label"));
         graphics.drawString(font, statusLabel, leftPos + 130 - font.width(statusLabel), topPos + 8, 0xFF404040, false);
 
-        // GroupBox 1: BLOCK-SEITEN / TRICHTER (y = 23, h = 62)
         int b1Y = topPos + 23;
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.io.group.sides"),
                 leftPos + 7, b1Y, 162, 62, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
 
-        int cx = leftPos + 7 + 40;
+        int cx = leftPos + 47;
         int cy = b1Y + 24;
 
-        // Center decorative mini block (16x16)
         graphics.fill(cx, cy, cx + 16, cy + 16, 0xFF2A2A2A);
         graphics.fill(cx + 1, cy + 1, cx + 15, cy + 15, 0xFF181818);
         graphics.fill(cx + 3, cy + 3, cx + 13, cy + 13, 0xFF654321);
         graphics.renderOutline(cx + 4, cy + 4, 8, 8, 0xFF9A6F3C);
 
-        // Micro labels around cross in compact 6px font (vertically centered on line with buttons)
         int microColor = enabled ? 0xFF404040 : 0xFF888888;
-        Component hLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.back.letter"));
-        Component lLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.left.letter"));
-        Component rLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.right.letter"));
-        Component uLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.bottom.letter"));
+        Component backLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.back.letter"));
+        Component leftLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.left.letter"));
+        Component rightLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.right.letter"));
+        Component bottomLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.bottom.letter"));
 
-        // H to the left of Top/Hinten button (cx - 2 - font.width(hLbl))
-        graphics.drawString(font, hLbl, cx - 2 - font.width(hLbl), cy - 17 + 4, microColor, false);
-        // L to the left of Left/Links button
-        graphics.drawString(font, lLbl, cx - 17 - 2 - font.width(lLbl), cy + 4, microColor, false);
-        // R to the right of Right/Rechts button
-        graphics.drawString(font, rLbl, cx + 17 + 16 + 2, cy + 4, microColor, false);
-        // U to the left of Bottom/Unten button
-        graphics.drawString(font, uLbl, cx - 2 - font.width(uLbl), cy + 17 + 4, microColor, false);
+        graphics.drawString(font, backLbl, cx - 2 - font.width(backLbl), cy - 13, microColor, false);
+        graphics.drawString(font, leftLbl, cx - 19 - font.width(leftLbl), cy + 4, microColor, false);
+        graphics.drawString(font, rightLbl, cx + 35, cy + 4, microColor, false);
+        graphics.drawString(font, bottomLbl, cx - 2 - font.width(bottomLbl), cy + 21, microColor, false);
 
-        // Right side legend: shifted right to leftPos + 100
         int legX = leftPos + 100;
         int legY = b1Y + 16;
 
-        // Row 1: EINGANG (Green)
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SideModeButton.INPUT_ICON, legX, legY, 11, 11);
-        Component inText = GuiConstants.compact(Component.translatable("gui.marketblocks.legend.input"));
-        graphics.drawString(font, inText, legX + 14, legY + 2, enabled ? 0xFF008800 : 0xFF808080, false);
+        graphics.drawString(font, GuiConstants.compact(Component.translatable("gui.marketblocks.legend.input")),
+                legX + 14, legY + 2, enabled ? 0xFF008800 : 0xFF808080, false);
 
-        // Row 2: AUSGANG (Red)
         legY += 14;
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SideModeButton.OUTPUT_ICON, legX, legY, 11, 11);
-        Component outText = GuiConstants.compact(Component.translatable("gui.marketblocks.legend.output"));
-        graphics.drawString(font, outText, legX + 14, legY + 2, enabled ? 0xFFBC0000 : 0xFF808080, false);
+        graphics.drawString(font, GuiConstants.compact(Component.translatable("gui.marketblocks.legend.output")),
+                legX + 14, legY + 2, enabled ? 0xFFBC0000 : 0xFF808080, false);
 
-        // Row 3: DEAKTIVIERT (Dark grey)
         legY += 14;
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SideModeButton.DISABLED_ICON, legX, legY, 11, 11);
-        Component disText = GuiConstants.compact(Component.translatable("gui.marketblocks.legend.disabled"));
-        graphics.drawString(font, disText, legX + 14, legY + 2, enabled ? 0xFF505050 : 0xFF808080, false);
+        graphics.drawString(font, GuiConstants.compact(Component.translatable("gui.marketblocks.legend.disabled")),
+                legX + 14, legY + 2, enabled ? 0xFF505050 : 0xFF808080, false);
 
-        // GroupBox 2: AUTOMATISIERUNG & REDSTONE (y = 91, h = 45, 6px gap)
-        int b2Y = b1Y + 62 + 6;
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.io.group.automation"),
-                leftPos + 7, b2Y, 162, 45, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
+                leftPos + 7, b1Y + 68, 162, 45, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
     }
 
     public static VillagerSectionWidgets buildVillagerSection(
             SingleOfferShopScreen host,
             VillagerSettings.Draft draft,
             VisualNpcPlacementResult placementResult,
-            Runnable onDirty,
-            Runnable onRebuild) {
-        int leftX = host.settingsLeftPos() + 12;
-        int topBtnX = host.settingsLeftPos() + 134;
-        int topBtnY = host.settingsTopPos() + 5;
+            Runnable onDirty) {
+        int leftPos = host.getGuiLeft();
+        int topPos = host.getGuiTop();
+        int leftX = leftPos + 12;
         List<Consumer<Boolean>> sectionWidgets = new ArrayList<>();
 
         boolean canSpawn = placementResult == null || placementResult.canSpawn();
         boolean isCurrentlyOn = draft.npcEnabled();
 
-        // Master Toggle (top right, 34x14)
         Button npcToggle = host.addSettingsWidget(Button.builder(
                 toggleStateLabel(draft.npcEnabled()),
                 b -> {
@@ -436,11 +357,10 @@ public final class SingleOfferSettingsSections {
                     for (Consumer<Boolean> updater : sectionWidgets) {
                         updater.accept(next);
                     }
-                    if (!canSpawn && !next) {
-                        b.active = false;
-                        b.setTooltip(Tooltip.create(Component.translatable(placementResult.translationKey())
-                                .withStyle(ChatFormatting.RED)));
-                    } else if (!canSpawn && next) {
+                    if (!canSpawn) {
+                        if (!next) {
+                            b.active = false;
+                        }
                         b.setTooltip(Tooltip.create(Component.translatable(placementResult.translationKey())
                                 .withStyle(ChatFormatting.RED)));
                     } else {
@@ -448,7 +368,7 @@ public final class SingleOfferSettingsSections {
                     }
                     onDirty.run();
                 })
-                .bounds(topBtnX, topBtnY, 34, 14)
+                .bounds(leftPos + 134, topPos + 5, 34, 14)
                 .tooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.npc_enabled.tooltip")))
                 .build());
 
@@ -460,11 +380,8 @@ public final class SingleOfferSettingsSections {
 
         boolean enabled = draft.npcEnabled();
 
-        // --- GroupBox 1: Erscheinungsbild (y = 23, h = 62) ---
-
-        // Zeile 1: NPC-Name
         EditBox npcNameField = host.addSettingsWidget(
-                new EditBox(host.settingsFont(), host.settingsLeftPos() + 44, host.settingsTopPos() + 30, 120, 14,
+                new EditBox(host.settingsFont(), leftPos + 44, topPos + 30, 120, 14,
                         Component.translatable("gui.marketblocks.visuals.npc_name")));
         npcNameField.setMaxLength(32);
         npcNameField.setValue(draft.npcName());
@@ -483,22 +400,19 @@ public final class SingleOfferSettingsSections {
             npcNameField.setTooltip(en ? Tooltip.create(Component.translatable("gui.marketblocks.visuals.npc_name.tooltip")) : null);
         });
 
-        // Zeile 2: Beruf-Button (deaktiviert wenn Spieler-Skin aktiv)
         Button professionButton = host.addSettingsWidget(Button.builder(professionLabel(draft), b -> {
             draft.cycleProfession();
             onDirty.run();
             b.setMessage(professionLabel(draft));
-        }).bounds(leftX, host.settingsTopPos() + 48, 152, 15).build());
+        }).bounds(leftX, topPos + 48, 152, 15).build());
         boolean profActive = enabled && !draft.usePlayerSkin();
         professionButton.active = profActive;
         if (profActive) {
             professionButton.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.profession.tooltip")));
         }
 
-        // Zeile 3: Spieler-Skin Checkbox (links) + Skin-Namensfeld (rechts)
-        // EditBox (14px) at y + 66, Checkbox (12px) at y + 67 -> perfectly vertically centered together!
         EditBox playerSkinNameField = host.addSettingsWidget(
-                new EditBox(host.settingsFont(), host.settingsLeftPos() + 58, host.settingsTopPos() + 66, 106, 14,
+                new EditBox(host.settingsFont(), leftPos + 58, topPos + 66, 106, 14,
                         Component.translatable("gui.marketblocks.visuals.player_skin_name")));
         playerSkinNameField.setMaxLength(36);
         playerSkinNameField.setValue(draft.playerSkinName());
@@ -513,7 +427,7 @@ public final class SingleOfferSettingsSections {
         }
 
         CompactCheckbox usePlayerSkinCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 67,
+                leftX, topPos + 67,
                 Component.translatable("gui.marketblocks.visuals.use_player_skin_short"),
                 host.settingsFont(),
                 draft.usePlayerSkin(),
@@ -559,11 +473,8 @@ public final class SingleOfferSettingsSections {
                     : null);
         });
 
-        // --- GroupBox 2: Feedback & Effekte (starts at 91, exact 6px gap to Box 1, h = 47) ---
-
-        // Checkbox 1: Kauf-Partikel (starts closer to title line at 98)
         CompactCheckbox particlesCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 98,
+                leftX, topPos + 98,
                 Component.translatable("gui.marketblocks.visuals.purchase_particles"),
                 host.settingsFont(),
                 draft.purchaseParticlesEnabled(),
@@ -578,9 +489,8 @@ public final class SingleOfferSettingsSections {
                     .setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.purchase_particles.tooltip")));
         }
 
-        // Checkbox 2: Kauf-Sound
         CompactCheckbox purchaseSoundsCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 111,
+                leftX, topPos + 111,
                 Component.translatable("gui.marketblocks.visuals.purchase_sounds"),
                 host.settingsFont(),
                 draft.purchaseSoundsEnabled(),
@@ -595,9 +505,8 @@ public final class SingleOfferSettingsSections {
                     .setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.purchase_sounds.tooltip")));
         }
 
-        // Checkbox 3: Bezahl-Sound
         CompactCheckbox paymentSoundsCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 124,
+                leftX, topPos + 124,
                 Component.translatable("gui.marketblocks.visuals.payment_sounds"),
                 host.settingsFont(),
                 draft.paymentSlotSoundsEnabled(),
@@ -627,7 +536,7 @@ public final class SingleOfferSettingsSections {
                     : null);
         });
 
-        return new VillagerSectionWidgets(npcNameField, playerSkinNameField, professionButton);
+        return new VillagerSectionWidgets(npcNameField, playerSkinNameField);
     }
 
     public static void renderVillagerBg(GuiGraphics graphics, Font font, int leftPos, int topPos, boolean enabled,
@@ -643,33 +552,22 @@ public final class SingleOfferSettingsSections {
         }
         graphics.drawString(font, npcLabel, labelX, topPos + 8, !canSpawn ? 0xFF993333 : 0xFF404040, false);
 
-        // GroupBox 1: Erscheinungsbild (y = 23, h = 62, ends at 85)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.visuals.group.npc_appearance"),
                 leftPos + 7, topPos + 23, 162, 62, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
 
-        Component nameLabel = GuiConstants.compact(Component.translatable("gui.marketblocks.visuals.npc_name_label"));
-        int maxNameLabelW = 44 - 12;
-        if (font.width(nameLabel) > maxNameLabelW) {
-            String dots = "...";
-            int maxW = Math.max(0, maxNameLabelW - font.width(GuiConstants.compact(dots)));
-            FormattedText head = font.getSplitter().headByWidth(nameLabel, maxW, Style.EMPTY);
-            nameLabel = GuiConstants.compact(head.getString() + dots);
-        }
+        Component nameLabel = ShopUiHelper.truncateCompact(
+                font, Component.translatable("gui.marketblocks.visuals.npc_name_label"), 32);
         graphics.drawString(font, nameLabel, leftPos + 12, topPos + 33, labelColor, false);
 
-        // GroupBox 2: Feedback & Effekte (starts at 91, exact 6px gap, h = 47, ends at 138)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.visuals.group.npc_feedback"),
                 leftPos + 7, topPos + 91, 162, 47, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
     }
 
-    public record VillagerSectionWidgets(EditBox npcNameField, EditBox playerSkinNameField, Button professionButton) {
+    public record VillagerSectionWidgets(EditBox npcNameField, EditBox playerSkinNameField) {
     }
 
-    /**
-     * Renders background group boxes and static labels for the Visuals tab.
-     */
     public static void renderVisualsBg(GuiGraphics graphics, Font font, ShopVisualType visualType, int leftPos,
             int topPos, boolean enabled) {
         int labelColor = enabled ? 0xFF404040 : 0xFF808080;
@@ -685,25 +583,17 @@ public final class SingleOfferSettingsSections {
                         Component.translatable("gui.marketblocks.visuals.group.item_arrangement"),
                         leftPos + 7, topPos + 23, 162, 44, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
 
-                Component countLabel = GuiConstants
-                        .compact(Component.translatable("gui.marketblocks.visuals.count_short"));
-                int maxCountLabelWidth = 52;
-                if (font.width(countLabel) > maxCountLabelWidth) {
-                    FormattedText head = font.getSplitter().headByWidth(countLabel,
-                            Math.max(0, maxCountLabelWidth - font.width("...")), Style.EMPTY);
-                    countLabel = GuiConstants.compact(head.getString() + "...");
-                }
+                Component countLabel = ShopUiHelper.truncateCompact(
+                        font, Component.translatable("gui.marketblocks.visuals.count_short"), 52);
                 graphics.drawString(font, countLabel, leftPos + 12, topPos + 51, labelColor, false);
 
                 GroupBox.render(graphics, font,
                         Component.translatable("gui.marketblocks.visuals.group.visuals_transformations"),
                         leftPos + 7, topPos + 73, 162, 66, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
             }
-            case TRADE_STAND -> {
-                GroupBox.render(graphics, font,
-                        Component.translatable("gui.marketblocks.visuals.group.visuals_transformations"),
-                        leftPos + 7, topPos + 23, 162, 74, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
-            }
+            case TRADE_STAND -> GroupBox.render(graphics, font,
+                    Component.translatable("gui.marketblocks.visuals.group.visuals_transformations"),
+                    leftPos + 7, topPos + 23, 162, 74, groupBorderColor, groupTitleColor, GroupBox.DEFAULT_BG_COLOR);
             case UNKNOWN -> {
             }
         }
@@ -715,10 +605,9 @@ public final class SingleOfferSettingsSections {
             OfferItemSettings.Draft draft,
             Runnable onDirty,
             Runnable onRebuild) {
-        int leftX = host.settingsLeftPos() + 12;
-
-        int topBtnX = host.settingsLeftPos() + 134;
-        int topBtnY = host.settingsTopPos() + 5;
+        int leftPos = host.getGuiLeft();
+        int topPos = host.getGuiTop();
+        int leftX = leftPos + 12;
         List<Consumer<Boolean>> sectionWidgets = new ArrayList<>();
 
         host.addSettingsWidget(Button.builder(
@@ -732,7 +621,7 @@ public final class SingleOfferSettingsSections {
                     }
                     onDirty.run();
                 })
-                .bounds(topBtnX, topBtnY, 34, 14)
+                .bounds(leftPos + 134, topPos + 5, 34, 14)
                 .tooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.offer_item_visible.tooltip")))
                 .build());
 
@@ -749,7 +638,7 @@ public final class SingleOfferSettingsSections {
                             draft.setLayoutMode(nextMode);
                             onDirty.run();
                             onRebuild.run();
-                        }).bounds(leftX, host.settingsTopPos() + 29, 152, 14).build());
+                        }).bounds(leftX, topPos + 29, 152, 14).build());
                 layoutModeButton.active = enabled;
                 if (enabled) {
                     layoutModeButton
@@ -762,16 +651,13 @@ public final class SingleOfferSettingsSections {
                             : null);
                 });
 
-                int countBoxX = host.settingsLeftPos() + 59;
+                int countBoxX = leftPos + 59;
                 int countBoxWidth = 18;
                 int boxHeight = 16;
 
                 CompactNumberBox countBox = host.addSettingsWidget(new CompactNumberBox(
                         host.settingsFont(),
-                        countBoxX,
-                        host.settingsTopPos() + 47,
-                        countBoxWidth,
-                        boxHeight,
+                        countBoxX, topPos + 47, countBoxWidth, boxHeight,
                         Component.translatable("gui.marketblocks.visuals.count")));
                 countBox.setMaxLength(2);
                 countBox.setValue(String.valueOf(draft.count()));
@@ -793,9 +679,8 @@ public final class SingleOfferSettingsSections {
                     }
                 });
 
-                int arrowX = countBoxX + countBoxWidth;
-                int arrowWidth = 12;
-                MiniArrowButton arrowBtn = host.addSettingsWidget(new MiniArrowButton(arrowX, host.settingsTopPos() + 47, arrowWidth, boxHeight,
+                MiniArrowButton arrowBtn = host.addSettingsWidget(new MiniArrowButton(
+                        countBoxX + countBoxWidth, topPos + 47, 12, boxHeight,
                         () -> {
                             int next = Math.min(OfferItemSettings.MAX_COUNT, draft.count() + 1);
                             draft.setCount(next);
@@ -822,8 +707,7 @@ public final class SingleOfferSettingsSections {
                 });
 
                 CompactCheckbox dynamicFillCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                        host.settingsLeftPos() + 98,
-                        host.settingsTopPos() + 49,
+                        leftPos + 98, topPos + 49,
                         Component.translatable("gui.marketblocks.visuals.dynamic_fill_level"),
                         host.settingsFont(),
                         draft.dynamicFillLevel(),
@@ -846,8 +730,7 @@ public final class SingleOfferSettingsSections {
                 });
 
                 CompactCheckbox fullbrightCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                        leftX,
-                        host.settingsTopPos() + 80,
+                        leftX, topPos + 80,
                         Component.translatable("gui.marketblocks.visuals.offer_item_fullbright"),
                         host.settingsFont(),
                         draft.fullbright(),
@@ -869,7 +752,7 @@ public final class SingleOfferSettingsSections {
                             : null);
                 });
 
-                CustomSlider scaleSlider = host.addSettingsWidget(new FloatSlider(host.settingsLeftPos() + 86, host.settingsTopPos() + 78, 78, 17,
+                CustomSlider scaleSlider = host.addSettingsWidget(new CustomSlider(leftPos + 86, topPos + 78, 78, 17,
                         Component.translatable("gui.marketblocks.visuals.scale"), 0.5f, 1.5f, draft.scale(), value -> {
                             draft.setScale(value);
                             onDirty.run();
@@ -879,7 +762,7 @@ public final class SingleOfferSettingsSections {
                     scaleSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.scale.tooltip")));
                 }
 
-                CustomSlider rotationSlider = host.addSettingsWidget(new FloatSlider(leftX, host.settingsTopPos() + 99, 72, 17,
+                CustomSlider rotationSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 99, 72, 17,
                         Component.translatable("gui.marketblocks.visuals.rotation"), 0.0f, 360.0f, draft.rotation(),
                         value -> {
                             draft.setRotation(value);
@@ -890,7 +773,7 @@ public final class SingleOfferSettingsSections {
                     rotationSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.rotation.tooltip")));
                 }
 
-                CustomSlider spacingYSlider = host.addSettingsWidget(new FloatSlider(host.settingsLeftPos() + 86, host.settingsTopPos() + 99, 78, 17,
+                CustomSlider spacingYSlider = host.addSettingsWidget(new CustomSlider(leftPos + 86, topPos + 99, 78, 17,
                         Component.translatable("gui.marketblocks.visuals.spacing_y"), 0.0f, 2.0f, draft.spacingY(),
                         value -> {
                             draft.setSpacingY(value);
@@ -902,28 +785,28 @@ public final class SingleOfferSettingsSections {
                 }
 
                 CustomSlider modeSlider;
+                String modeSliderTooltipKey;
                 if (currentMode == CrateLayoutMode.STACKED) {
-                    modeSlider = host.addSettingsWidget(new FloatSlider(leftX, host.settingsTopPos() + 120, 152, 17,
+                    modeSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 120, 152, 17,
                             Component.translatable("gui.marketblocks.visuals.spacing_xz"), -0.25f, 0.25f,
                             draft.spacingXZ(), value -> {
                                 draft.setSpacingXZ(value);
                                 onDirty.run();
                             }).setStringFormatter(v -> String.format(Locale.US, "%+.2f", v)));
-                    if (enabled) {
-                        modeSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.spacing_xz.tooltip")));
-                    }
+                    modeSliderTooltipKey = "gui.marketblocks.visuals.spacing_xz.tooltip";
                 } else {
-                    modeSlider = host.addSettingsWidget(new FloatSlider(leftX, host.settingsTopPos() + 120, 152, 17,
+                    modeSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 120, 152, 17,
                             Component.translatable("gui.marketblocks.visuals.chaos_rotation"), 0.0f, 1.0f,
                             draft.chaosRotation(), value -> {
                                 draft.setChaosRotation(value);
                                 onDirty.run();
                             }).setStringFormatter(v -> String.format(Locale.US, "%.0f%%", v * 100.0f)));
-                    if (enabled) {
-                        modeSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.chaos_rotation.tooltip")));
-                    }
+                    modeSliderTooltipKey = "gui.marketblocks.visuals.chaos_rotation.tooltip";
                 }
                 modeSlider.active = enabled;
+                if (enabled) {
+                    modeSlider.setTooltip(Tooltip.create(Component.translatable(modeSliderTooltipKey)));
+                }
 
                 sectionWidgets.add(en -> {
                     scaleSlider.active = en;
@@ -933,13 +816,12 @@ public final class SingleOfferSettingsSections {
                     scaleSlider.setTooltip(en ? Tooltip.create(Component.translatable("gui.marketblocks.visuals.scale.tooltip")) : null);
                     rotationSlider.setTooltip(en ? Tooltip.create(Component.translatable("gui.marketblocks.visuals.rotation.tooltip")) : null);
                     spacingYSlider.setTooltip(en ? Tooltip.create(Component.translatable("gui.marketblocks.visuals.spacing_y.tooltip")) : null);
-                    modeSlider.setTooltip(en ? Tooltip.create(Component.translatable(currentMode == CrateLayoutMode.STACKED ? "gui.marketblocks.visuals.spacing_xz.tooltip" : "gui.marketblocks.visuals.chaos_rotation.tooltip")) : null);
+                    modeSlider.setTooltip(en ? Tooltip.create(Component.translatable(modeSliderTooltipKey)) : null);
                 });
             }
             case TRADE_STAND -> {
                 CompactCheckbox fullbrightCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                        leftX,
-                        host.settingsTopPos() + 30,
+                        leftX, topPos + 30,
                         Component.translatable("gui.marketblocks.visuals.offer_item_fullbright"),
                         host.settingsFont(),
                         draft.fullbright(),
@@ -955,8 +837,7 @@ public final class SingleOfferSettingsSections {
                 }
 
                 CompactCheckbox bobbingCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                        host.settingsLeftPos() + 86,
-                        host.settingsTopPos() + 30,
+                        leftPos + 86, topPos + 30,
                         Component.translatable("gui.marketblocks.visuals.bobbing"),
                         host.settingsFont(),
                         draft.bobbing(),
@@ -970,7 +851,7 @@ public final class SingleOfferSettingsSections {
                     bobbingCheckbox.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.bobbing.tooltip")));
                 }
 
-                CustomSlider scaleSlider = host.addSettingsWidget(new FloatSlider(leftX, host.settingsTopPos() + 50, 72, 17,
+                CustomSlider scaleSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 50, 72, 17,
                         Component.translatable("gui.marketblocks.visuals.scale"), 0.5f, 1.5f, draft.scale(), value -> {
                             draft.setScale(value);
                             onDirty.run();
@@ -980,7 +861,7 @@ public final class SingleOfferSettingsSections {
                     scaleSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.scale.tooltip")));
                 }
 
-                CustomSlider speedSlider = host.addSettingsWidget(new FloatSlider(host.settingsLeftPos() + 86, host.settingsTopPos() + 50, 78, 17,
+                CustomSlider speedSlider = host.addSettingsWidget(new CustomSlider(leftPos + 86, topPos + 50, 78, 17,
                         Component.translatable("gui.marketblocks.visuals.speed"), 0.0f, 1.5f, draft.speed(), value -> {
                             draft.setSpeed(value);
                             onDirty.run();
@@ -990,7 +871,7 @@ public final class SingleOfferSettingsSections {
                     speedSlider.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.visuals.speed.tooltip")));
                 }
 
-                CustomSlider heightSlider = host.addSettingsWidget(new FloatSlider(leftX, host.settingsTopPos() + 71, 152, 17,
+                CustomSlider heightSlider = host.addSettingsWidget(new CustomSlider(leftX, topPos + 71, 152, 17,
                         Component.translatable("gui.marketblocks.visuals.height"), -0.25f, 0.25f, draft.heightOffset(),
                         value -> {
                             draft.setHeightOffset(value);
@@ -1031,12 +912,11 @@ public final class SingleOfferSettingsSections {
 
     public static void buildNotificationSection(SingleOfferShopScreen host,
             NotificationSettings.Draft draft, Runnable onDirty) {
-        int leftX = host.settingsLeftPos() + 12;
+        int leftX = host.getGuiLeft() + 12;
+        int topPos = host.getGuiTop();
 
-        // --- GroupBox 1: TRADE ACTIVITY (y = 23, h = 40, ends at 63) ---
-        // Row 1: Purchase notification (7px top offset: 23 + 7 = 30)
         CompactCheckbox purchaseCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 30,
+                leftX, topPos + 30,
                 Component.translatable("gui.marketblocks.notifications.purchase"),
                 host.settingsFont(),
                 draft.notifyOnPurchase(),
@@ -1048,9 +928,8 @@ public final class SingleOfferSettingsSections {
         purchaseCheckbox
                 .setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.notifications.purchase.tooltip")));
 
-        // Row 2: Notify co-owners (y = 45, ends at 57, 6px bottom gap to 63)
         CompactCheckbox coOwnersCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 45,
+                leftX, topPos + 45,
                 Component.translatable("gui.marketblocks.notifications.co_owners"),
                 host.settingsFont(),
                 draft.notifyCoOwners(),
@@ -1062,10 +941,8 @@ public final class SingleOfferSettingsSections {
         coOwnersCheckbox
                 .setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.notifications.co_owners.tooltip")));
 
-        // --- GroupBox 2: STATUS WARNINGS (starts at 69, exact 6px gap to Box 1, h = 40, ends at 109) ---
-        // Row 1: Out-of-stock warning (7px top offset: 69 + 7 = 76)
         CompactCheckbox outOfStockCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 76,
+                leftX, topPos + 76,
                 Component.translatable("gui.marketblocks.notifications.out_of_stock"),
                 host.settingsFont(),
                 draft.notifyOnOutOfStock(),
@@ -1077,9 +954,8 @@ public final class SingleOfferSettingsSections {
         outOfStockCheckbox.setTooltip(
                 Tooltip.create(Component.translatable("gui.marketblocks.notifications.out_of_stock.tooltip")));
 
-        // Row 2: Output-full warning (y = 91, ends at 103, 6px bottom gap to 109)
         CompactCheckbox outputFullCheckbox = host.addSettingsWidget(new CompactCheckbox(
-                leftX, host.settingsTopPos() + 91,
+                leftX, topPos + 91,
                 Component.translatable("gui.marketblocks.notifications.output_full"),
                 host.settingsFont(),
                 draft.notifyOnOutputFull(),
@@ -1092,16 +968,11 @@ public final class SingleOfferSettingsSections {
                 Tooltip.create(Component.translatable("gui.marketblocks.notifications.output_full.tooltip")));
     }
 
-    /**
-     * Renders background group boxes for the Notifications tab.
-     */
     public static void renderNotificationsBg(GuiGraphics graphics, Font font, int leftPos, int topPos) {
-        // GroupBox 1: Trade activity (y = 23, h = 40, ends at 63)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.notifications.group.trade_activity"),
                 leftPos + 7, topPos + 23, 162, 40);
 
-        // GroupBox 2: Status warnings (starts at 69, exact 6px gap, h = 40, ends at 109)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.notifications.group.status_warnings"),
                 leftPos + 7, topPos + 69, 162, 40);
@@ -1116,8 +987,6 @@ public final class SingleOfferSettingsSections {
             Runnable onDirty) {
         int leftPos = host.getGuiLeft();
         int topPos = host.getGuiTop();
-
-        // Row 1: Vanilla Buttons at topPos + 30 (y = 23 + 7, h = 14)
         boolean isOwnersMode = ownerListPanel.getListMode() == SingleOfferOwnerListPanel.ListMode.OWNERS;
 
         Button ownersBtn = host.addSettingsWidget(Button.builder(
@@ -1144,7 +1013,6 @@ public final class SingleOfferSettingsSections {
         accessBtn.active = isPrimaryOwner && isOwnersMode;
         accessBtn.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.access.edit_access_list.tooltip")));
 
-        // Row 2: In ACCESS_LIST mode, Vanilla Filter Button at topPos + 46 (h = 14)
         if (!isOwnersMode && isPrimaryOwner) {
             boolean isWhitelist = accessDraft.accessMode() == AccessMode.WHITELIST;
             Component filterTitle = Component.translatable(isWhitelist
@@ -1158,7 +1026,6 @@ public final class SingleOfferSettingsSections {
                         onDirty.run();
                         rebuildUI.run();
                     }).bounds(leftPos + 11, topPos + 46, 154, 14).build());
-            filterBtn.active = isPrimaryOwner;
             filterBtn.setTooltip(Tooltip.create(Component.translatable(isWhitelist
                     ? "gui.marketblocks.access.filter_whitelist.tooltip"
                     : "gui.marketblocks.access.filter_blacklist.tooltip")));
@@ -1167,28 +1034,19 @@ public final class SingleOfferSettingsSections {
         ownerListPanel.prepareAndRender(host, accessDraft, topPos + 77, isPrimaryOwner, onDirty);
     }
 
-    /**
-     * Renders background group boxes and status counter for the Access tab.
-     */
     public static void renderAccessBg(GuiGraphics graphics, Font font, int leftPos, int topPos,
             SingleOfferOwnerListPanel.ListMode listMode, AccessMode accessMode, int selectedOwnersCount, int maxOwners) {
-        // GroupBox 1: VERWALTUNG (y = 23, h = 40, ends at 63)
         GroupBox.render(graphics, font,
                 Component.translatable("gui.marketblocks.access.group.management"),
                 leftPos + 7, topPos + 23, 162, 40);
 
-        // In OWNERS mode: Row 2 counter badge (y = 46, h = 14)
         if (listMode == SingleOfferOwnerListPanel.ListMode.OWNERS) {
             int badgeX = leftPos + 11;
             int badgeY = topPos + 46;
             int badgeW = 154;
             int badgeH = 14;
 
-            graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH, 0xFF222222);
-            graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + 1, 0xFF373737);
-            graphics.fill(badgeX, badgeY + badgeH - 1, badgeX + badgeW, badgeY + badgeH, 0xFF373737);
-            graphics.fill(badgeX, badgeY, badgeX + 1, badgeY + badgeH, 0xFF373737);
-            graphics.fill(badgeX + badgeW - 1, badgeY, badgeX + badgeW, badgeY + badgeH, 0xFF373737);
+            ShopUiHelper.drawInsetBox(graphics, badgeX, badgeY, badgeW, badgeH, 0xFF222222, 0xFF373737);
 
             Component counter = Component.translatable("gui.marketblocks.access.counter", selectedOwnersCount, maxOwners);
             int tw = font.width(counter);
@@ -1198,7 +1056,6 @@ public final class SingleOfferSettingsSections {
             graphics.drawString(font, counter, textX, textY, textColor, false);
         }
 
-        // GroupBox 2: SPIELERLISTE (starts at 69, exact 6px gap, h = 69, ends at 138)
         Component box2Title;
         if (listMode == SingleOfferOwnerListPanel.ListMode.OWNERS) {
             box2Title = Component.translatable("gui.marketblocks.access.group.players");
@@ -1232,11 +1089,7 @@ public final class SingleOfferSettingsSections {
             int bg = isHoveredOrFocused() ? 0xFF2F2F2F : 0xFF222222;
             int border = isHoveredOrFocused() ? 0xFF555555 : 0xFF373737;
 
-            graphics.fill(getX(), getY(), getX() + width, getY() + height, bg);
-            graphics.fill(getX(), getY(), getX() + width, getY() + 1, border);
-            graphics.fill(getX(), getY() + height - 1, getX() + width, getY() + height, border);
-            graphics.fill(getX(), getY(), getX() + 1, getY() + height, border);
-            graphics.fill(getX() + width - 1, getY(), getX() + width, getY() + height, border);
+            ShopUiHelper.drawInsetBox(graphics, getX(), getY(), width, height, bg, border);
 
             Font font = Minecraft.getInstance().font;
             Component text = Component.literal("#" + rawId);

@@ -2,9 +2,13 @@ package de.bigbull.marketblocks.feature.singleoffer.block;
 
 import de.bigbull.marketblocks.platform.Services;
 
+import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.log.ShopTransactionLogSavedData;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
+import de.bigbull.marketblocks.feature.singleoffer.network.TransactionLogSyncPacket;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -41,11 +45,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Base class for all shop blocks.
- * Contains shared logic for ownership, redstone signals and interactions.
- * Shape and render configuration are separated so that display offsets per
- * variant
- * can be maintained independently from collision/interaction shapes.
+ * Base block for single-offer shops with shared ownership, redstone, and menu handling.
  */
 public abstract class BaseShopBlock extends BaseEntityBlock {
     public static final EnumProperty<Direction> FACING = BlockStateProperties.HORIZONTAL_FACING;
@@ -58,33 +58,11 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
                 .setValue(POWERED, false));
     }
 
-    /**
-     * Returns the configuration for this shop design.
-     * Must be implemented by subclasses.
-     */
-    public abstract ShopBlockConfig getShopConfig();
-
-    /**
-     * Render configuration for offer/payment item and quantity text.
-     */
-    public ShopRenderConfig getRenderConfig(BlockState state) {
-        return ShopRenderConfig.TRADE_STAND_DEFAULT;
-    }
+    public abstract ShopRenderConfig getRenderConfig(BlockState state);
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        return getShopConfig().getShape();
-    }
-
-    @Override
-    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos,
-            CollisionContext context) {
-        return getShopConfig().getShape();
-    }
-
-    @Override
-    protected VoxelShape getInteractionShape(BlockState state, BlockGetter level, BlockPos pos) {
-        return getShopConfig().getShape();
+    public float getExplosionResistance() {
+        return SingleOfferConfig.SHOP_BLAST_RESISTANCE.get().floatValue();
     }
 
     @Override
@@ -133,7 +111,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
     protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
         return 0;
     }
-
     private static boolean hasComparatorReadPath(BlockGetter level, BlockPos sourcePos, Direction sourceToComparator) {
         if (sourceToComparator.getAxis().isVertical())
             return false;
@@ -178,11 +155,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
     }
 
     @Override
-    public void setPlacedBy(Level level, BlockPos pos, BlockState state, LivingEntity placer, ItemStack stack) {
-        super.setPlacedBy(level, pos, state, placer, stack);
-    }
-
-    @Override
     protected RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
@@ -202,7 +174,7 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
         }
 
         if (player instanceof ServerPlayer serverPlayer) {
-            if (shopEntity.getOwnerId() == null || shopEntity.hasOffer() || shopEntity.isOwner(player)) {
+            if ((!shopEntity.isAdminShopEnabled() && shopEntity.getOwnerId() == null) || shopEntity.hasOffer() || shopEntity.isOwner(player)) {
                 shopEntity.updateShopDirectory();
                 int initialFlags = shopEntity.createMenuFlags(serverPlayer).get(0);
                 Services.PLATFORM.openMenu(serverPlayer,
@@ -214,6 +186,17 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
                             buf.writeUtf(shopEntity.getShopId());
                             buf.writeVarInt(initialFlags);
                         });
+                if (shopEntity.isOwner(serverPlayer) && serverPlayer.level() instanceof ServerLevel serverLevel) {
+                    ShopTransactionLogSavedData logStorage = ShopTransactionLogSavedData.get(serverLevel);
+                    NetworkHandler.sendToPlayer(serverPlayer, TransactionLogSyncPacket.fromEntries(
+                            pos,
+                            logStorage.getEntries(
+                                    ShopTransactionLogSavedData.SINGLE_OFFER_SHOP_TYPE,
+                                    serverLevel.dimension(),
+                                    pos,
+                                    ShopTransactionLogSavedData.DEFAULT_MAX_ENTRIES_PER_SHOP),
+                            serverLevel.registryAccess()));
+                }
             } else {
                 serverPlayer.displayClientMessage(Component.translatable("message.marketblocks.trade_stand.no_offer"),
                         true);
@@ -238,11 +221,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
         if (!(level.getBlockEntity(shopPos) instanceof SingleOfferShopBlockEntity shop)) {
             return true;
         }
-        if (shop.getOwnerId() == null) {
-            return true;
-        }
-
-        boolean isOwner = shop.isPrimaryOwner(player);
         boolean isAdminShop = shop.isAdminShopEnabled();
         boolean hasAdminBypass = player.permissions().hasPermission(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER) && player.isCreative();
 
@@ -268,6 +246,12 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
             }
             return true;
         }
+
+        if (shop.getOwnerId() == null) {
+            return true;
+        }
+
+        boolean isOwner = shop.isPrimaryOwner(player);
 
         // Creative Mode Protection:
         // In Creative mode, blocks break instantly on left click. Require Sneak (Shift)
@@ -324,7 +308,6 @@ public abstract class BaseShopBlock extends BaseEntityBlock {
         }
         return super.playerWillDestroy(level, pos, state, player);
     }
-
 
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

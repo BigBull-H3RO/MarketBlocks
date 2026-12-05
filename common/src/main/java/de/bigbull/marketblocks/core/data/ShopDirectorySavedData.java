@@ -14,25 +14,40 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * Maintains a global registry of all placed single-offer shops (Trade Stands, Market Crates) across the server.
- * This is used for commands (like /marketblocks list) and other global lookup features.
- * Uses a LinkedHashMap for O(1) lookups by position while preserving insertion order.
+ * Maintains a global registry of placed single-offer shops across all dimensions.
  */
 public class ShopDirectorySavedData extends SavedData {
     public static final String DATA_NAME = "marketblocks_shop_directory";
-
-    private final Map<GlobalPos, ShopEntry> shopsByPos = new LinkedHashMap<>();
     private static final Random RANDOM = new Random();
 
-    public record ShopEntry(GlobalPos pos, UUID ownerUUID, String ownerName, String shopName, String shopId, boolean isClosed, ShopCategory shopCategory, ItemStack payment1, ItemStack payment2, ItemStack result, int totalSales, boolean isAdminShop, boolean isMarketCrate, boolean hasShowcase, boolean isOutOfStock, boolean isOutputFull) {}
+    private final Map<GlobalPos, ShopEntry> shopsByPos = new LinkedHashMap<>();
+
+    public record ShopEntry(
+            GlobalPos pos,
+            UUID ownerUUID,
+            String ownerName,
+            String shopName,
+            String shopId,
+            boolean isClosed,
+            ShopCategory shopCategory,
+            ItemStack payment1,
+            ItemStack payment2,
+            ItemStack result,
+            int totalSales,
+            boolean isAdminShop,
+            boolean isOutOfStock,
+            boolean isOutputFull) {
+    }
 
     public static final Codec<ShopEntry> SHOP_ENTRY_CODEC = RecordCodecBuilder.create(instance -> instance.group(
             GlobalPos.CODEC.fieldOf("Pos").forGetter(ShopEntry::pos),
@@ -41,18 +56,16 @@ public class ShopDirectorySavedData extends SavedData {
             Codec.STRING.optionalFieldOf("ShopName", "").forGetter(ShopEntry::shopName),
             Codec.STRING.optionalFieldOf("ShopId", "").forGetter(ShopEntry::shopId),
             Codec.BOOL.optionalFieldOf("IsClosed", false).forGetter(ShopEntry::isClosed),
-            ShopCategory.CODEC.optionalFieldOf("ShopCategory", ShopCategory.NONE).forGetter(ShopEntry::shopCategory),
+            ShopCategory.CODEC.optionalFieldOf("ShopCategory", ShopCategory.GENERAL).forGetter(ShopEntry::shopCategory),
             ItemStack.OPTIONAL_CODEC.optionalFieldOf("Payment1", ItemStack.EMPTY).forGetter(ShopEntry::payment1),
             ItemStack.OPTIONAL_CODEC.optionalFieldOf("Payment2", ItemStack.EMPTY).forGetter(ShopEntry::payment2),
             ItemStack.OPTIONAL_CODEC.optionalFieldOf("Result", ItemStack.EMPTY).forGetter(ShopEntry::result),
             Codec.INT.optionalFieldOf("TotalSales", 0).forGetter(ShopEntry::totalSales),
             Codec.BOOL.optionalFieldOf("IsAdminShop", false).forGetter(ShopEntry::isAdminShop),
-            Codec.BOOL.optionalFieldOf("IsMarketCrate", false).forGetter(ShopEntry::isMarketCrate),
-            Codec.BOOL.optionalFieldOf("HasShowcase", false).forGetter(ShopEntry::hasShowcase),
             Codec.BOOL.optionalFieldOf("IsOutOfStock", false).forGetter(ShopEntry::isOutOfStock),
             Codec.BOOL.optionalFieldOf("IsOutputFull", false).forGetter(ShopEntry::isOutputFull)
-    ).apply(instance, (pos, ownerUuid, ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, crate, showcase, outOfStock, outputFull) ->
-            new ShopEntry(pos, ownerUuid.orElse(null), ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, crate, showcase, outOfStock, outputFull)
+    ).apply(instance, (pos, ownerUuid, ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, outOfStock, outputFull) ->
+            new ShopEntry(pos, ownerUuid.orElse(null), ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, outOfStock, outputFull)
     ));
 
     public static final Codec<ShopDirectorySavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -85,7 +98,9 @@ public class ShopDirectorySavedData extends SavedData {
     }
 
     public ShopEntry getShopById(String shopId) {
-        if (shopId == null) return null;
+        if (shopId == null) {
+            return null;
+        }
         for (ShopEntry s : shopsByPos.values()) {
             if (shopId.equals(s.shopId())) {
                 return s;
@@ -95,18 +110,43 @@ public class ShopDirectorySavedData extends SavedData {
     }
 
     private String generateUniqueShopId() {
-        String id;
-        boolean unique;
-        do {
-            int num = RANDOM.nextInt(0x10000); // 0 to 65535
-            id = String.format("%04X", num);
-            String finalId = id;
-            unique = shopsByPos.values().stream().noneMatch(s -> finalId.equals(s.shopId()));
-        } while (!unique);
-        return id;
+        Set<String> usedIds = new HashSet<>(shopsByPos.size());
+        for (ShopEntry entry : shopsByPos.values()) {
+            if (entry.shopId() != null) {
+                usedIds.add(entry.shopId());
+            }
+        }
+
+        for (int attempt = 0; attempt < 256; attempt++) {
+            String candidate = String.format("%04X", RANDOM.nextInt(0x10000));
+            if (!usedIds.contains(candidate)) {
+                return candidate;
+            }
+        }
+        for (int num = 0; num < 0x10000; num++) {
+            String candidate = String.format("%04X", num);
+            if (!usedIds.contains(candidate)) {
+                return candidate;
+            }
+        }
+        return UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
-    public String registerOrUpdateShop(GlobalPos pos, UUID ownerUUID, String ownerName, String shopName, boolean isClosed, ShopCategory shopCategory, ItemStack payment1, ItemStack payment2, ItemStack result, int totalSales, boolean isAdminShop, boolean isMarketCrate, boolean hasShowcase, boolean isOutOfStock, boolean isOutputFull, String preferredShopId) {
+    public String registerOrUpdateShop(
+            GlobalPos pos,
+            UUID ownerUUID,
+            String ownerName,
+            String shopName,
+            boolean isClosed,
+            ShopCategory shopCategory,
+            ItemStack payment1,
+            ItemStack payment2,
+            ItemStack result,
+            int totalSales,
+            boolean isAdminShop,
+            boolean isOutOfStock,
+            boolean isOutputFull,
+            String preferredShopId) {
         ShopEntry existing = shopsByPos.get(pos);
         String shopId;
         if (existing != null && existing.shopId() != null && !existing.shopId().isEmpty()) {
@@ -117,13 +157,27 @@ public class ShopDirectorySavedData extends SavedData {
             shopId = generateUniqueShopId();
         }
 
-        shopsByPos.put(pos, new ShopEntry(pos, ownerUUID, ownerName, shopName, shopId, isClosed, shopCategory, payment1, payment2, result, totalSales, isAdminShop, isMarketCrate, hasShowcase, isOutOfStock, isOutputFull));
+        shopsByPos.put(pos, new ShopEntry(
+                pos,
+                ownerUUID,
+                ownerName,
+                shopName,
+                shopId,
+                isClosed,
+                shopCategory,
+                copyStack(payment1),
+                copyStack(payment2),
+                copyStack(result),
+                totalSales,
+                isAdminShop,
+                isOutOfStock,
+                isOutputFull));
         setDirty();
         return shopId;
     }
 
-    public String registerOrUpdateShop(GlobalPos pos, UUID ownerUUID, String ownerName, String shopName, boolean isClosed, ShopCategory shopCategory, ItemStack payment1, ItemStack payment2, ItemStack result, int totalSales, boolean isAdminShop, boolean isMarketCrate, boolean hasShowcase, boolean isOutOfStock, boolean isOutputFull) {
-        return registerOrUpdateShop(pos, ownerUUID, ownerName, shopName, isClosed, shopCategory, payment1, payment2, result, totalSales, isAdminShop, isMarketCrate, hasShowcase, isOutOfStock, isOutputFull, null);
+    private static ItemStack copyStack(ItemStack stack) {
+        return stack == null || stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
     }
 
     private boolean isShopIdAvailable(GlobalPos pos, String id) {
@@ -145,4 +199,5 @@ public class ShopDirectorySavedData extends SavedData {
         }
         return customName;
     }
+
 }

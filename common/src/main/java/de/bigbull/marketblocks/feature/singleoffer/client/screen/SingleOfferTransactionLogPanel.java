@@ -1,10 +1,8 @@
 package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 
-import com.mojang.authlib.GameProfile;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
 import de.bigbull.marketblocks.feature.log.TransactionLogEntry;
-import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -21,14 +19,11 @@ import net.minecraft.world.item.ItemStack;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * Encapsulates transaction log rendering, tile cards, vanilla scrollbar and interaction.
- * Styled with clean dark inset styling and authentic vanilla villager scroller.
+ * Scrollable transaction log panel rendered in the shop log tab.
  */
 public class SingleOfferTransactionLogPanel {
-
     private static final Identifier TRADE_ARROW_ICON = Identifier
             .fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/icon/trade_arrow.png");
     private static final Identifier MOVE_RIGHT_MINI_ICON = Identifier
@@ -41,24 +36,20 @@ public class SingleOfferTransactionLogPanel {
     private static final Identifier SCROLLER_DISABLED_SPRITE = Identifier
             .withDefaultNamespace("container/villager/scroller_disabled");
 
-    // Container dimensions (fills the tab area cleanly without extra GroupBox)
-    public static final int CONTAINER_X_OFFSET = 7;
-    public static final int CONTAINER_Y_OFFSET = 19;
-    public static final int CONTAINER_WIDTH = 162;
-    public static final int CONTAINER_HEIGHT = 120;
+    private static final int CONTAINER_X_OFFSET = 7;
+    private static final int CONTAINER_Y_OFFSET = 19;
+    private static final int CONTAINER_WIDTH = 162;
+    private static final int CONTAINER_HEIGHT = 120;
 
-    // Vanilla Villager Scroller (6x27)
-    public static final int SCROLLER_TRACK_X_OFFSET = 162;
-    public static final int SCROLLER_WIDTH = 6;
-    public static final int SCROLLER_HEIGHT = 27;
+    private static final int SCROLLER_TRACK_X_OFFSET = 162;
+    private static final int SCROLLER_WIDTH = 6;
+    private static final int SCROLLER_HEIGHT = 27;
 
-    // Rows
-    public static final int ROW_X_OFFSET = 8;
-    public static final int ROW_WIDTH = 153;
-    public static final int ROW_HEIGHT_COLLAPSED = 20;
-    public static final int ROW_HEIGHT_EXPANDED = 44;
+    private static final int ROW_X_OFFSET = 8;
+    private static final int ROW_WIDTH = 153;
+    private static final int ROW_HEIGHT_COLLAPSED = 20;
+    private static final int ROW_HEIGHT_EXPANDED = 44;
 
-    // State
     private int scrollPixelOffset = 0;
     private int expandedLogIndex = -1;
     private boolean isDragging = false;
@@ -70,30 +61,21 @@ public class SingleOfferTransactionLogPanel {
     }
 
     public void renderBackground(GuiGraphics graphics, Font font, int leftPos, int topPos, int mouseX, int mouseY,
-            List<TransactionLogEntry> entries) {
+            List<TransactionLogEntry> entries, boolean isLoaded) {
         int containerX = leftPos + CONTAINER_X_OFFSET;
         int containerY = topPos + CONTAINER_Y_OFFSET;
 
-        // 1. Dark container background & 1px border
-        graphics.fill(containerX, containerY, containerX + CONTAINER_WIDTH, containerY + CONTAINER_HEIGHT, 0xFF1B1B1B);
-        graphics.fill(containerX, containerY, containerX + CONTAINER_WIDTH, containerY + 1, 0xFF373737);
-        graphics.fill(containerX, containerY + CONTAINER_HEIGHT - 1, containerX + CONTAINER_WIDTH,
-                containerY + CONTAINER_HEIGHT, 0xFF373737);
-        graphics.fill(containerX, containerY, containerX + 1, containerY + CONTAINER_HEIGHT, 0xFF373737);
-        graphics.fill(containerX + CONTAINER_WIDTH - 1, containerY, containerX + CONTAINER_WIDTH,
-                containerY + CONTAINER_HEIGHT, 0xFF373737);
+        ShopUiHelper.drawInsetBox(graphics, containerX, containerY, CONTAINER_WIDTH, CONTAINER_HEIGHT, 0xFF1B1B1B, 0xFF373737);
 
-        // 2. Scrollbar track & divider line
         int trackX = leftPos + SCROLLER_TRACK_X_OFFSET;
         int trackY = containerY + 1;
         int trackH = CONTAINER_HEIGHT - 2;
         graphics.fill(trackX - 1, trackY, trackX, trackY + trackH, 0xFF373737);
         graphics.fill(trackX, trackY, trackX + SCROLLER_WIDTH, trackY + trackH, 0xFF141414);
 
-        int maxScroll = getMaxScroll(entries);
+        int maxScroll = isLoaded ? getMaxScroll(entries) : 0;
         scrollPixelOffset = Mth.clamp(scrollPixelOffset, 0, maxScroll);
 
-        // 3. Vanilla Scroller Knob
         if (maxScroll > 0) {
             int travel = Math.max(1, trackH - SCROLLER_HEIGHT);
             float progress = (float) scrollPixelOffset / (float) maxScroll;
@@ -103,33 +85,23 @@ public class SingleOfferTransactionLogPanel {
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
         }
 
-        // 4. Empty State
+        if (!isLoaded) {
+            renderCenteredMessage(graphics, font, containerX, containerY, trackX,
+                    Component.translatable("gui.marketblocks.log.loading"));
+            return;
+        }
         if (entries.isEmpty()) {
-            Component empty = Component.translatable("gui.marketblocks.log.empty");
-            int contentW = (trackX - 1) - (containerX + 1);
-            int maxTextW = Math.max(10, contentW - 8);
-            List<FormattedCharSequence> lines = font.split(empty, maxTextW);
-            int lineHeight = font.lineHeight;
-            int lineSpacing = 2;
-            int totalH = lines.size() * lineHeight + Math.max(0, lines.size() - 1) * lineSpacing;
-            int startY = containerY + (CONTAINER_HEIGHT - totalH) / 2;
-            for (int i = 0; i < lines.size(); i++) {
-                FormattedCharSequence line = lines.get(i);
-                int lw = font.width(line);
-                int textX = containerX + 1 + Math.max(0, (contentW - lw) / 2);
-                int textY = startY + i * (lineHeight + lineSpacing);
-                graphics.drawString(font, line, textX, textY, 0xFF808080, false);
-            }
+            renderCenteredMessage(graphics, font, containerX, containerY, trackX,
+                    Component.translatable("gui.marketblocks.log.empty"));
             return;
         }
 
-        // 5. Rows with Scissor Clipping
         int rowAreaX = leftPos + ROW_X_OFFSET;
         int rowAreaY = containerY + 1;
-        int rowAreaW = ROW_WIDTH;
         int rowAreaH = CONTAINER_HEIGHT - 2;
+        long nowEpochSecond = Instant.now().getEpochSecond();
 
-        graphics.enableScissor(rowAreaX, rowAreaY, rowAreaX + rowAreaW, rowAreaY + rowAreaH);
+        graphics.enableScissor(rowAreaX, rowAreaY, rowAreaX + ROW_WIDTH, rowAreaY + rowAreaH);
 
         int currentY = rowAreaY - scrollPixelOffset;
         for (int i = 0; i < entries.size(); i++) {
@@ -138,7 +110,7 @@ public class SingleOfferTransactionLogPanel {
 
             if (currentY + rowHeight > rowAreaY && currentY < rowAreaY + rowAreaH) {
                 renderLogRow(graphics, font, entries.get(i), rowAreaX, currentY, i, isExpanded, mouseX, mouseY,
-                        rowAreaY, rowAreaH);
+                        rowAreaY, rowAreaH, nowEpochSecond);
             }
             currentY += rowHeight;
         }
@@ -146,8 +118,26 @@ public class SingleOfferTransactionLogPanel {
         graphics.disableScissor();
     }
 
+    private void renderCenteredMessage(GuiGraphics graphics, Font font, int containerX, int containerY, int trackX,
+            Component message) {
+        int contentW = (trackX - 1) - (containerX + 1);
+        int maxTextW = Math.max(10, contentW - 8);
+        List<FormattedCharSequence> lines = font.split(message, maxTextW);
+        int lineHeight = font.lineHeight;
+        int lineSpacing = 2;
+        int totalH = lines.size() * lineHeight + Math.max(0, lines.size() - 1) * lineSpacing;
+        int startY = containerY + (CONTAINER_HEIGHT - totalH) / 2;
+        for (int i = 0; i < lines.size(); i++) {
+            FormattedCharSequence line = lines.get(i);
+            int lw = font.width(line);
+            int textX = containerX + 1 + Math.max(0, (contentW - lw) / 2);
+            int textY = startY + i * (lineHeight + lineSpacing);
+            graphics.drawString(font, line, textX, textY, 0x808080, false);
+        }
+    }
+
     private void renderLogRow(GuiGraphics graphics, Font font, TransactionLogEntry entry, int x, int y, int index,
-            boolean isExpanded, int mouseX, int mouseY, int clipTop, int clipHeight) {
+            boolean isExpanded, int mouseX, int mouseY, int clipTop, int clipHeight, long nowEpochSecond) {
         int rowHeight = isExpanded ? ROW_HEIGHT_EXPANDED : ROW_HEIGHT_COLLAPSED;
         boolean rowHovered = mouseX >= x && mouseX < x + ROW_WIDTH && mouseY >= y && mouseY < y + rowHeight
                 && mouseY >= clipTop && mouseY < clipTop + clipHeight;
@@ -156,47 +146,30 @@ public class SingleOfferTransactionLogPanel {
         graphics.fill(x, y, x + ROW_WIDTH, y + rowHeight, rowBg);
         graphics.fill(x, y + rowHeight - 1, x + ROW_WIDTH, y + rowHeight, 0xFF2D2D2D);
 
-        // Header line (y to y + 20)
         int textY = y + 6;
-
-        // Player Head (8x8)
         int headX = x + 4;
-        int headY = y + 6;
-        renderPlayerHead(graphics, entry.buyerUuid(), entry.buyerName(), headX, headY);
+        ShopUiHelper.renderPlayerHead(graphics, entry.buyerUuid(), entry.buyerName(), headX, y + 6);
 
-        // Chevron icon
         Identifier expandIcon = isExpanded ? MOVE_DOWN_MINI_ICON : MOVE_RIGHT_MINI_ICON;
         int expandX = x + ROW_WIDTH - 14;
-        int expandY = y + 4;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, expandIcon, expandX, expandY, 0.0F, 0.0F, 12, 12, 18, 18, 18, 18);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, expandIcon, expandX, y + 4, 0.0F, 0.0F, 12, 12, 18, 18, 18, 18);
 
-        // Relative Time
-        Component timeText = formatRelativeTime(entry.epochSecond());
+        Component timeText = formatRelativeTime(nowEpochSecond, entry.epochSecond());
         int timeX = expandX - 4 - font.width(timeText);
         graphics.drawString(font, timeText, timeX, textY, 0xFF888888, false);
 
-        // Buyer Name
-        int nameX = headX + 8 + 4;
-        String buyerName = entry.buyerName().isBlank() ? "Unknown" : entry.buyerName();
-        int maxNameWidth = timeX - nameX - 4;
-        if (maxNameWidth > 0 && font.width(buyerName) > maxNameWidth) {
-            buyerName = font.plainSubstrByWidth(buyerName, maxNameWidth - font.width("...")) + "...";
-        }
+        int nameX = headX + 12;
+        String rawName = entry.buyerName().isBlank() ? "Unknown" : entry.buyerName();
+        String buyerName = ShopUiHelper.truncate(font, rawName, timeX - nameX - 4);
         graphics.drawString(font, buyerName, nameX, textY, rowHovered ? 0xFFFFFFFF : 0xFFE0E0E0, false);
 
-        // Expanded preview box
         if (isExpanded) {
             int offerFrameW = 88;
             int offerFrameH = 20;
             int offerFrameX = x + ROW_WIDTH - 4 - offerFrameW;
             int offerFrameY = y + 20;
 
-            // Inset panel for ONLY the trade offer preview
-            graphics.fill(offerFrameX, offerFrameY, offerFrameX + offerFrameW, offerFrameY + offerFrameH, 0xFF141414);
-            graphics.fill(offerFrameX, offerFrameY, offerFrameX + offerFrameW, offerFrameY + 1, 0xFF282828);
-            graphics.fill(offerFrameX, offerFrameY + offerFrameH - 1, offerFrameX + offerFrameW, offerFrameY + offerFrameH, 0xFF282828);
-            graphics.fill(offerFrameX, offerFrameY + 1, offerFrameX + 1, offerFrameY + offerFrameH - 1, 0xFF282828);
-            graphics.fill(offerFrameX + offerFrameW - 1, offerFrameY + 1, offerFrameX + offerFrameW, offerFrameY + offerFrameH - 1, 0xFF282828);
+            ShopUiHelper.drawInsetBox(graphics, offerFrameX, offerFrameY, offerFrameW, offerFrameH, 0xFF141414, 0xFF282828);
 
             int itemY = offerFrameY + 2;
             int arrowY = offerFrameY + 6;
@@ -205,13 +178,11 @@ public class SingleOfferTransactionLogPanel {
             ItemStack paid2 = entry.paidStacks().size() > 1 ? entry.paidStacks().get(1) : ItemStack.EMPTY;
             ItemStack bought = entry.boughtStacks().isEmpty() ? ItemStack.EMPTY : entry.boughtStacks().get(0);
 
-            // Right-aligned offer layout matching OfferTemplateButton inside the offer frame
             int slot1X = offerFrameX + OfferTemplateButton.PAYMENT_1_X_OFFSET;
             int slot2X = offerFrameX + OfferTemplateButton.PAYMENT_2_X_OFFSET;
             int arrowX = offerFrameX + OfferTemplateButton.ARROW_X_OFFSET;
             int boughtX = offerFrameX + OfferTemplateButton.RESULT_X_OFFSET;
 
-            // Aggregation count badge (placed to the left OUTSIDE the offer frame)
             if (entry.aggregationCount() > 1) {
                 String repeatLabel = "x" + entry.aggregationCount();
                 int repW = font.width(repeatLabel);
@@ -220,42 +191,26 @@ public class SingleOfferTransactionLogPanel {
                 graphics.drawString(font, repeatLabel, repX, repY, 0xFFFFAA00, false);
             }
 
-            // Paid item 1 (no extra background box)
             if (!paid1.isEmpty()) {
                 graphics.renderItem(paid1, slot1X, itemY);
                 graphics.renderItemDecorations(font, paid1, slot1X, itemY);
             }
-
-            // Paid item 2 (no extra background box)
             if (!paid2.isEmpty()) {
                 graphics.renderItem(paid2, slot2X, itemY);
                 graphics.renderItemDecorations(font, paid2, slot2X, itemY);
             }
-
             if (paid1.isEmpty() && paid2.isEmpty()) {
-                Component none = Component.translatable("gui.marketblocks.log.none");
-                graphics.drawString(font, none, slot1X, itemY + 4, 0xFF666666, false);
+                graphics.drawString(font, Component.translatable("gui.marketblocks.log.none"),
+                        slot1X, itemY + 4, 0xFF666666, false);
             }
 
-            // Trade arrow
             graphics.blit(RenderPipelines.GUI_TEXTURED, TRADE_ARROW_ICON, arrowX, arrowY, 0.0F, 0.0F, 10, 9, 10, 9);
 
-            // Bought item (no extra background box)
             if (!bought.isEmpty()) {
                 graphics.renderItem(bought, boughtX, itemY);
                 graphics.renderItemDecorations(font, bought, boughtX, itemY);
             }
         }
-    }
-
-    private void renderPlayerHead(GuiGraphics graphics, UUID id, String name, int x, int y) {
-        if (id == null || (id.getLeastSignificantBits() == 0L && id.getMostSignificantBits() == 0L)) {
-            id = Util.NIL_UUID;
-        }
-        Minecraft client = Minecraft.getInstance();
-        GameProfile profile = new GameProfile(id, name != null ? name : "");
-        PlayerSkin skin = client.getSkinManager().createLookup(profile, false).get();
-        PlayerFaceRenderer.draw(graphics, skin, x, y, 8);
     }
 
     public void renderHoverTooltip(GuiGraphics graphics, Font font, int leftPos, int topPos, int mouseX, int mouseY,
@@ -294,7 +249,6 @@ public class SingleOfferTransactionLogPanel {
                 return;
             }
         }
-
         if (entry.paidStacks().size() > 1) {
             ItemStack paid2 = entry.paidStacks().get(1);
             if (!paid2.isEmpty() && mouseX >= slot2X && mouseX < slot2X + 16) {
@@ -302,7 +256,6 @@ public class SingleOfferTransactionLogPanel {
                 return;
             }
         }
-
         if (!entry.boughtStacks().isEmpty()) {
             ItemStack bought = entry.boughtStacks().get(0);
             if (!bought.isEmpty() && mouseX >= boughtX && mouseX < boughtX + 16) {
@@ -316,7 +269,8 @@ public class SingleOfferTransactionLogPanel {
             int repW = font.width(repeatLabel);
             int repX = offerFrameX - 8 - repW;
             if (mouseX >= repX && mouseX < repX + repW) {
-                graphics.setTooltipForNextFrame(font, Component.translatable("gui.marketblocks.log.repeat_tooltip", entry.aggregationCount()), mouseX, mouseY);
+                graphics.setTooltipForNextFrame(font, Component.translatable("gui.marketblocks.log.repeat_tooltip",
+                        entry.aggregationCount()), mouseX, mouseY);
             }
         }
     }
@@ -326,26 +280,20 @@ public class SingleOfferTransactionLogPanel {
         int trackX = leftPos + SCROLLER_TRACK_X_OFFSET;
         int trackY = topPos + CONTAINER_Y_OFFSET + 1;
         int trackH = CONTAINER_HEIGHT - 2;
-
         int maxScroll = getMaxScroll(entries);
 
-        // Click on scrollbar track / knob
         if (maxScroll > 0 && mouseX >= trackX && mouseX <= trackX + SCROLLER_WIDTH
                 && mouseY >= trackY && mouseY <= trackY + trackH) {
             isDragging = true;
-            int travel = Math.max(1, trackH - SCROLLER_HEIGHT);
-            float rel = (float) (mouseY - trackY - SCROLLER_HEIGHT / 2.0F) / (float) travel;
-            scrollPixelOffset = Math.round(Mth.clamp(rel, 0.0F, 1.0F) * maxScroll);
+            updateScrollFromMouseY(mouseY, trackY, trackH, maxScroll);
             return true;
         }
 
-        // Click on row
         int rowAreaX = leftPos + ROW_X_OFFSET;
         int rowAreaY = topPos + CONTAINER_Y_OFFSET + 1;
-        int rowAreaW = ROW_WIDTH;
         int rowAreaH = CONTAINER_HEIGHT - 2;
 
-        if (mouseX >= rowAreaX && mouseX < rowAreaX + rowAreaW
+        if (mouseX >= rowAreaX && mouseX < rowAreaX + ROW_WIDTH
                 && mouseY >= rowAreaY && mouseY < rowAreaY + rowAreaH) {
             int currentY = rowAreaY - scrollPixelOffset;
             for (int i = 0; i < entries.size(); i++) {
@@ -371,14 +319,14 @@ public class SingleOfferTransactionLogPanel {
         if (maxScroll <= 0) {
             return false;
         }
+        updateScrollFromMouseY(mouseY, topPos + CONTAINER_Y_OFFSET + 1, CONTAINER_HEIGHT - 2, maxScroll);
+        return true;
+    }
 
-        int trackY = topPos + CONTAINER_Y_OFFSET + 1;
-        int trackH = CONTAINER_HEIGHT - 2;
+    private void updateScrollFromMouseY(double mouseY, int trackY, int trackH, int maxScroll) {
         int travel = Math.max(1, trackH - SCROLLER_HEIGHT);
-
         float rel = (float) (mouseY - trackY - SCROLLER_HEIGHT / 2.0F) / (float) travel;
         scrollPixelOffset = Math.round(Mth.clamp(rel, 0.0F, 1.0F) * maxScroll);
-        return true;
     }
 
     public void onMouseReleased() {
@@ -396,8 +344,7 @@ public class SingleOfferTransactionLogPanel {
         int containerY = topPos + CONTAINER_Y_OFFSET;
         if (mouseX >= containerX && mouseX <= containerX + CONTAINER_WIDTH
                 && mouseY >= containerY && mouseY <= containerY + CONTAINER_HEIGHT) {
-            scrollPixelOffset -= (int) (scrollY * ROW_HEIGHT_COLLAPSED);
-            scrollPixelOffset = Mth.clamp(scrollPixelOffset, 0, maxScroll);
+            scrollPixelOffset = Mth.clamp(scrollPixelOffset - (int) (scrollY * ROW_HEIGHT_COLLAPSED), 0, maxScroll);
             return true;
         }
         return false;
@@ -415,12 +362,11 @@ public class SingleOfferTransactionLogPanel {
     }
 
     private int getMaxScroll(List<TransactionLogEntry> entries) {
-        int contentAreaHeight = CONTAINER_HEIGHT - 2;
-        return Math.max(0, getTotalHeight(entries) - contentAreaHeight);
+        return Math.max(0, getTotalHeight(entries) - (CONTAINER_HEIGHT - 2));
     }
 
-    private Component formatRelativeTime(long epochSecond) {
-        long deltaSeconds = Math.max(0L, Instant.now().getEpochSecond() - Math.max(0L, epochSecond));
+    private Component formatRelativeTime(long nowEpochSecond, long epochSecond) {
+        long deltaSeconds = Math.max(0L, nowEpochSecond - Math.max(0L, epochSecond));
         if (deltaSeconds < 5L)
             return Component.translatable("gui.marketblocks.log.time.just_now");
         if (deltaSeconds < 60L)

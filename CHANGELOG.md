@@ -1,247 +1,79 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
 ## [Unreleased]
 
-## [1.1.0+26.3] - 2026-10-11 - "The Living Economy & Quality of Life Update"
-
 ### Added
-- **Trader NPC Survival & Combat AI:**
-  - Hostile mobs (Zombies, Pillagers, Vindicators, etc.) now actively target Trader NPCs.
-  - Traders flee at full sprint speed from threats and prioritize survival over shopping.
-- **Organic Trader Shopping Behavior:**
-  - Traders now approach shops naturally from the front at realistic standing distances.
-  - Realistic, wealth-based purchase quantities (Citizens buy few items, Nobles buy more).
-  - Unstackable equipment (weapons, armor, tools) is now capped at 1ÔÇô2 per purchase.
-- **Recipe Viewer Support:** Native exclusion zones for **Roughly Enough Items (REI)** (Fabric & NeoForge).
-- **Trade Stand Showcase Ergonomics:** Place glass showcases directly without sneaking, and break them easily with an axe.
-- **NPC Clerk Player Skins:** Player skins can now be resolved by player name or UUID reliably.
-- **Configurable Shop Teleportation:** Added independent `enableTeleport` master toggle in `main.toml`.
+- Add rank-based loot tables and anti-exploit purchased goods drops for Trader NPCs
+- Add `/marketblocks admin traderdebug value <item>` command to inspect NPC item valuations
+- Add annoyance reaction when players repeatedly spam-click Trader NPCs
+- Add Marketplace-style purchase limits (per-player or global daily limit, stock limit, restock timer) and dynamic demand pricing to Admin Shops (Trade Stand & Market Crate)
+- Add per-offer Per Player / Global daily limit mode selection and clearer status tooltips in Marketplace and Admin Shops
 
 ### Changed
-- **Marketplace Keybind:** Default keybind updated to `K` (previously `O`) to prevent collision with Minecraft's vanilla Friends list.
-- **Realistic Item Economy:** Overhauled default exchange values for vanilla items in `TraderEconomyManager`.
-- **Configurable Budgets:** Separate min/max budgets per trader tier in `trader.toml`.
-- **Shop Protection:** Only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely.
-- **NeoForge Compatibility:** Decoupled runtime version requirements for smoother modpack compatibility.
+- Overhaul Trader NPC spawning to use Vanilla-inspired distance spheres and scaling shop-cluster caps
+- Rework Trader NPC rage mode to trigger only in combat when carrying purchased goods below 50% health
+- Prioritize fair, affordable offers over window-shopping and replace `None` shop category with `General`
+- Show Trader NPC nametags only when looking directly at them
 
 ### Fixed
-- **Single Offer Shop GUI & Side Panels:** Fixed delayed side tabs (Inventory, Settings, Log) and delete button popping in late upon opening shops or market crates; permission flags are now synchronized instantly on Frame 0 with zero lag.
-- **Trader AI Navigation:** Fixed traders getting stuck spinning on counter edges, and resolved frozen departure routines after shopping.
-- **Shopping Menus:** Fixed rapid double-clicks accidentally swallowing purchases.
-- **Clerk NPCs:** Fixed repetitive sound spam during fast purchases and prevented 180┬░ head-snapping.
-- **Visual Glitches:** Fixed lingering mining cracks on placed trade stands and misleading ownership messages.
-- **Localization & UI Overflows:** Fixed truncated texts, layout misalignments, and overlapping labels across all supported languages (English, German, Spanish, French).
-- **Server Autosave Crash:** Fixed a critical server crash (`IllegalStateException: Value must be within range [1;99]`) triggered during autosave when players made bulk purchases exceeding 99 items; transaction logs now preserve base item stacks and record purchase multipliers via aggregation counts.
-- **Advancement Background:** Fixed missing (black/magenta checkerboard) root advancement background texture by adopting modern identifier format (`minecraft:gui/advancements/backgrounds/stone`).
+- Fix SingleOfferShop clerk NPC names floating permanently instead of only appearing when looked at
+- Fix dynamic pricing saturation decaying per tick instead of per hour
+- Fix Trader NPCs purchasing items for free when payment items have no economy value
+- Fix Trader NPCs getting stuck in rage mode when disabling rage mode in config
+- Fix the admin shop advancement not triggering when enabling admin mode in shop settings
+- Fix marketplace offer list resetting its scroll position on updates and capturing mouse-wheel scrolling outside the list
+- Fix right-clicking multi-item marketplace offers charging full price for half a stack
+- Fix marketplace restock timers resetting on every purchase and dynamic prices scaling past an item's max stack size
+- Fix the marketplace advancement not triggering when opening via command or linked blocks
+- Fix Xaero's Minimap/World Map waypoint share format and dimension IDs
+- Fix offline shop notifications from Nether/End shops not being delivered when logging into the Overworld
+- Apply `enableXaerosCompat` and `shopBlastResistance` config options properly in-game
+- Use custom `tp_pos` and rotation when teleporting to linked Marketplaces from `/marketblocks search`
+- Hide `[Teleport]` for closed shops in `/marketblocks search` and exclude empty/air results
+- Fix broken `%s` / swapped-argument messages in `/marketblocks search` and `/marketblocks admin` (`sale remove`, `unlink`)
+- Fix wrong valid-value comments in `marketcrate.toml` and `tradestand.toml` (`layoutMode`, `redstoneControl`)
+- Prevent ghost-air desync when a Trade Stand break is canceled locally (e.g., holding a sword in Creative)
+- Show tooltips on disabled shop navigation tabs (such as the inventory tab in Admin Shop mode)
+- Prevent overlapping multi-digit price labels and visually distinguish price increases from discounts in Marketplace offers
+- Truncate long localized labels on sliders and group boxes to prevent UI overlap
+- Fix JourneyMap shop and marketplace markers colliding across dimensions, retaining old names after edits, and persisting after disconnecting
 
-## [1.1.0+26.2] - 2026-10-11 - "The Living Economy & Quality of Life Update"
+## [1.1.0] - 2026-10-11 - "The Living Economy & Quality of Life Update"
 
 ### Added
-- **Trader NPC Survival & Combat AI:**
-  - Hostile mobs (Zombies, Pillagers, Vindicators, etc.) now actively target Trader NPCs.
-  - Traders flee at full sprint speed from threats and prioritize survival over shopping.
-- **Organic Trader Shopping Behavior:**
-  - Traders now approach shops naturally from the front at realistic standing distances.
-  - Realistic, wealth-based purchase quantities (Citizens buy few items, Nobles buy more).
-  - Unstackable equipment (weapons, armor, tools) is now capped at 1ÔÇô2 per purchase.
-- **Recipe Viewer Support:** Native exclusion zones for **Roughly Enough Items (REI)** (Fabric & NeoForge).
-- **Trade Stand Showcase Ergonomics:** Place glass showcases directly without sneaking, and break them easily with an axe.
-- **NPC Clerk Player Skins:** Player skins can now be resolved by player name or UUID reliably.
-- **Configurable Shop Teleportation:** Added independent `enableTeleport` master toggle in `main.toml`.
+- Hostile mobs actively target Trader NPCs, and Traders flee at full sprint speed from threats
+- Organic Trader shopping behaviors: natural standing distance, wealth-based purchase quantities, and equipment capped at 1-2
+- Native exclusion zones for Roughly Enough Items (REI) (Fabric & NeoForge)
+- Trade stand showcase ergonomics: place showcases without sneaking and break easily with an axe
+- NPC clerk player skins resolve reliably by player name or UUID
+- Independent `enableTeleport` master toggle in `main.toml`
 
 ### Changed
-- **Marketplace Keybind:** Default keybind updated to `K` (previously `O`) to prevent collision with Minecraft 26.2's vanilla Friends list.
-- **Realistic Item Economy:** Overhauled default exchange values for vanilla items in `TraderEconomyManager`.
-- **Configurable Budgets:** Separate min/max budgets per trader tier in `trader.toml`.
-- **Shop Protection:** Only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely.
-- **NeoForge Compatibility:** Decoupled runtime version requirements for smoother modpack compatibility.
+- Default marketplace keybind updated to K (previously O, prevents vanilla Friends conflict) (26.2+)
+- Overhauled default exchange values for vanilla items in `TraderEconomyManager`
+- Separate configurable min/max budgets per trader tier in `trader.toml`
+- Shop protection: only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely
+- Decoupled runtime version requirements for smoother modpack compatibility (NeoForge)
 
 ### Fixed
-- **Single Offer Shop GUI & Side Panels:** Fixed delayed side tabs (Inventory, Settings, Log) and delete button popping in late upon opening shops or market crates; permission flags are now synchronized instantly on Frame 0 with zero lag.
-- **Trader AI Navigation:** Fixed traders getting stuck spinning on counter edges, and resolved frozen departure routines after shopping.
-- **Shopping Menus:** Fixed rapid double-clicks accidentally swallowing purchases.
-- **Clerk NPCs:** Fixed repetitive sound spam during fast purchases and prevented 180┬░ head-snapping.
-- **Visual Glitches:** Fixed lingering mining cracks on placed trade stands and misleading ownership messages.
-- **Localization & UI Overflows:** Fixed truncated texts, layout misalignments, and overlapping labels across all supported languages (English, German, Spanish, French).
-- **Server Autosave Crash:** Fixed a critical server crash (`IllegalStateException: Value must be within range [1;99]`) triggered during autosave when players made bulk purchases exceeding 99 items; transaction logs now preserve base item stacks and record purchase multipliers via aggregation counts.
-- **Advancement Background:** Fixed missing (black/magenta checkerboard) root advancement background texture by adopting modern identifier format (`minecraft:gui/advancements/backgrounds/stone`).
+- Fix delayed side tabs and delete button popping in late on shop GUI (instant Frame-0 synchronization)
+- Fix Trader NPCs getting stuck spinning on counter edges and resolve frozen departure routines
+- Fix rapid double-clicks accidentally swallowing purchases in shopping menus
+- Fix repetitive sound spam and 180° head-snapping on Clerk NPCs during fast purchases
+- Fix lingering mining cracks on placed trade stands and misleading ownership messages
+- Fix truncated texts, layout misalignments, and overlapping labels across all supported languages (de_de, en_us, es_es, fr_fr)
+- Fix server autosave crash when bulk purchasing over 99 items
+- Fix missing root advancement background texture
 
-## [1.1.0+26.1.2] - 2026-10-11 - "The Living Economy & Quality of Life Update"
-
-### Added
-- **Trader NPC Survival & Combat AI:**
-  - Hostile mobs (Zombies, Pillagers, Vindicators, etc.) now actively target Trader NPCs.
-  - Traders flee at full sprint speed from threats and prioritize survival over shopping.
-- **Organic Trader Shopping Behavior:**
-  - Traders now approach shops naturally from the front at realistic standing distances.
-  - Realistic, wealth-based purchase quantities (Citizens buy few items, Nobles buy more).
-  - Unstackable equipment (weapons, armor, tools) is now capped at 1ÔÇô2 per purchase.
-- **Recipe Viewer Support:** Native exclusion zones for **Roughly Enough Items (REI)** (Fabric & NeoForge).
-- **Trade Stand Showcase Ergonomics:** Place glass showcases directly without sneaking, and break them easily with an axe.
-- **NPC Clerk Player Skins:** Player skins can now be resolved by player name or UUID reliably.
-- **Configurable Shop Teleportation:** Added independent `enableTeleport` master toggle in `main.toml`.
-
-### Changed
-- **Realistic Item Economy:** Overhauled default exchange values for vanilla items in `TraderEconomyManager`.
-- **Configurable Budgets:** Separate min/max budgets per trader tier in `trader.toml`.
-- **Shop Protection:** Only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely.
-- **NeoForge Compatibility:** Decoupled runtime version requirements for smoother modpack compatibility.
-
-### Fixed
-- **Single Offer Shop GUI & Side Panels:** Fixed delayed side tabs (Inventory, Settings, Log) and delete button popping in late upon opening shops or market crates; permission flags are now synchronized instantly on Frame 0 with zero lag.
-- **Trader AI Navigation:** Fixed traders getting stuck spinning on counter edges, and resolved frozen departure routines after shopping.
-- **Shopping Menus:** Fixed rapid double-clicks accidentally swallowing purchases.
-- **Clerk NPCs:** Fixed repetitive sound spam during fast purchases and prevented 180┬░ head-snapping.
-- **Visual Glitches:** Fixed lingering mining cracks on placed trade stands and misleading ownership messages.
-- **Localization & UI Overflows:** Fixed truncated texts, layout misalignments, and overlapping labels across all supported languages (English, German, Spanish, French).
-- **Server Autosave Crash:** Fixed a critical server crash (`IllegalStateException: Value must be within range [1;99]`) triggered during autosave when players made bulk purchases exceeding 99 items; transaction logs now preserve base item stacks and record purchase multipliers via aggregation counts.
-- **Advancement Background:** Fixed missing (black/magenta checkerboard) root advancement background texture by adopting modern identifier format (`minecraft:gui/advancements/backgrounds/stone`).
-
-## [1.1.0+1.21.11] - 2026-10-09 - "The Living Economy & Quality of Life Update"
+## [1.0.0] - 2026-09-27 - "Initial Multi-Loader Release"
 
 ### Added
-- **Trader NPC Survival & Combat AI:**
-  - Hostile mobs (Zombies, Pillagers, Vindicators, etc.) now actively target Trader NPCs.
-  - Traders flee at full sprint speed from threats and prioritize survival over shopping.
-- **Organic Trader Shopping Behavior:**
-  - Traders now approach shops naturally from the front at realistic standing distances.
-  - Realistic, wealth-based purchase quantities (Citizens buy few items, Nobles buy more).
-  - Unstackable equipment (weapons, armor, tools) is now capped at 1ÔÇô2 per purchase.
-- **Recipe Viewer Support:** Native exclusion zones for **Roughly Enough Items (REI)** and **EMI** (Fabric & NeoForge).
-- **Trade Stand Showcase Ergonomics:** Place glass showcases directly without sneaking, and break them easily with an axe.
-- **NPC Clerk Player Skins:** Player skins can now be resolved by player name or UUID reliably.
-- **Configurable Shop Teleportation:** Added independent `enableTeleport` master toggle in `main.toml`.
-
-### Changed
-- **Realistic Item Economy:** Overhauled default exchange values for vanilla items in `TraderEconomyManager`.
-- **Configurable Budgets:** Separate min/max budgets per trader tier in `trader.toml`.
-- **Shop Protection:** Only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely.
-- **NeoForge Compatibility:** Decoupled runtime version requirements for smoother modpack compatibility.
-
-### Fixed
-- **Single Offer Shop GUI & Side Panels:** Fixed delayed side tabs (Inventory, Settings, Log) and delete button popping in late upon opening shops or market crates; permission flags are now synchronized instantly on Frame 0 with zero lag.
-- **Trader AI Navigation:** Fixed traders getting stuck spinning on counter edges, and resolved frozen departure routines after shopping.
-- **Shopping Menus:** Fixed rapid double-clicks accidentally swallowing purchases.
-- **Clerk NPCs:** Fixed repetitive sound spam during fast purchases and prevented 180┬░ head-snapping.
-- **Visual Glitches:** Fixed lingering mining cracks on placed trade stands and misleading ownership messages.
-- **Localization & UI Overflows:** Fixed truncated texts, layout misalignments, and overlapping labels across all supported languages (English, German, Spanish, French).
-- **Server Autosave Crash:** Fixed a critical server crash (`IllegalStateException: Value must be within range [1;99]`) triggered during autosave when players made bulk purchases exceeding 99 items; transaction logs now preserve base item stacks and record purchase multipliers via aggregation counts.
-- **Advancement Background:** Fixed missing (black/magenta checkerboard) root advancement background texture by adopting modern identifier format (`minecraft:gui/advancements/backgrounds/stone`).
-
-## [1.1.0+1.21.4] - 2026-10-08 - "The Living Economy & Quality of Life Update"
-
-### Added
-- **Trader NPC Survival & Combat AI:**
-  - Hostile mobs (Zombies, Pillagers, Vindicators, etc.) now actively target Trader NPCs.
-  - Traders flee at full sprint speed from threats and prioritize survival over shopping.
-- **Organic Trader Shopping Behavior:**
-  - Traders now approach shops naturally from the front at realistic standing distances.
-  - Realistic, wealth-based purchase quantities (Citizens buy few items, Nobles buy more).
-  - Unstackable equipment (weapons, armor, tools) is now capped at 1ÔÇô2 per purchase.
-- **Recipe Viewer Support:** Native exclusion zones for **Roughly Enough Items (REI)** and **EMI** (Fabric & NeoForge).
-- **Trade Stand Showcase Ergonomics:** Place glass showcases directly without sneaking, and break them easily with an axe.
-- **NPC Clerk Player Skins:** Player skins can now be resolved by player name or UUID reliably.
-- **Configurable Shop Teleportation:** Added independent `enableTeleport` master toggle in `main.toml`.
-
-### Changed
-- **Realistic Item Economy:** Overhauled default exchange values for vanilla items in `TraderEconomyManager`.
-- **Configurable Budgets:** Separate min/max budgets per trader tier in `trader.toml`.
-- **Shop Protection:** Only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely.
-- **NeoForge Compatibility:** Decoupled runtime version requirements for smoother modpack compatibility.
-
-### Fixed
-- **Single Offer Shop GUI & Side Panels:** Fixed delayed side tabs (Inventory, Settings, Log) and delete button popping in late upon opening shops or market crates; permission flags are now synchronized instantly on Frame 0 with zero lag.
-- **Trader AI Navigation:** Fixed traders getting stuck spinning on counter edges, and resolved frozen departure routines after shopping.
-- **Shopping Menus:** Fixed rapid double-clicks accidentally swallowing purchases.
-- **Clerk NPCs:** Fixed repetitive sound spam during fast purchases and prevented 180┬░ head-snapping.
-- **Visual Glitches:** Fixed lingering mining cracks on placed trade stands and misleading ownership messages.
-- **Localization & UI Overflows:** Fixed truncated texts, layout misalignments, and overlapping labels across all supported languages (English, German, Spanish, French).
-- **Server Autosave Crash:** Fixed a critical server crash (`IllegalStateException: Value must be within range [1;99]`) triggered during autosave when players made bulk purchases exceeding 99 items; transaction logs now preserve base item stacks and record purchase multipliers via aggregation counts.
-
-## [1.1.0+1.21.1] - 2026-10-08 - "The Living Economy & Quality of Life Update"
-
-### Added
-- **Trader NPC Survival & Combat AI:**
-  - Hostile mobs (Zombies, Pillagers, Vindicators, etc.) now actively target Trader NPCs.
-  - Traders flee at full sprint speed from threats and prioritize survival over shopping.
-- **Organic Trader Shopping Behavior:**
-  - Traders now approach shops naturally from the front at realistic standing distances.
-  - Realistic, wealth-based purchase quantities (Citizens buy few items, Nobles buy more).
-  - Unstackable equipment (weapons, armor, tools) is now capped at 1ÔÇô2 per purchase.
-- **Recipe Viewer Support:** Native exclusion zones for **Roughly Enough Items (REI)** and **EMI** (Fabric & NeoForge).
-- **Trade Stand Showcase Ergonomics:** Place glass showcases directly without sneaking, and break them easily with an axe.
-- **NPC Clerk Player Skins:** Player skins can now be resolved by player name or UUID reliably.
-- **Configurable Shop Teleportation:** Added independent `enableTeleport` master toggle in `main.toml`.
-
-### Changed
-- **Realistic Item Economy:** Overhauled default exchange values for vanilla items in `TraderEconomyManager`.
-- **Configurable Budgets:** Separate min/max budgets per trader tier in `trader.toml`.
-- **Shop Protection:** Only primary owners can dismantle shop blocks or remove showcases; co-owners manage stock safely.
-- **NeoForge Compatibility:** Decoupled runtime version requirements for smoother modpack compatibility.
-
-### Fixed
-- **Single Offer Shop GUI & Side Panels:** Fixed delayed side tabs (Inventory, Settings, Log) and delete button popping in late upon opening shops or market crates; permission flags are now synchronized instantly on Frame 0 with zero lag.
-- **Trader AI Navigation:** Fixed traders getting stuck spinning on counter edges, and resolved frozen departure routines after shopping.
-- **Shopping Menus:** Fixed rapid double-clicks accidentally swallowing purchases.
-- **Clerk NPCs:** Fixed repetitive sound spam during fast purchases and prevented 180┬░ head-snapping.
-- **Visual Glitches:** Fixed lingering mining cracks on placed trade stands and misleading ownership messages.
-- **Localization & UI Overflows:** Fixed truncated texts, layout misalignments, and overlapping labels across all supported languages (English, German, Spanish, French).
-- **Server Autosave Crash:** Fixed a critical server crash (`IllegalStateException: Value must be within range [1;99]`) triggered during autosave when players made bulk purchases exceeding 99 items; transaction logs now preserve base item stacks and record purchase multipliers via aggregation counts.
-
-## [1.0.0+26.3] - 2026-10-02
-### Added
-- **Minecraft 26.3 Support:** Initial release with full feature parity on Fabric & NeoForge for Minecraft 26.3.
-
-### Changed
-- **Marketplace Keybind:** Default keybind updated to `K` (previously `O`) to prevent collision with Minecraft 26.2's vanilla Friends list.
-
-## [1.0.0+26.2] - 2026-10-02
-### Added
-- **Minecraft 26.2 Support:** Initial release with full feature parity on Fabric & NeoForge for Minecraft 26.2.
-
-### Changed
-- **Marketplace Keybind:** Default keybind updated to `K` (previously `O`) to prevent collision with Minecraft 26.2's vanilla Friends list.
-
-## [1.0.0+26.1.2] - 2026-10-01
-### Added
-- **Minecraft 26.1.2 Support:** Initial release with full feature parity on Fabric & NeoForge for Minecraft 26.1.2.
-
-## [1.0.0+1.21.11] - 2026-09-30
-### Added
-- **Minecraft 1.21.11 Support:** Initial release with full feature parity on Fabric & NeoForge for Minecraft 1.21.11.
-
-## [1.0.0+1.21.4] - 2026-09-28
-### Added
-- **Minecraft 1.21.4 Support:** Initial release with full feature parity on Fabric & NeoForge for Minecraft 1.21.4.
-
-## [1.0.0+1.21.1] - 2026-09-27
-### Added
-- **Multi-Loader Support:** Full simultaneous support for **Fabric** and **NeoForge** on Minecraft 1.21.1.
-- **Physical Player Shops:**
-  - **Trade Stand:** 2-block-tall counter with spinning 3D display item inside a protective glass case.
-  - **Market Crate:** Rustic 1-block crate with dynamically draining visual stock rendering.
-  - **Custom Clerk NPCs:** Visual shopkeeper clerk supporting 15 Villager professions and custom player skins.
-  - **Flexible Pricing:** 2-to-1 payment item combinations and safe bulk purchasing (Shift-click).
-  - **Grief Protection:** Complete immunity to explosions and unauthorized breaking.
-- **Autonomous Wandering Traders (AI Shoppers):**
-  - Wandering Traders actively browse player market stalls and buy goods for passive income.
-  - 3 distinct customer wealth tiers: Citizen, Wealthy, and Noble.
-  - Living behaviors with custom animations, sound reactions, and carried purchased items.
-- **Central Server Marketplace:**
-  - Server-wide economy hub accessible via hotkey (`O`) or linked decorative counters.
-  - Live in-game admin editor for categories and offers (no restarts or JSON needed).
-  - Dynamic demand pricing system with automatic cooling curves.
-- **Mod Compatibility:**
-  - **Jade:** Live in-crosshair HUD displaying item previews, prices, stock, and owner info.
-  - **JourneyMap:** Real-time map markers for shops/marketplace and waypoint creation.
-  - **Xaero's Minimap & World Map:** Clickable chat waypoint suggestions (`/mb search <item>`).
-  - **Just Enough Items (JEI):** Native GUI layout protection preventing panel overlap.
-  - **FTB Chunks:** Native block tag interaction whitelist for claimed territories.
-- **Localization & Configuration:**
-  - Full configuration via `main.toml`, `trader.toml`, `singleoffer.toml`, and `client.toml`.
-  - Native translations for English (`en_us`), German (`de_de`), Spanish (`es_es`), and French (`fr_fr`).
+- Full simultaneous support for Fabric and NeoForge
+- Physical player shops: 2-block Trade Stand with glass showcase and 1-block rustic Market Crate with dynamic stock rendering
+- Custom Clerk NPCs supporting 15 Villager professions and player skins
+- Flexible shop pricing with 2-to-1 payment combinations and safe bulk purchasing
+- Explosion immunity and grief protection for registered player shops
+- Autonomous Wandering Traders acting as AI customers with 3 wealth tiers (Citizen, Wealthy, Noble)
+- Central server marketplace with hotkey access, in-game admin editor, and dynamic demand pricing
+- Mod integrations for Jade, JourneyMap, Xaero's Minimap/World Map, JEI, and FTB Chunks
+- Full TOML configuration and multilingual support (English, German, Spanish, French)

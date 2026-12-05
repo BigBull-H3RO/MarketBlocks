@@ -8,6 +8,7 @@ import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
+import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 
 import java.time.Instant;
@@ -16,8 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Represents a single transaction entry in the shop's transaction log.
- * Contains information about the buyer, the purchased items, the paid items, and the time of the transaction.
+ * Single recorded purchase entry in a shop's transaction log.
  */
 public record TransactionLogEntry(
         long epochSecond,
@@ -45,7 +45,7 @@ public record TransactionLogEntry(
 
     public TransactionLogEntry {
         epochSecond = Math.max(0L, epochSecond);
-        buyerUuid = buyerUuid == null ? UNKNOWN_BUYER_UUID : buyerUuid;
+        buyerUuid = buyerUuid == null ? Util.NIL_UUID : buyerUuid;
         buyerName = sanitizeName(buyerName);
         paidStacks = sanitizeStacks(paidStacks);
         boughtStacks = sanitizeStacks(boughtStacks);
@@ -53,52 +53,44 @@ public record TransactionLogEntry(
         purchaseKind = purchaseKind == null ? PurchaseKind.SINGLE : purchaseKind;
     }
 
-    public static TransactionLogEntry now(UUID buyerUuid, String buyerName, List<ItemStack> paidStacks, List<ItemStack> boughtStacks) {
-        return now(buyerUuid, buyerName, paidStacks, boughtStacks, PurchaseKind.SINGLE);
-    }
-
-    public static TransactionLogEntry now(UUID buyerUuid, String buyerName, List<ItemStack> paidStacks, List<ItemStack> boughtStacks, PurchaseKind purchaseKind) {
-        return now(buyerUuid, buyerName, paidStacks, boughtStacks, 1, purchaseKind);
-    }
-
     public static TransactionLogEntry now(UUID buyerUuid, String buyerName, List<ItemStack> paidStacks, List<ItemStack> boughtStacks, int aggregationCount, PurchaseKind purchaseKind) {
         return new TransactionLogEntry(Instant.now().getEpochSecond(), buyerUuid, buyerName, paidStacks, boughtStacks, aggregationCount, purchaseKind);
     }
 
-    /**
-     * Checks whether this entry can be merged with a newer one (smart stacking).
-     */
     public boolean canMergeWith(TransactionLogEntry other) {
-        if (!this.buyerUuid().equals(other.buyerUuid())) return false;
-
-        if (this.purchaseKind() != other.purchaseKind()) return false;
-        if (Math.abs(this.epochSecond() - other.epochSecond()) > MERGE_WINDOW_SECONDS) return false;
-
-        return stacksMatchExact(this.paidStacks(), other.paidStacks()) &&
-                stacksMatchExact(this.boughtStacks(), other.boughtStacks());
+        if (!this.buyerUuid.equals(other.buyerUuid)) {
+            return false;
+        }
+        if (this.purchaseKind != other.purchaseKind) {
+            return false;
+        }
+        if (Math.abs(this.epochSecond - other.epochSecond) > MERGE_WINDOW_SECONDS) {
+            return false;
+        }
+        return stacksMatchExact(this.paidStacks, other.paidStacks)
+                && stacksMatchExact(this.boughtStacks, other.boughtStacks);
     }
 
-    /**
-     * Merges two entries by incrementing only the repetition counter.
-     */
     public TransactionLogEntry mergeWith(TransactionLogEntry newer) {
         return new TransactionLogEntry(
-                newer.epochSecond(),
-                this.buyerUuid(),
-                newer.buyerName(),
-                this.paidStacks(),
-                this.boughtStacks(),
-                safeAdd(this.aggregationCount(), newer.aggregationCount()),
-                this.purchaseKind()
+                newer.epochSecond,
+                this.buyerUuid,
+                newer.buyerName,
+                this.paidStacks,
+                this.boughtStacks,
+                safeAdd(this.aggregationCount, newer.aggregationCount),
+                this.purchaseKind
         );
     }
 
     private static boolean stacksMatchExact(List<ItemStack> list1, List<ItemStack> list2) {
-        if (list1.size() != list2.size()) return false;
+        if (list1.size() != list2.size()) {
+            return false;
+        }
         for (int i = 0; i < list1.size(); i++) {
-            ItemStack left = list1.get(i);
-            ItemStack right = list2.get(i);
-            if (!ItemStack.isSameItemSameComponents(left, right) || left.getCount() != right.getCount()) return false;
+            if (!ItemStack.matches(list1.get(i), list2.get(i))) {
+                return false;
+            }
         }
         return true;
     }
@@ -124,7 +116,9 @@ public record TransactionLogEntry(
         SINGLE("single"),
         SHIFT("shift");
 
-        public static final Codec<PurchaseKind> CODEC = Codec.STRING.xmap(PurchaseKind::fromSerializedName, PurchaseKind::serializedName);
+        public static final Codec<PurchaseKind> CODEC = Codec.STRING.xmap(
+                PurchaseKind::fromSerializedName,
+                PurchaseKind::serializedName);
 
         private final String serializedName;
 
@@ -137,7 +131,9 @@ public record TransactionLogEntry(
         }
 
         public static PurchaseKind fromSerializedName(String raw) {
-            if (raw == null) return SINGLE;
+            if (raw == null) {
+                return SINGLE;
+            }
             for (PurchaseKind value : values()) {
                 if (value.serializedName.equalsIgnoreCase(raw)) {
                     return value;
@@ -147,26 +143,22 @@ public record TransactionLogEntry(
         }
     }
 
-    public static ItemStack scaleStack(ItemStack original, int multiplier) {
-        if (original == null || original.isEmpty() || multiplier <= 0) return ItemStack.EMPTY;
-        long scaledCount = (long) original.getCount() * multiplier;
-        if (scaledCount <= 0L) return ItemStack.EMPTY;
-        ItemStack copy = original.copy();
-        copy.setCount((int) Math.min(99, scaledCount));
-        return copy;
-    }
-
     private static String sanitizeName(String name) {
         String normalized = name == null ? "" : name.trim();
         return normalized.length() > MAX_NAME_LENGTH ? normalized.substring(0, MAX_NAME_LENGTH) : normalized;
     }
 
 
+
     private static List<ItemStack> sanitizeStacks(List<ItemStack> stacks) {
-        if (stacks == null || stacks.isEmpty()) return List.of();
+        if (stacks == null || stacks.isEmpty()) {
+            return List.of();
+        }
         List<ItemStack> sanitized = new ArrayList<>(Math.min(stacks.size(), MAX_STACKS_PER_SIDE));
         for (ItemStack stack : stacks) {
-            if (sanitized.size() >= MAX_STACKS_PER_SIDE) break;
+            if (sanitized.size() >= MAX_STACKS_PER_SIDE) {
+                break;
+            }
             if (stack != null && !stack.isEmpty() && stack.getCount() > 0) {
                 ItemStack copy = stack.copy();
                 if (copy.getCount() > 99) {

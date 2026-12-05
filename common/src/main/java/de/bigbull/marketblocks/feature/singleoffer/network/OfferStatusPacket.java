@@ -2,7 +2,7 @@ package de.bigbull.marketblocks.feature.singleoffer.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
-import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -10,24 +10,9 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 /**
- * Packet sent from server to client to update the offer status of a shop.
- * 
- * NOTE: This packet exists in addition to the standard BlockEntity sync (getUpdateTag/handleUpdateTag)
- * for the following reasons:
- * 
- * 1. Immediate notification: When an offer is created via OfferManager.applyOffer(), we want to
- *    immediately notify all tracking players without waiting for the next chunk update.
- * 
- * 2. Targeted update: This packet only updates the hasOffer flag, making it lightweight for
- *    quick state changes when offers are created/deleted.
- * 
- * 3. Chunk tracking: Sent via PacketDistributor.sendToPlayersTrackingChunk() to notify all players
- *    who have the chunk loaded, not just the player who created the offer.
- * 
- * The full shop state (offer items, settings, etc.) is still synchronized via getUpdateTag/handleUpdateTag.
+ * Server-to-client packet that updates a shop's offer-active flag.
  */
 public record OfferStatusPacket(BlockPos pos, boolean hasOffer) implements CustomPacketPayload {
 
@@ -49,15 +34,12 @@ public record OfferStatusPacket(BlockPos pos, boolean hasOffer) implements Custo
 
     public static void handle(OfferStatusPacket packet, PacketContext context) {
         context.enqueueWork(() -> {
+            if (context.player() == null || context.player().level() == null) {
+                return;
+            }
             Level level = context.player().level();
             if (level.getBlockEntity(packet.pos()) instanceof SingleOfferShopBlockEntity shopEntity) {
                 shopEntity.setHasOfferClient(packet.hasOffer());
-
-                if (context.player().containerMenu instanceof SingleOfferShopMenu menu) {
-                    if (menu.getBlockEntity().getBlockPos().equals(packet.pos())) {
-                        menu.getBlockEntity().setHasOfferClient(packet.hasOffer());
-                    }
-                }
             }
         });
     }

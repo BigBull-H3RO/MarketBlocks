@@ -2,52 +2,39 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
-import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Synchronizes marketplace-linked block positions to the client.
+ */
 public record LinkedBlocksSyncPacket(List<GlobalPos> linkedBlocks) implements CustomPacketPayload {
-    public static final Type<LinkedBlocksSyncPacket> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "linked_blocks_sync"));
+    public static final Type<LinkedBlocksSyncPacket> TYPE = new Type<>(
+            Identifier.fromNamespaceAndPath(Constants.MOD_ID, "linked_blocks_sync"));
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, LinkedBlocksSyncPacket> CODEC = StreamCodec.ofMember(
-            LinkedBlocksSyncPacket::write,
+    public static final StreamCodec<RegistryFriendlyByteBuf, LinkedBlocksSyncPacket> CODEC = StreamCodec.composite(
+            GlobalPos.STREAM_CODEC.apply(ByteBufCodecs.list()),
+            packet -> packet.linkedBlocks() == null ? List.of() : packet.linkedBlocks(),
             LinkedBlocksSyncPacket::new
     );
-
-    public LinkedBlocksSyncPacket(RegistryFriendlyByteBuf buf) {
-        this(readLinkedBlocks(buf));
-    }
-
-    private static List<GlobalPos> readLinkedBlocks(RegistryFriendlyByteBuf buf) {
-        int size = buf.readVarInt();
-        List<GlobalPos> list = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
-            list.add(buf.readGlobalPos());
-        }
-        return list;
-    }
-
-    public void write(RegistryFriendlyByteBuf buf) {
-        buf.writeVarInt(linkedBlocks.size());
-        for (GlobalPos pos : linkedBlocks) {
-            buf.writeGlobalPos(pos);
-        }
-    }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
-    public void handle(PacketContext context) {
+    public static void handle(LinkedBlocksSyncPacket packet, PacketContext context) {
         context.enqueueWork(() -> {
-            JourneyMapCompat.updateMarketplaceMarkers(linkedBlocks);
+            MarketplaceClientState.setLinkedBlocks(packet.linkedBlocks());
+            JourneyMapCompat.updateMarketplaceMarkers(packet.linkedBlocks());
         });
     }
 }

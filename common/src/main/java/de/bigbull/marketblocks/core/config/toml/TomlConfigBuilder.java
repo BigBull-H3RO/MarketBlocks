@@ -55,12 +55,6 @@ public class TomlConfigBuilder {
         return val;
     }
 
-    public TomlConfigValue.StringValue define(String key, String defaultValue) {
-        TomlConfigValue.StringValue val = new TomlConfigValue.StringValue(key, getCurrentCategory(), defaultValue, pollComments());
-        values.add(val);
-        return val;
-    }
-
     public TomlConfigValue.IntValue defineInRange(String key, int defaultValue, int min, int max) {
         TomlConfigValue.IntValue val = new TomlConfigValue.IntValue(key, getCurrentCategory(), defaultValue, min, max, pollComments());
         values.add(val);

@@ -6,10 +6,12 @@ import de.bigbull.marketblocks.feature.marketplace.network.LinkedBlocksSyncPacke
 import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.saveddata.SavedDataType;
 import net.minecraft.world.phys.Vec3;
@@ -23,10 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Manages the persistence of physical blocks that are linked to the Marketplace.
- * This allows players to click a physical block in the world to open the global Marketplace UI.
- * 
- * Data is stored globally in the overworld to ensure it persists regardless of the dimension it's accessed from.
+ * Stores blocks linked to open the global Marketplace across dimensions.
  */
 public class MarketplaceLinkSavedData extends SavedData {
     public static final String DATA_NAME = "marketblocks_marketplace_links";
@@ -112,7 +111,10 @@ public class MarketplaceLinkSavedData extends SavedData {
         return false;
     }
 
-    public int removeLinkByName(String name) {
+    public int removeLinkByName(String name, ResourceKey<Level> currentDimension) {
+        if (name == null || name.isEmpty()) {
+            return 0;
+        }
         int count = 0;
         Iterator<Map.Entry<GlobalPos, LinkInfo>> iterator = linkedBlocks.entrySet().iterator();
         while (iterator.hasNext()) {
@@ -120,8 +122,12 @@ public class MarketplaceLinkSavedData extends SavedData {
             String linkName = entry.getValue().name;
             BlockPos pos = entry.getKey().pos();
             String coordName = pos.getX() + "_" + pos.getY() + "_" + pos.getZ();
+            String dimCoordName = entry.getKey().dimension().identifier() + "@" + coordName;
 
-            if (name.equals(linkName) || name.equals(coordName)) {
+            boolean matchesName = linkName != null && name.equals(linkName);
+            boolean matchesDimCoord = name.equals(dimCoordName);
+            boolean matchesLocalCoord = entry.getKey().dimension().equals(currentDimension) && name.equals(coordName);
+            if (matchesName || matchesDimCoord || matchesLocalCoord) {
                 iterator.remove();
                 count++;
             }
@@ -142,4 +148,5 @@ public class MarketplaceLinkSavedData extends SavedData {
     public void syncToPlayer(ServerPlayer player) {
         NetworkHandler.sendToPlayer(player, new LinkedBlocksSyncPacket(new ArrayList<>(linkedBlocks.keySet())));
     }
+
 }

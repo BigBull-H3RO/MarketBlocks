@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.network.chat.Component;
@@ -15,9 +16,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.function.BooleanSupplier;
 
 /**
- * A simple button widget that uses custom background sprites and overlays a
- * separate icon.
- * Supports different sprite states for normal, hovered, and selected modes.
+ * Button widget combining custom background sprites with a centered icon overlay.
  */
 public class IconButton extends Button {
     private final WidgetSprites sprites;
@@ -42,8 +41,7 @@ public class IconButton extends Button {
     private int selectedIconOffsetY = 0;
 
     public IconButton(int x, int y, int width, int height, WidgetSprites sprites, Identifier icon,
-            Button.OnPress onPress,
-            Component tooltip, BooleanSupplier selectedSupplier) {
+            Button.OnPress onPress, Component tooltip, BooleanSupplier selectedSupplier) {
         this(x, y, width, height, sprites, icon, null, onPress, tooltip, selectedSupplier);
     }
 
@@ -88,11 +86,15 @@ public class IconButton extends Button {
     }
 
     public boolean isHovered(double mouseX, double mouseY) {
+        return isHoveredBounds(mouseX, mouseY);
+    }
+
+    public boolean isHoveredBounds(double mouseX, double mouseY) {
         return this.visible && mouseX >= getX() && mouseX < getX() + getWidth()
                 && mouseY >= getY() && mouseY < getY() + getHeight();
     }
 
-    public void setTooltipMessage(Component tooltipMessage) {
+    public void setTooltipMessage(@Nullable Component tooltipMessage) {
         this.tooltipMessage = tooltipMessage;
         if (!this.mouseTooltip) {
             super.setTooltip(tooltipMessage != null ? Tooltip.create(tooltipMessage) : null);
@@ -107,19 +109,8 @@ public class IconButton extends Button {
             super.setTooltip(tooltip);
         }
     }
-
     public IconButton allowClickWhenSelected() {
         this.allowClickWhenSelected = true;
-        return this;
-    }
-
-    public IconButton withClickableWhenSelected(boolean clickable) {
-        this.allowClickWhenSelected = clickable;
-        return this;
-    }
-
-    public IconButton withFlippedBackground() {
-        this.flipBackgroundHorizontal = true;
         return this;
     }
 
@@ -136,6 +127,12 @@ public class IconButton extends Button {
     public IconButton withSelectedIconOffset(int x, int y) {
         this.selectedIconOffsetX = x;
         this.selectedIconOffsetY = y;
+        return this;
+    }
+
+    public IconButton withIconOffset(int x, int y) {
+        this.iconOffsetX = x;
+        this.iconOffsetY = y;
         return this;
     }
 
@@ -159,10 +156,12 @@ public class IconButton extends Button {
         super.onClick(event, isDoubleClick);
     }
 
-    public IconButton withIconOffset(int x, int y) {
-        this.iconOffsetX = x;
-        this.iconOffsetY = y;
-        return this;
+    @Override
+    public void onPress(InputWithModifiers input) {
+        if ((isSelected() && !allowClickWhenSelected) || !this.active) {
+            return;
+        }
+        super.onPress(input);
     }
 
     @Override
@@ -211,7 +210,6 @@ public class IconButton extends Button {
         } else {
             iconToRender = icon;
         }
-
         int iconSize = Math.min(18, Math.min(getWidth(), getHeight()));
         int currentIconOffsetX = selected ? selectedIconOffsetX : iconOffsetX;
         int currentIconOffsetY = selected ? selectedIconOffsetY : iconOffsetY;

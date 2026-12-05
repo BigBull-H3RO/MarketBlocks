@@ -1,68 +1,64 @@
 package de.bigbull.marketblocks.feature.marketplace.client.screen;
 
 import java.util.List;
-
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Renderable;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.List;
+import java.util.function.Predicate;
 
 /**
- * Common base class for modal dialogs rendered over an existing screen.
- * Suppresses background blur and prevents hover/tooltip interactions from the
- * parent screen.
+ * Base class for modal dialogs rendered over an existing screen.
  */
 public abstract class BaseModalScreen extends Screen {
-    private static final int EDGE_PADDING = 8;
-    private static final int BACKGROUND_MOUSE_OFFSCREEN = -10000;
+    static final int BACKGROUND_MOUSE_OFFSCREEN = -10000;
 
-    /** Vertical distance in pixels between consecutive input-field rows. */
     protected static final int ROW_SPACING = 24;
-    /** Standard width of a numeric/text input field. */
     protected static final int INPUT_WIDTH = 66;
-    /** Standard height of a numeric/text input field. */
     protected static final int INPUT_HEIGHT = 18;
-    /** Horizontal offset from the panel's left edge to the row labels. */
     protected static final int LABEL_X_OFFSET = 14;
-    /** Vertical offset from the panel's top edge to the first row label. */
     protected static final int LABEL_START_Y_OFFSET = 35;
-    /** Vertical offset from the panel's top edge to the first input field. */
     protected static final int INPUT_START_Y_OFFSET = 30;
 
     protected final Screen parent;
     protected final int panelWidth;
     protected final int panelHeight;
-    private final int preferredLeft;
-    private final int preferredCenterY;
 
     protected int panelLeft;
     protected int panelTop;
 
-    protected BaseModalScreen(Component title, Screen parent, int panelWidth, int panelHeight, int preferredLeft,
-            int preferredCenterY) {
+    protected BaseModalScreen(Component title, Screen parent, int panelWidth, int panelHeight) {
         super(title);
         this.parent = parent;
         this.panelWidth = panelWidth;
         this.panelHeight = panelHeight;
-        this.preferredLeft = preferredLeft;
-        this.preferredCenterY = preferredCenterY;
     }
 
     protected final void initModalBounds() {
-        if (this.preferredLeft >= 0 && this.preferredCenterY >= 0) {
-            int preferredTop = this.preferredCenterY - (this.panelHeight / 2);
-            this.panelLeft = Math.min(Math.max(EDGE_PADDING, this.preferredLeft),
-                    this.width - this.panelWidth - EDGE_PADDING);
-            this.panelTop = Math.min(Math.max(EDGE_PADDING, preferredTop),
-                    this.height - this.panelHeight - EDGE_PADDING);
-        } else {
-            this.panelLeft = (this.width - this.panelWidth) / 2;
-            this.panelTop = (this.height - this.panelHeight) / 2;
+        this.panelLeft = (this.width - this.panelWidth) / 2;
+        this.panelTop = (this.height - this.panelHeight) / 2;
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        if (this.parent != null) {
+            this.parent.resize(width, height);
         }
+        super.resize(width, height);
     }
 
     @Override
     protected void renderBlurredBackground(GuiGraphics guiGraphics) {
+    }
+
+    @Override
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
     }
 
     @Override
@@ -75,6 +71,7 @@ public abstract class BaseModalScreen extends Screen {
     @Override
     public final void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         renderParentBackdrop(guiGraphics, partialTick);
+        guiGraphics.nextStratum();
         renderDimLayer(guiGraphics);
         renderModalPanel(guiGraphics, mouseX, mouseY, partialTick);
     }
@@ -85,11 +82,7 @@ public abstract class BaseModalScreen extends Screen {
 
     private void renderModalPanel(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
         renderPanelBackground(guiGraphics);
-        for (net.minecraft.client.gui.components.events.GuiEventListener child : this.children()) {
-            if (child instanceof Renderable renderable) {
-                renderable.render(guiGraphics, mouseX, mouseY, partialTick);
-            }
-        }
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
         renderPanelForeground(guiGraphics, mouseX, mouseY, partialTick);
     }
 
@@ -116,11 +109,49 @@ public abstract class BaseModalScreen extends Screen {
 
     protected abstract void renderPanelForeground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick);
 
-    /**
-     * Displays a short action-bar message on the local client player.
-     *
-     * @param message the message component to show above the hotbar
-     */
+    protected EditBox createFilteredInput(int x, int y, String value, Predicate<String> filter) {
+        EditBox input = new EditBox(this.font, x, y, INPUT_WIDTH, INPUT_HEIGHT, Component.empty());
+        input.setFilter(filter);
+        input.setValue(value);
+        this.addRenderableWidget(input);
+        return input;
+    }
+
+    protected Button createActionButtons(int leftInset, int buttonWidth, int yOffset, Component confirmLabel,
+            Runnable onConfirm) {
+        Button confirmButton = Button.builder(confirmLabel, ignored -> onConfirm.run())
+                .bounds(panelLeft + leftInset, panelTop + yOffset, buttonWidth, 20)
+                .build();
+        this.addRenderableWidget(confirmButton);
+        this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, ignored -> this.onClose())
+                .bounds(panelLeft + panelWidth - leftInset - buttonWidth, panelTop + yOffset, buttonWidth, 20)
+                .build());
+        return confirmButton;
+    }
+
+    protected void renderLabelRow(GuiGraphics guiGraphics, String labelKey, String tooltipKey, int x, int y,
+            int maxWidth, int mouseX, int mouseY) {
+        Component comp = Component.translatable(labelKey);
+        int textWidth;
+        if (this.font.width(comp) > maxWidth) {
+            String truncated = this.font.plainSubstrByWidth(comp.getString(), Math.max(0, maxWidth - this.font.width("..."))) + "...";
+            guiGraphics.drawString(this.font, truncated, x, y, 0xCFCFCF, false);
+            textWidth = this.font.width(truncated);
+        } else {
+            guiGraphics.drawString(this.font, comp, x, y, 0xCFCFCF, false);
+            textWidth = this.font.width(comp);
+        }
+
+        if (mouseX >= x && mouseX <= x + textWidth && mouseY >= y && mouseY <= y + this.font.lineHeight) {
+            List<FormattedCharSequence> lines = this.font.split(Component.translatable(tooltipKey), 200);
+            guiGraphics.setTooltipForNextFrame(this.font, lines, mouseX, mouseY);
+        }
+    }
+
+    protected static boolean isConfirmKey(int keyCode) {
+        return keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER;
+    }
+
     protected void notifyClient(Component message) {
         if (this.minecraft != null && this.minecraft.player != null) {
             this.minecraft.player.displayClientMessage(message, true);
@@ -131,17 +162,6 @@ public abstract class BaseModalScreen extends Screen {
     public boolean isPauseScreen() {
         return false;
     }
-
-    /**
-     * Renders a tooltip when the mouse hovers over a label area.
-     *
-     * @param guiGraphics    the graphics context
-     * @param mouseX         current mouse x coordinate
-     * @param mouseY         current mouse y coordinate
-     * @param x              the x position of the label
-     * @param y              the y position of the label
-     * @param translationKey the translation key for the tooltip text
-     */
     protected void renderTooltipIfHovered(GuiGraphics guiGraphics, int mouseX, int mouseY, int x, int y,
             String translationKey) {
         int w = 80;

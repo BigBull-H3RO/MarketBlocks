@@ -1,9 +1,8 @@
 package de.bigbull.marketblocks.feature.marketplace.data;
 
-import java.util.Objects;
-
 import net.minecraft.nbt.CompoundTag;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -14,13 +13,15 @@ public record MarketplaceOfferViewState(
         Optional<Integer> remainingDailyPurchases,
         Optional<Integer> remainingStock,
         Optional<Integer> restockSecondsRemaining,
-        double priceMultiplier
+        double priceMultiplier,
+        boolean globalDailyLimit
 ) {
     private static final String MAX_PURCHASABLE_KEY = "max_purchasable";
     private static final String REMAINING_DAILY_KEY = "remaining_daily";
     private static final String REMAINING_STOCK_KEY = "remaining_stock";
     private static final String RESTOCK_SECONDS_KEY = "restock_seconds";
     private static final String PRICE_MULTIPLIER_KEY = "price_multiplier";
+    private static final String GLOBAL_DAILY_KEY = "global_daily";
 
     public MarketplaceOfferViewState {
         maxPurchasable = Math.max(0, maxPurchasable);
@@ -30,11 +31,11 @@ public record MarketplaceOfferViewState(
                 .filter(candidate -> candidate >= 0);
         restockSecondsRemaining = Objects.requireNonNullElse(restockSecondsRemaining, Optional.<Integer>empty())
                 .filter(candidate -> candidate >= 0);
-        priceMultiplier = Math.max(0.0d, priceMultiplier);
+        priceMultiplier = Double.isFinite(priceMultiplier) ? Math.max(0.0d, priceMultiplier) : 1.0d;
     }
 
     public static MarketplaceOfferViewState empty() {
-        return new MarketplaceOfferViewState(0, Optional.empty(), Optional.empty(), Optional.empty(), 1.0d);
+        return new MarketplaceOfferViewState(0, Optional.empty(), Optional.empty(), Optional.empty(), 1.0d, false);
     }
 
     public CompoundTag toTag() {
@@ -44,6 +45,7 @@ public record MarketplaceOfferViewState(
         remainingStock.ifPresent(value -> tag.putInt(REMAINING_STOCK_KEY, value));
         restockSecondsRemaining.ifPresent(value -> tag.putInt(RESTOCK_SECONDS_KEY, value));
         tag.putDouble(PRICE_MULTIPLIER_KEY, priceMultiplier);
+        tag.putBoolean(GLOBAL_DAILY_KEY, globalDailyLimit);
         return tag;
     }
 
@@ -56,8 +58,8 @@ public record MarketplaceOfferViewState(
                 tag.getInt(REMAINING_DAILY_KEY),
                 tag.getInt(REMAINING_STOCK_KEY),
                 tag.getInt(RESTOCK_SECONDS_KEY),
-                tag.getDoubleOr(PRICE_MULTIPLIER_KEY, 1.0d)
+                tag.getDoubleOr(PRICE_MULTIPLIER_KEY, 1.0d),
+                tag.getBooleanOr(GLOBAL_DAILY_KEY, false)
         );
     }
 }
-

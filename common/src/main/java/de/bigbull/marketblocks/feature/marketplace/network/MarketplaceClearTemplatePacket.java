@@ -2,12 +2,12 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 public record MarketplaceClearTemplatePacket() implements CustomPacketPayload {
     public static final Type<MarketplaceClearTemplatePacket> TYPE = new Type<>(
@@ -22,10 +22,8 @@ public record MarketplaceClearTemplatePacket() implements CustomPacketPayload {
 
     public static void handle(MarketplaceClearTemplatePacket packet, PacketContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof MarketplaceMenu menu) {
-                if (menu.canUseEditMode() && menu.isEditor()) {
-                    menu.clearTemplate(player);
-                }
+            if (context.player() instanceof ServerPlayer player && MarketplacePacketHelper.canMutateInMenu(player)) {
+                ((MarketplaceMenu) player.containerMenu).clearTemplate(player);
             }
         });
     }

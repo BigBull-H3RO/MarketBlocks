@@ -155,23 +155,23 @@ public final class FabricRegistries {
         // Triggers
         ShopSellTrigger t1 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_sell"), new ShopSellTrigger());
         RegistriesInit.SHOP_SELL_TRIGGER = () -> t1;
-        ShopNpcTrigger t2 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_npc"), new ShopNpcTrigger());
+        SimpleShopTrigger t2 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_npc"), new SimpleShopTrigger());
         RegistriesInit.SHOP_NPC_TRIGGER = () -> t2;
-        ShopCoOwnerTrigger t3 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_co_owner"), new ShopCoOwnerTrigger());
+        SimpleShopTrigger t3 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_co_owner"), new SimpleShopTrigger());
         RegistriesInit.SHOP_CO_OWNER_TRIGGER = () -> t3;
-        ShopOutOfStockTrigger t4 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_out_of_stock"), new ShopOutOfStockTrigger());
+        SimpleShopTrigger t4 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_out_of_stock"), new SimpleShopTrigger());
         RegistriesInit.SHOP_OUT_OF_STOCK_TRIGGER = () -> t4;
-        ShopWholesalerTrigger t5 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_wholesaler"), new ShopWholesalerTrigger());
+        SimpleShopTrigger t5 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_wholesaler"), new SimpleShopTrigger());
         RegistriesInit.SHOP_WHOLESALER_TRIGGER = () -> t5;
         MarketplaceOpenTrigger t6 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketplace_open"), new MarketplaceOpenTrigger());
         RegistriesInit.MARKETPLACE_OPEN_TRIGGER = () -> t6;
-        ShopNpcCustomizeTrigger t7 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_npc_customize"), new ShopNpcCustomizeTrigger());
+        SimpleShopTrigger t7 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_npc_customize"), new SimpleShopTrigger());
         RegistriesInit.SHOP_NPC_CUSTOMIZE_TRIGGER = () -> t7;
-        ShopRedstoneTrigger t8 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_redstone"), new ShopRedstoneTrigger());
+        SimpleShopTrigger t8 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_redstone"), new SimpleShopTrigger());
         RegistriesInit.SHOP_REDSTONE_TRIGGER = () -> t8;
-        ShopAutoIoTrigger t9 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_auto_io"), new ShopAutoIoTrigger());
+        SimpleShopTrigger t9 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_auto_io"), new SimpleShopTrigger());
         RegistriesInit.SHOP_AUTO_IO_TRIGGER = () -> t9;
-        ShopAdminModeTrigger t10 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_admin_mode"), new ShopAdminModeTrigger());
+        SimpleShopTrigger t10 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_admin_mode"), new SimpleShopTrigger());
         RegistriesInit.SHOP_ADMIN_MODE_TRIGGER = () -> t10;
         MarketplaceBuyTrigger t11 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketplace_buy"), new MarketplaceBuyTrigger());
         RegistriesInit.MARKETPLACE_BUY_TRIGGER = () -> t11;
@@ -181,7 +181,7 @@ public final class FabricRegistries {
                 Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketblocks_tab"),
                 FabricItemGroup.builder()
                         .title(Component.translatable("itemGroup.marketblocks"))
-                        .icon(() -> new ItemStack(tradeStand))
+                        .icon(() -> new ItemStack(marketCrate))
                         .displayItems((parameters, output) -> {
                             output.accept(tradeStand);
 

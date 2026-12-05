@@ -34,6 +34,7 @@ forge/
 
 # personal notes
 todo.md
+CURRENT_STATE.md
 
 # assistant and internal tools
 .agents/

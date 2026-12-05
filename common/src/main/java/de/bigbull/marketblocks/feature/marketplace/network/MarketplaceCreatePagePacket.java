@@ -2,14 +2,13 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
+import de.bigbull.marketblocks.platform.network.PacketContext;
+import de.bigbull.marketblocks.util.NameValidator;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
-import de.bigbull.marketblocks.util.NameValidator;
 
 public record MarketplaceCreatePagePacket(String pageName) implements CustomPacketPayload {
     public static final Type<MarketplaceCreatePagePacket> TYPE = new Type<>(
@@ -27,16 +26,7 @@ public record MarketplaceCreatePagePacket(String pageName) implements CustomPack
     }
 
     public static void handle(MarketplaceCreatePagePacket packet, PacketContext context) {
-        context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player && MarketplaceManager.get().canEdit(player)) {
-                String sanitizedName = NameValidator.sanitizePageName(packet.pageName());
-                MarketplaceManager.MutationResult<?> result = MarketplaceManager.get().createPage(sanitizedName);
-                if (result.isSuccess()) {
-                    MarketplaceManager.get().syncOpenViewers(player);
-                } else {
-                    player.sendSystemMessage(result.errorMessage());
-                }
-            }
-        });
+        MarketplacePacketHelper.handleMutation(context, player ->
+                MarketplaceManager.get().createPage(NameValidator.sanitizePageName(packet.pageName())));
     }
 }

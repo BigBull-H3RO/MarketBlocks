@@ -44,9 +44,7 @@ import org.joml.Matrix4f;
 import java.util.Random;
 
 /**
- * Custom BlockEntityRenderer for the {@link SingleOfferShopBlockEntity}.
- * Renders the floating or crate-bound items of the shop offer, the payment
- * items on the front, the transaction arrows, and the item count texts.
+ * Block entity renderer for single-offer shop items, payment displays, and NPC clerks.
  */
 public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<SingleOfferShopBlockEntity, SingleOfferShopRenderState> {
     private static final Identifier TRADE_ARROW = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
@@ -102,14 +100,13 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
         if (!state.hasOffer || !ClientConfig.ENABLE_SHOP_ITEM_RENDERING.get()) {
             return;
         }
-
-        ShopRenderConfig config = ShopRenderConfig.TRADE_STAND_DEFAULT;
-        if (state.blockState != null && state.blockState.getBlock() instanceof BaseShopBlock shopBlock) {
-            config = shopBlock.getRenderConfig(state.blockState);
+        if (state.blockState == null || !(state.blockState.getBlock() instanceof BaseShopBlock shopBlock)) {
+            return;
         }
+        ShopRenderConfig config = shopBlock.getRenderConfig(state.blockState);
         state.renderConfig = config;
 
-        Direction dir = state.blockState != null && state.blockState.hasProperty(BaseShopBlock.FACING)
+        Direction dir = state.blockState.hasProperty(BaseShopBlock.FACING)
                 ? state.blockState.getValue(BaseShopBlock.FACING)
                 : Direction.NORTH;
         state.facing = dir;
@@ -130,7 +127,7 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
             if (!config.isOfferItemFloating()) {
                 state.displayCount = offerSettings.dynamicFillLevel()
                         ? calculateDynamicOfferItemDisplayCount(blockEntity, result, offerSettings)
-                        : (offerSettings.count() > 0 ? offerSettings.count() : config.getOfferItemDisplayCount());
+                        : offerSettings.count();
             }
         }
 
@@ -171,7 +168,7 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
             return;
         }
 
-        ShopRenderConfig config = state.renderConfig != null ? state.renderConfig : ShopRenderConfig.TRADE_STAND_DEFAULT;
+        ShopRenderConfig config = state.renderConfig != null ? state.renderConfig : ShopRenderConfig.TRADE_STAND;
         Direction dir = state.facing;
         ItemStack result = state.result;
         OfferItemSettings offerSettings = state.offerSettings;
@@ -334,7 +331,6 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
         if (state.showFrontOffer && !result.isEmpty() && !state.frontOfferRenderState.isEmpty()) {
             renderPaymentItem(state, state.frontOfferRenderState, result, dir, config.getFrontOfferItem(), null, poseStack, collector);
         }
-
         if (state.showTradeArrow) {
             renderTradeArrow(poseStack, collector, actualPackedLightFront, dir, config.getTradeArrow());
         }
@@ -377,14 +373,13 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
     }
 
     private float renderCrateItemStacked(PoseStack poseStack, int index, int displayCount, float layerHeight,
-                                         float maxOffsetX, float maxOffsetZ, float itemScale, float spacingXZ, float spacingY, float baseRotation,
-                                         float baselineY, boolean isBlock) {
-        float stepX = itemScale * (1.0f + spacingXZ);
-        float stepZ = itemScale * (1.0f + spacingXZ);
+            float maxOffsetX, float maxOffsetZ, float itemScale, float spacingXZ, float spacingY, float baseRotation,
+            float baselineY, boolean isBlock) {
+        float step = itemScale * (1.0f + spacingXZ);
         float verticalSpacing = layerHeight * (1.0f + spacingY);
 
-        int cols = Math.max(1, (int) Math.floor((maxOffsetX * 2.0f) / Math.max(0.05f, stepX)));
-        int rows = Math.max(1, (int) Math.floor((maxOffsetZ * 2.0f) / Math.max(0.05f, stepZ)));
+        int cols = Math.max(1, (int) Math.floor((maxOffsetX * 2.0f) / Math.max(0.05f, step)));
+        int rows = Math.max(1, (int) Math.floor((maxOffsetZ * 2.0f) / Math.max(0.05f, step)));
         int itemsPerLayer = cols * rows;
 
         int layer = index / itemsPerLayer;
@@ -396,18 +391,12 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
         int usedRows = (int) Math.ceil((double) itemsInThisLayer / cols);
         int colsInThisRow = Math.min(cols, itemsInThisLayer - row * cols);
 
-        float rowStartX = -((colsInThisRow - 1) * stepX) / 2.0f;
-        float startZ = -((usedRows - 1) * stepZ) / 2.0f;
-
-        float posX = rowStartX + col * stepX;
-        float posZ = startZ + row * stepZ;
-
-        float hOffset = layer * verticalSpacing;
-        float yRest = hOffset + (isBlock ? itemScale * 0.2f : 0) + baselineY;
+        float posX = -((colsInThisRow - 1) * step) / 2.0f + col * step;
+        float posZ = -((usedRows - 1) * step) / 2.0f + row * step;
+        float yRest = layer * verticalSpacing + (isBlock ? itemScale * 0.2f : 0) + baselineY;
 
         poseStack.translate(posX, yRest, posZ);
         poseStack.mulPose(Axis.YP.rotationDegrees(baseRotation));
-
         if (!isBlock) {
             poseStack.mulPose(Axis.XP.rotationDegrees(90f));
         }
@@ -417,13 +406,8 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
     private static float getFinalOfferScale(boolean isOffer3D, ShopRenderConfig.SlotRenderConfig offerItem,
                                             ItemStack result) {
         float finalOfferScale = offerItem.scale();
-
         if (!isOffer3D) {
-            if (isToolOrWeapon(result)) {
-                finalOfferScale *= 0.8f;
-            } else {
-                finalOfferScale *= 0.7f;
-            }
+            finalOfferScale *= isToolOrWeapon(result) ? 0.8f : 0.7f;
         }
         return finalOfferScale;
     }
@@ -436,11 +420,9 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
 
         int storedItems = 0;
         int inventoryCapacity = 0;
-
         for (int slot = 0; slot < blockEntity.getInputHandler().getSlots(); slot++) {
             ItemStack stack = blockEntity.getInputHandler().getStackInSlot(slot);
             int slotCapacity = Math.min(blockEntity.getInputHandler().getSlotLimit(slot), result.getMaxStackSize());
-
             if (stack.isEmpty()) {
                 inventoryCapacity += slotCapacity;
             } else if (ItemStack.isSameItemSameComponents(stack, result)) {
@@ -452,9 +434,21 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
         if (storedItems <= 0 || inventoryCapacity <= 0) {
             return 0;
         }
-
         float fillRatio = Math.min(1.0f, (float) storedItems / (float) inventoryCapacity);
         return Math.max(1, (int) Math.ceil(fillRatio * offerSettings.count()));
+    }
+
+    private static void pushFrontSlotTransform(PoseStack poseStack, Direction dir,
+            ShopRenderConfig.SlotRenderConfig slot) {
+        Direction right = dir.getClockWise();
+        double sideOffset = slot.x() - 0.5D;
+        double x = 0.5D + dir.getStepX() * slot.z() + right.getStepX() * sideOffset;
+        double z = 0.5D + dir.getStepZ() * slot.z() + right.getStepZ() * sideOffset;
+
+        poseStack.pushPose();
+        poseStack.translate(x, slot.y(), z);
+        poseStack.mulPose(Axis.YP.rotationDegrees(-dir.toYRot()));
+        applySlotRotation(poseStack, slot);
     }
 
     private void renderPaymentItem(SingleOfferShopRenderState state, ItemStackRenderState itemRenderState,
@@ -466,26 +460,14 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
             return;
         }
 
-        Direction right = dir.getClockWise();
-        double sideOffset = itemConfig.x() - 0.5D;
-        double xOff = 0.5D + dir.getStepX() * itemConfig.z() + right.getStepX() * sideOffset;
-        double zOff = 0.5D + dir.getStepZ() * itemConfig.z() + right.getStepZ() * sideOffset;
-
-        poseStack.pushPose();
-        poseStack.translate(xOff, itemConfig.y(), zOff);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-dir.toYRot()));
-        applySlotRotation(poseStack, itemConfig);
+        pushFrontSlotTransform(poseStack, dir, itemConfig);
 
         boolean is3D = itemRenderState.usesBlockLight();
         if (is3D) {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));
         }
 
-        float finalPaymentScale = itemConfig.scale();
-        if (is3D) {
-            finalPaymentScale *= 1.3f;
-        }
-
+        float finalPaymentScale = is3D ? itemConfig.scale() * 1.3f : itemConfig.scale();
         poseStack.scale(finalPaymentScale, finalPaymentScale, finalPaymentScale);
         itemRenderState.submit(poseStack, collector, state.actualPackedLightFront, OverlayTexture.NO_OVERLAY, 0);
         poseStack.popPose();
@@ -497,15 +479,7 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
 
     private void renderTradeArrow(PoseStack poseStack, SubmitNodeCollector collector, int packedLight,
                                   Direction dir, ShopRenderConfig.SlotRenderConfig arrowConfig) {
-        Direction right = dir.getClockWise();
-        double sideOffset = arrowConfig.x() - 0.5D;
-        double x = 0.5D + dir.getStepX() * arrowConfig.z() + right.getStepX() * sideOffset;
-        double z = 0.5D + dir.getStepZ() * arrowConfig.z() + right.getStepZ() * sideOffset;
-
-        poseStack.pushPose();
-        poseStack.translate(x, arrowConfig.y(), z);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-dir.toYRot()));
-        applySlotRotation(poseStack, arrowConfig);
+        pushFrontSlotTransform(poseStack, dir, arrowConfig);
 
         float scale = arrowConfig.scale();
         poseStack.scale(scale, -scale, scale);
@@ -535,15 +509,7 @@ public class SingleOfferShopBlockEntityRenderer implements BlockEntityRenderer<S
     private void renderCountText(Font font, PoseStack poseStack, SubmitNodeCollector collector,
                                  int packedLight, int count,
                                  ShopRenderConfig.SlotRenderConfig countConfig, Direction dir) {
-        Direction right = dir.getClockWise();
-        double sideOffset = countConfig.x() - 0.5D;
-        double x = 0.5D + dir.getStepX() * countConfig.z() + right.getStepX() * sideOffset;
-        double z = 0.5D + dir.getStepZ() * countConfig.z() + right.getStepZ() * sideOffset;
-
-        poseStack.pushPose();
-        poseStack.translate(x, countConfig.y(), z);
-        poseStack.mulPose(Axis.YP.rotationDegrees(-dir.toYRot()));
-        applySlotRotation(poseStack, countConfig);
+        pushFrontSlotTransform(poseStack, dir, countConfig);
         poseStack.scale(countConfig.scale(), -countConfig.scale(), countConfig.scale());
 
         String text = "x" + count;

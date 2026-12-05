@@ -3,6 +3,7 @@ package de.bigbull.marketblocks.client.gui;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -16,6 +17,9 @@ public class CompactNumberBox extends EditBox {
     private static final int BG_COLOR_DISABLED = 0xFF181818;
     private static final int TEXT_COLOR = 0xFFFFFF55;
     private static final int TEXT_COLOR_DISABLED = 0xFF707070;
+    private static final int TEXT_X_OFFSET = 4;
+
+    private boolean lastActive = true;
 
     public CompactNumberBox(Font font, int x, int y, int width, int height, Component message) {
         super(font, x, y, width, height, message);
@@ -25,42 +29,47 @@ public class CompactNumberBox extends EditBox {
     }
 
     @Override
+    public void setFocused(boolean focused) {
+        super.setFocused(focused);
+        if (!focused && this.getValue().isEmpty()) {
+            this.setValue("1");
+        }
+    }
+
+    @Override
+    public void onClick(MouseButtonEvent event, boolean isDoubleClick) {
+        super.onClick(new MouseButtonEvent(Math.max(getX(), event.x() - TEXT_X_OFFSET), event.y(), event.buttonInfo()),
+                isDoubleClick);
+    }
+
+    @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         if (!this.isVisible()) {
             return;
+        }
+
+        boolean active = this.isActive();
+        if (active != this.lastActive) {
+            this.lastActive = active;
+            this.setTextColor(active ? TEXT_COLOR : TEXT_COLOR_DISABLED);
         }
 
         int x = getX();
         int y = getY();
         int w = this.width;
         int h = this.height;
+        int borderColor = !active ? BORDER_DISABLED : (this.isFocused() ? BORDER_FOCUSED : BORDER_NORMAL);
+        int bgColor = active ? BG_COLOR : BG_COLOR_DISABLED;
 
-        // 1. Border & Background
-        int borderColor;
-        int bgColor;
-        if (!this.isActive()) {
-            borderColor = BORDER_DISABLED;
-            bgColor = BG_COLOR_DISABLED;
-            this.setTextColor(TEXT_COLOR_DISABLED);
-        } else {
-            borderColor = this.isFocused() ? BORDER_FOCUSED : BORDER_NORMAL;
-            bgColor = BG_COLOR;
-            this.setTextColor(TEXT_COLOR);
-        }
         graphics.fill(x, y, x + w, y + h, borderColor);
         graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, bgColor);
 
-        // 3. Fallback to default if blurred and empty
-        if (!this.isFocused() && this.getValue().isEmpty()) {
-            this.setValue("1");
-        }
-
-        // 4. Render text & blinking cursor with 4px left padding and vertical centering (vanilla EditBox formula: (h - 8) / 2)
         int textYOffset = (h - 8) / 2;
-        int textXOffset = 4;
+        graphics.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
         graphics.pose().pushMatrix();
-        graphics.pose().translate(textXOffset, textYOffset);
+        graphics.pose().translate(TEXT_X_OFFSET, textYOffset);
         super.renderWidget(graphics, mouseX, mouseY, partialTick);
         graphics.pose().popMatrix();
+        graphics.disableScissor();
     }
 }
