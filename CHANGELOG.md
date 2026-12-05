@@ -16,6 +16,7 @@
 - Show Trader NPC nametags only when looking directly at them
 
 ### Fixed
+- Fix SingleOfferShop clerk NPC names floating permanently instead of only appearing when looked at
 - Fix dynamic pricing saturation decaying per tick instead of per hour
 - Fix Trader NPCs purchasing items for free when payment items have no economy value
 - Fix Trader NPCs getting stuck in rage mode when disabling rage mode in config

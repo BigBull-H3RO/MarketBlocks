@@ -18,13 +18,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
@@ -127,7 +133,7 @@ public final class VisualShopNpcRenderer {
             boolean restoreShadow = Minecraft.getInstance().options.entityShadows().get();
             dispatcher.setRenderShadow(false);
             try {
-                configureAndRenderEntity(player, dispatcher, settings, spawnPos, shopPos, animationYOffset,
+                configureAndRenderEntity(level, player, dispatcher, settings, spawnPos, shopPos, animationYOffset,
                         bodyYaw, headYaw, headPitch, now, partialTick, poseStack, bufferSource, packedLight);
             } finally {
                 dispatcher.setRenderShadow(restoreShadow);
@@ -135,12 +141,12 @@ public final class VisualShopNpcRenderer {
         } else {
             Villager villager = state.getOrCreateRenderVillager(level);
             villager.setVillagerData(villager.getVillagerData().setProfession(settings.profession().toVillagerProfession()));
-            configureAndRenderEntity(villager, dispatcher, settings, spawnPos, shopPos, animationYOffset,
+            configureAndRenderEntity(level, villager, dispatcher, settings, spawnPos, shopPos, animationYOffset,
                     bodyYaw, headYaw, headPitch, now, partialTick, poseStack, bufferSource, packedLight);
         }
     }
 
-    private static void configureAndRenderEntity(LivingEntity entity, EntityRenderDispatcher dispatcher, VillagerSettings settings,
+    private static void configureAndRenderEntity(Level level, LivingEntity entity, EntityRenderDispatcher dispatcher, VillagerSettings settings,
             Vec3 spawnPos, BlockPos shopPos, float animationYOffset, float bodyYaw, float headYaw, float headPitch,
             long now, float partialTick, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         entity.noCulling = true;
@@ -155,8 +161,8 @@ public final class VisualShopNpcRenderer {
         entity.xRotO = headPitch;
         entity.tickCount = (int) now;
         if (!settings.npcName().isBlank()) {
-            entity.setCustomNameVisible(true);
             entity.setCustomName(Component.literal(settings.npcName()));
+            entity.setCustomNameVisible(isLocalPlayerLookingAt(level, entity, partialTick, animationYOffset));
         } else {
             entity.setCustomNameVisible(false);
             entity.setCustomName(null);
@@ -289,6 +295,28 @@ public final class VisualShopNpcRenderer {
         }
 
         state.setPaymentFeedbackCounters(currentSuccessCounter, currentFailCounter);
+    }
+
+    private static boolean isLocalPlayerLookingAt(Level level, LivingEntity entity, float partialTick, float animationYOffset) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player == null || !entity.isAlive()) {
+            return false;
+        }
+
+        Entity cameraEntity = mc.getCameraEntity() != null ? mc.getCameraEntity() : player;
+        Vec3 eye = cameraEntity.getEyePosition(partialTick);
+        Vec3 look = cameraEntity.getViewVector(partialTick);
+        double reach = player.entityInteractionRange();
+        AABB box = entity.getBoundingBox().move(0.0D, animationYOffset, 0.0D);
+        Optional<Vec3> npcHit = box.clip(eye, eye.add(look.x * reach, look.y * reach, look.z * reach));
+        if (npcHit.isEmpty()) {
+            return false;
+        }
+
+        Vec3 hitPoint = npcHit.get();
+        BlockHitResult blockHit = level.clip(new ClipContext(eye, hitPoint, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, cameraEntity));
+        return blockHit.getType() == HitResult.Type.MISS || blockHit.getLocation().distanceToSqr(eye) >= hitPoint.distanceToSqr(eye);
     }
 
     private static float calculateAnimationYOffset(ShopNpcAnimationState state, long now, float partialTick, boolean spawnActive, boolean despawnActive) {
