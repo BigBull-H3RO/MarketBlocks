@@ -1,3 +1,28 @@
+# License Overview
+
+## Assets License (All Rights Reserved)
+
+All Rights Reserved
+
+Copyright (c) 2025-2026 BigBull-H3RO
+
+This license applies to all graphical, visual, and branding assets within this project, including but not limited to:
+- Textures (`.png`)
+- Models (`.json`, `.obj`, `.bbmodel`)
+- Icons, Logos, and Artwork
+
+These assets are located across this repository, including:
+- `common/src/main/resources/assets/marketblocks/`
+- `docs/assets/`
+
+No part of these assets may be reproduced, distributed, modified, or reused in any form or by any means (including other Minecraft mods, resource packs, or websites) without the prior written permission of the copyright holder (BigBull-H3RO).
+
+---
+
+## Code License (MIT)
+
+All other files (source code, build scripts, configuration, and documentation) are licensed under the MIT License:
+
 MIT License
 
 Copyright (c) 2025-2026 BigBull-H3RO

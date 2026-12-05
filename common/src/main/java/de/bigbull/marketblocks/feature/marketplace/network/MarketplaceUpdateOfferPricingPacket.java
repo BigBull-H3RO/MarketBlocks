@@ -1,17 +1,16 @@
 package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.DemandPricing;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.Volatility;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.UUID;
 
@@ -26,7 +25,7 @@ public record MarketplaceUpdateOfferPricingPacket(UUID offerId, DemandPricing pr
             double baseMultiplier = buf.readDouble();
             Volatility volatility;
             try {
-                volatility = Volatility.valueOf(ByteBufCodecs.STRING_UTF8.decode(buf));
+                volatility = Volatility.valueOf(ByteBufCodecs.stringUtf8(16).decode(buf));
             } catch (IllegalArgumentException e) {
                 volatility = Volatility.NORMAL;
             }
@@ -39,7 +38,7 @@ public record MarketplaceUpdateOfferPricingPacket(UUID offerId, DemandPricing pr
         public void encode(RegistryFriendlyByteBuf buf, DemandPricing value) {
             buf.writeBoolean(value.enabled());
             buf.writeDouble(value.baseMultiplier());
-            ByteBufCodecs.STRING_UTF8.encode(buf, value.volatility().name());
+            ByteBufCodecs.stringUtf8(16).encode(buf, value.volatility().name());
             buf.writeDouble(value.minMultiplier());
             buf.writeDouble(value.maxMultiplier());
         }
@@ -57,13 +56,7 @@ public record MarketplaceUpdateOfferPricingPacket(UUID offerId, DemandPricing pr
     }
 
     public static void handle(MarketplaceUpdateOfferPricingPacket packet, PacketContext context) {
-        context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player) || !MarketplaceManager.get().canEdit(player)) {
-                return;
-            }
-            if (MarketplaceManager.get().updateOfferPricing(packet.offerId(), packet.pricing())) {
-                MarketplaceManager.get().syncOpenViewers(player);
-            }
-        });
+        MarketplacePacketHelper.handleBooleanMutation(context, player ->
+                MarketplaceManager.get().updateOfferPricing(packet.offerId(), packet.pricing()));
     }
 }

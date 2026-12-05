@@ -80,7 +80,7 @@ public class ShopSettingsManager {
                         : TradeStandConfig.TRADESTAND_DEFAULT_PURCHASE_SOUND.get(),
                 isMarketCrate ? MarketCrateConfig.MARKETCRATE_DEFAULT_IS_CLOSED.get()
                         : TradeStandConfig.TRADESTAND_DEFAULT_IS_CLOSED.get(),
-                ShopCategory.NONE);
+                ShopCategory.GENERAL);
     }
 
     public static VillagerSettings createDefaultVillagerSettings(boolean isMarketCrate) {
@@ -324,6 +324,9 @@ public class ShopSettingsManager {
         }
         if (tag.contains(KEY_ACCESS)) {
             accessSettings = AccessSettings.load(tag.getCompound(KEY_ACCESS));
+            if (accessSettings.adminShopEnabled() && accessSettings.ownerId() != null) {
+                accessSettings = accessSettings.withAdminShopEnabled(true);
+            }
         } else {
             accessSettings = AccessSettings.DEFAULT;
         }

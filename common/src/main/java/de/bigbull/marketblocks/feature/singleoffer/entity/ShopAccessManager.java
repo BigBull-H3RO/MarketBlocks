@@ -1,10 +1,13 @@
 package de.bigbull.marketblocks.feature.singleoffer.entity;
 
+import de.bigbull.marketblocks.core.config.SingleOfferConfig;
+import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessMode;
 import de.bigbull.marketblocks.feature.singleoffer.settings.AccessSettings;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerData;
-import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -13,6 +16,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Handles ownership, buyer access rules, and menu permission flags for a shop.
+ */
 public class ShopAccessManager {
     private final SingleOfferShopBlockEntity shop;
     @Nullable
@@ -33,34 +39,12 @@ public class ShopAccessManager {
         }
     }
 
-    public void addOwner(UUID id, String name) {
-        Map<UUID, String> newOwners = new HashMap<>(shop.getSettingsManager().getAccessSettings().additionalOwners());
-        newOwners.put(id, name);
-        shop.getSettingsManager()
-                .setAccessSettings(shop.getSettingsManager().getAccessSettings().withAdditionalOwners(newOwners), true);
-    }
-
-    @ApiStatus.Internal
-    public void addOwnerClient(UUID id, String name) {
-        Map<UUID, String> newOwners = new HashMap<>(shop.getSettingsManager().getAccessSettings().additionalOwners());
-        newOwners.put(id, name);
-        shop.getSettingsManager().setAccessSettings(
-                shop.getSettingsManager().getAccessSettings().withAdditionalOwners(newOwners), false);
-    }
-
-    public void removeOwner(UUID id) {
-        Map<UUID, String> newOwners = new HashMap<>(shop.getSettingsManager().getAccessSettings().additionalOwners());
-        if (newOwners.remove(id) != null) {
-            shop.getSettingsManager().setAccessSettings(
-                    shop.getSettingsManager().getAccessSettings().withAdditionalOwners(newOwners), true);
-        }
-    }
-
     public Set<UUID> getOwners() {
         Set<UUID> set = new HashSet<>();
         UUID ownerId = shop.getSettingsManager().getAccessSettings().ownerId();
-        if (ownerId != null)
+        if (ownerId != null) {
             set.add(ownerId);
+        }
         set.addAll(shop.getSettingsManager().getAccessSettings().additionalOwners().keySet());
         return set;
     }
@@ -69,28 +53,21 @@ public class ShopAccessManager {
         return new HashMap<>(shop.getSettingsManager().getAccessSettings().additionalOwners());
     }
 
-    public void setAdditionalOwners(Map<UUID, String> owners) {
-        shop.getSettingsManager()
-                .setAccessSettings(shop.getSettingsManager().getAccessSettings().withAdditionalOwners(owners), true);
+    private boolean isAdminEditMode(Player player) {
+        return player.hasPermissions(2) && MarketplaceManager.get().isEditModeEnabled(player);
     }
 
     public boolean isOwner(Player player) {
-        if (player == null) return false;
-        boolean adminEditMode = player.hasPermissions(2) && de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager.get().isEditModeEnabled(player);
-
-        // If it's an Admin Shop:
-        // ONLY an OP player with active Edit Mode can manage/edit it!
+        if (player == null) {
+            return false;
+        }
+        boolean adminEditMode = isAdminEditMode(player);
         if (shop.isAdminShopEnabled()) {
             return adminEditMode;
         }
-
-        // If it's a normal Player Shop:
-        // Admin with active Edit Mode can bypass ownership
         if (adminEditMode) {
             return true;
         }
-
-        // Normal owner / co-owner
         return isOwnerByUUID(player.getUUID());
     }
 
@@ -100,10 +77,12 @@ public class ShopAccessManager {
     }
 
     public boolean canPlayerBuy(Player player) {
-        if (player == null)
+        if (player == null) {
             return !shop.getGeneralSettings().isClosed();
-        if (player.hasPermissions(2) && de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager.get().isEditModeEnabled(player))
+        }
+        if (isAdminEditMode(player)) {
             return true;
+        }
         return canPlayerBuyByUUID(player.getUUID());
     }
 
@@ -115,37 +94,27 @@ public class ShopAccessManager {
             return true;
         }
         AccessSettings acc = shop.getAccessSettings();
-        AccessMode mode = acc.accessMode();
-        if (mode == AccessMode.WHITELIST) {
-            if (acc.accessList().isEmpty()) {
-                return true;
-            }
-            return acc.accessList().containsKey(uuid);
-        } else if (mode == AccessMode.BLACKLIST) {
+        if (acc.accessMode() == AccessMode.WHITELIST) {
+            return acc.accessList().isEmpty() || acc.accessList().containsKey(uuid);
+        }
+        if (acc.accessMode() == AccessMode.BLACKLIST) {
             return !acc.accessList().containsKey(uuid);
         }
         return true;
     }
 
     public boolean isPrimaryOwner(Player player) {
-        if (player == null) return false;
-        boolean adminEditMode = player.hasPermissions(2) && de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager.get().isEditModeEnabled(player);
-
+        if (player == null) {
+            return false;
+        }
+        boolean adminEditMode = isAdminEditMode(player);
         if (shop.isAdminShopEnabled()) {
             return adminEditMode;
         }
-
         if (adminEditMode) {
             return true;
         }
-
         return player.getUUID().equals(shop.getSettingsManager().getAccessSettings().ownerId());
-    }
-
-    public void ensureOwner(Player player) {
-        if (shop.getSettingsManager().getAccessSettings().ownerId() == null) {
-            setOwner(player);
-        }
     }
 
     public UUID getOwnerId() {
@@ -172,7 +141,7 @@ public class ShopAccessManager {
     }
 
     public boolean canManageOffer(Player player) {
-        if (shop.getOwnerId() == null) {
+        if (!shop.isAdminShopEnabled() && shop.getOwnerId() == null) {
             return true;
         }
         return isOwner(player);
@@ -184,44 +153,39 @@ public class ShopAccessManager {
 
             @Override
             public int get(int index) {
-                if (index == 0) {
-                    if (shop.getLevel() != null && shop.getLevel().isClientSide()) {
-                        return clientSyncedFlags;
-                    }
-                    int flags = 0;
-                    if (shop.hasOffer())
-                        flags |= SingleOfferShopBlockEntity.HAS_OFFER_FLAG;
-                    if (shop.isOfferAvailable())
-                        flags |= SingleOfferShopBlockEntity.OFFER_AVAILABLE_FLAG;
-                    if (isOwner(player))
-                        flags |= SingleOfferShopBlockEntity.OWNER_FLAG;
-                    if (isPrimaryOwner(player))
-                        flags |= SingleOfferShopBlockEntity.PRIMARY_OWNER_FLAG;
-                    if (player != null && player.hasPermissions(2))
-                        flags |= SingleOfferShopBlockEntity.OPERATOR_FLAG;
-                    if (player != null && player.hasPermissions(2) && de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager.get().isEditModeEnabled(player))
-                        flags |= SingleOfferShopBlockEntity.GLOBAL_ADMIN_MODE_FLAG;
-                    if (canPlayerBuy(player))
-                        flags |= SingleOfferShopBlockEntity.CAN_BUY_FLAG;
-                    if (shop.getGeneralSettings().isClosed())
-                        flags |= SingleOfferShopBlockEntity.CLOSED_FLAG;
-                    if (canManageOffer(player))
-                        flags |= SingleOfferShopBlockEntity.CAN_MANAGE_OFFER_FLAG;
-                    if (!shop.hasOffer() && player != null && !player.isCreative()
-                            && !(player.hasPermissions(2) && de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager.get().isEditModeEnabled(player))) {
-                        int maxShops = de.bigbull.marketblocks.core.config.SingleOfferConfig.MAX_SHOPS_PER_PLAYER.get();
-                        if (maxShops >= 0 && shop.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                            long activeShops = de.bigbull.marketblocks.core.data.ShopDirectorySavedData.get(serverLevel).getShops().stream()
-                                    .filter(s -> player.getUUID().equals(s.ownerUUID()) && !s.result().isEmpty())
-                                    .count();
-                            if (activeShops >= maxShops) {
-                                flags |= SingleOfferShopBlockEntity.SHOP_LIMIT_REACHED_FLAG;
-                            }
+                if (index != 0) {
+                    return 0;
+                }
+                if (shop.getLevel() != null && shop.getLevel().isClientSide()) {
+                    return clientSyncedFlags;
+                }
+                int flags = 0;
+                if (isOwner(player))
+                    flags |= SingleOfferShopBlockEntity.OWNER_FLAG;
+                if (isPrimaryOwner(player))
+                    flags |= SingleOfferShopBlockEntity.PRIMARY_OWNER_FLAG;
+                if (player != null && player.hasPermissions(2))
+                    flags |= SingleOfferShopBlockEntity.OPERATOR_FLAG;
+                if (player != null && isAdminEditMode(player))
+                    flags |= SingleOfferShopBlockEntity.GLOBAL_ADMIN_MODE_FLAG;
+                if (canPlayerBuy(player))
+                    flags |= SingleOfferShopBlockEntity.CAN_BUY_FLAG;
+                if (shop.getGeneralSettings().isClosed())
+                    flags |= SingleOfferShopBlockEntity.CLOSED_FLAG;
+                if (canManageOffer(player))
+                    flags |= SingleOfferShopBlockEntity.CAN_MANAGE_OFFER_FLAG;
+                if (!shop.hasOffer() && player != null && !player.isCreative() && !isAdminEditMode(player)) {
+                    int maxShops = SingleOfferConfig.MAX_SHOPS_PER_PLAYER.get();
+                    if (maxShops >= 0 && shop.getLevel() instanceof ServerLevel serverLevel) {
+                        long activeShops = ShopDirectorySavedData.get(serverLevel).getShops().stream()
+                                .filter(s -> player.getUUID().equals(s.ownerUUID()) && !s.result().isEmpty())
+                                .count();
+                        if (activeShops >= maxShops) {
+                            flags |= SingleOfferShopBlockEntity.SHOP_LIMIT_REACHED_FLAG;
                         }
                     }
-                    return flags;
                 }
-                return 0;
+                return flags;
             }
 
             @Override

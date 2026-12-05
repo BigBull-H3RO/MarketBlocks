@@ -23,7 +23,7 @@ public record GeneralSettings(
     private static final String KEY_IS_CLOSED = "IsClosed";
     private static final String KEY_SHOP_CATEGORY = "ShopCategory";
 
-    public static final GeneralSettings DEFAULT = new GeneralSettings("", false, true, false, ShopCategory.NONE);
+    public static final GeneralSettings DEFAULT = new GeneralSettings("", false, true, false, ShopCategory.GENERAL);
 
     public static final StreamCodec<ByteBuf, GeneralSettings> STREAM_CODEC = StreamCodec.of(
             (buf, settings) -> {
@@ -62,7 +62,7 @@ public record GeneralSettings(
                 tag.getBoolean(KEY_EMIT_REDSTONE),
                 !tag.contains(KEY_PURCHASE_XP_FEEDBACK_SOUND) || tag.getBoolean(KEY_PURCHASE_XP_FEEDBACK_SOUND),
                 tag.getBoolean(KEY_IS_CLOSED),
-                tag.contains(KEY_SHOP_CATEGORY) ? ShopCategory.fromId(tag.getString(KEY_SHOP_CATEGORY)) : ShopCategory.NONE);
+                tag.contains(KEY_SHOP_CATEGORY) ? ShopCategory.fromId(tag.getString(KEY_SHOP_CATEGORY)) : ShopCategory.GENERAL);
     }
 
     private static String sanitizeName(String raw) {

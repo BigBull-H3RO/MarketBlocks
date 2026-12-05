@@ -71,8 +71,8 @@ Controls rules, limits, and server-side grief protections for **Trade Stands** a
 - **`notificationCooldownTicks`** (Default: `1200` ticks / 1 minute): Delay between repetitive out-of-stock or earnings-full notifications sent to owners.
 
 ### `[Notifications]`
-- **`buyerChatMessage`** (Default: `true`): Sends a private chat confirmation to customers upon purchasing from a SingleOfferShop.
-- **`broadcastPurchaseToAll`** (Default: `false`): Broadcasts SingleOfferShop purchases to the entire server.
+- **`buyerChatMessage`** (Default: `true`): Sends a private chat confirmation to customers upon purchasing from a Player Shop.
+- **`broadcastPurchaseToAll`** (Default: `false`): Broadcasts Player Shop purchases to the entire server.
 
 ### `[Tabs]`
 Server administrators can globally disable specific configuration tabs across all shops on the server:

@@ -3,7 +3,7 @@ package de.bigbull.marketblocks.feature.singleoffer.block;
 import net.minecraft.world.level.block.Block;
 
 /**
- * Defines the type of visual block design for a shop.
+ * Identifies the visual block variant of a single-offer shop.
  */
 public enum ShopVisualType {
     TRADE_STAND,
@@ -22,9 +22,5 @@ public enum ShopVisualType {
 
     public boolean isMarketCrate() {
         return this == MARKET_CRATE;
-    }
-
-    public boolean isTradeStand() {
-        return this == TRADE_STAND;
     }
 }

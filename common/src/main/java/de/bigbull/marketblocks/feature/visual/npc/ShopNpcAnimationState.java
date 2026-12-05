@@ -1,22 +1,21 @@
 package de.bigbull.marketblocks.feature.visual.npc;
 
-import net.minecraft.world.entity.player.Player;
-
+import com.mojang.authlib.GameProfile;
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
-import net.minecraft.client.player.RemotePlayer;
-import net.minecraft.client.resources.PlayerSkin;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.Minecraft;
-import com.mojang.authlib.GameProfile;
-import net.minecraft.core.UUIDUtil;
-import net.minecraft.network.chat.Component;
-import net.minecraft.Util;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -25,6 +24,9 @@ import java.util.concurrent.CompletableFuture;
  * Client-only runtime state for BER-based visual NPC animations.
  */
 public class ShopNpcAnimationState {
+    private static final float YAW_SMOOTH_SPEED = 3.7F;
+    private static final float PITCH_SMOOTH_SPEED = 3.1F;
+
     private int lastAnimationNonce = -1;
     private boolean animationNonceInitialized = false;
     private long spawnAnimationStartTick = -1L;
@@ -41,8 +43,10 @@ public class ShopNpcAnimationState {
     private long lastPaymentFeedbackTick = -1L;
     private float smoothedYaw = 180.0F;
     private boolean yawInitialized = false;
+    private long lastYawSmoothMs = 0L;
     private float smoothedPitch = 0.0F;
     private boolean pitchInitialized = false;
+    private long lastPitchSmoothMs = 0L;
     private Villager cachedRenderVillager;
     private RemotePlayer cachedRenderPlayer;
     private String lastPlayerSkinInput;
@@ -58,11 +62,6 @@ public class ShopNpcAnimationState {
 
     public boolean isAnimationNonceInitialized() {
         return animationNonceInitialized;
-    }
-
-    public void primeAnimationNonce(int animationNonce) {
-        this.lastAnimationNonce = animationNonce;
-        this.animationNonceInitialized = true;
     }
 
     public long getSpawnAnimationStartTick() {
@@ -94,11 +93,6 @@ public class ShopNpcAnimationState {
 
     public boolean isPurchaseCounterInitialized() {
         return purchaseCounterInitialized;
-    }
-
-    public void primePurchaseCounter(int purchaseCounter) {
-        this.lastPurchaseCounter = purchaseCounter;
-        this.purchaseCounterInitialized = true;
     }
 
     public int getLastPaymentSuccessCounter() {
@@ -160,24 +154,34 @@ public class ShopNpcAnimationState {
     }
 
     public float smoothRenderYaw(float targetYaw) {
+        long nowMs = Util.getMillis();
         if (!yawInitialized) {
             smoothedYaw = targetYaw;
             yawInitialized = true;
+            lastYawSmoothMs = nowMs;
             return smoothedYaw;
         }
 
-        smoothedYaw = Mth.rotLerp(0.06F, smoothedYaw, targetYaw);
+        float dtSeconds = Math.min(0.1F, Math.max(0.0F, (nowMs - lastYawSmoothMs) / 1000.0F));
+        lastYawSmoothMs = nowMs;
+        float alpha = 1.0F - (float) Math.exp(-YAW_SMOOTH_SPEED * dtSeconds);
+        smoothedYaw = Mth.rotLerp(alpha, smoothedYaw, targetYaw);
         return smoothedYaw;
     }
 
     public float smoothRenderPitch(float targetPitch) {
+        long nowMs = Util.getMillis();
         if (!pitchInitialized) {
             smoothedPitch = targetPitch;
             pitchInitialized = true;
+            lastPitchSmoothMs = nowMs;
             return smoothedPitch;
         }
 
-        smoothedPitch = Mth.lerp(0.05F, smoothedPitch, targetPitch);
+        float dtSeconds = Math.min(0.1F, Math.max(0.0F, (nowMs - lastPitchSmoothMs) / 1000.0F));
+        lastPitchSmoothMs = nowMs;
+        float alpha = 1.0F - (float) Math.exp(-PITCH_SMOOTH_SPEED * dtSeconds);
+        smoothedPitch = Mth.lerp(alpha, smoothedPitch, targetPitch);
         return smoothedPitch;
     }
 
@@ -190,38 +194,31 @@ public class ShopNpcAnimationState {
     }
 
     public RemotePlayer getOrCreateRenderPlayer(Level level, String input) {
-        if (cachedRenderPlayer == null || cachedRenderPlayer.level() != level || !input.equals(lastPlayerSkinInput)) {
-            lastPlayerSkinInput = input;
+        if (!(level instanceof ClientLevel clientLevel)) {
+            return null;
+        }
+        String skinInput = input == null ? "" : input.trim();
+        if (cachedRenderPlayer == null || cachedRenderPlayer.level() != level || !skinInput.equals(lastPlayerSkinInput)) {
+            lastPlayerSkinInput = skinInput;
+
+            if (skinInput.isEmpty()) {
+                this.cachedRenderPlayer = createCustomSkinPlayer(clientLevel, new GameProfile(Util.NIL_UUID, ""));
+                return cachedRenderPlayer;
+            }
 
             GameProfile profile = null;
-            UUID parsedUuid = null;
-
-            try {
-                if (input.length() == 36 || input.length() == 32) {
-                    String uuidStr = input;
-                    if (uuidStr.length() == 32) {
-                        uuidStr = uuidStr.replaceFirst(
-                                "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)",
-                                "$1-$2-$3-$4-$5");
-                    }
-                    parsedUuid = UUID.fromString(uuidStr);
-                }
-            } catch (IllegalArgumentException e) {
-            }
+            UUID parsedUuid = parseUuidOrNull(skinInput);
 
             if (Minecraft.getInstance().getConnection() != null) {
                 for (PlayerInfo info : Minecraft.getInstance().getConnection().getOnlinePlayers()) {
                     boolean hasTextures = info.getProfile().getProperties().containsKey("textures");
-                    if (parsedUuid != null && info.getProfile().getId().equals(parsedUuid)) {
-                        if (hasTextures) {
-                            profile = info.getProfile();
-                            break;
-                        }
-                    } else if (input.equalsIgnoreCase(info.getProfile().getName())) {
-                        if (hasTextures) {
-                            profile = info.getProfile();
-                            break;
-                        }
+                    if (!hasTextures) {
+                        continue;
+                    }
+                    if ((parsedUuid != null && info.getProfile().getId().equals(parsedUuid))
+                            || skinInput.equalsIgnoreCase(info.getProfile().getName())) {
+                        profile = info.getProfile();
+                        break;
                     }
                 }
             }
@@ -231,26 +228,48 @@ public class ShopNpcAnimationState {
                     profile = new GameProfile(parsedUuid, "");
                     final UUID asyncUuid = parsedUuid;
                     CompletableFuture.supplyAsync(() -> {
-                        var result = Minecraft.getInstance().getMinecraftSessionService().fetchProfile(asyncUuid, false);
-                        return result != null ? result.profile() : null;
+                        try {
+                            var result = Minecraft.getInstance().getMinecraftSessionService().fetchProfile(asyncUuid, false);
+                            return result != null ? result.profile() : null;
+                        } catch (RuntimeException ignored) {
+                            return null;
+                        }
                     }, Util.backgroundExecutor()).thenAcceptAsync(filledProfile -> {
-                        if (filledProfile != null && input.equals(this.lastPlayerSkinInput) && this.cachedRenderPlayer != null && this.cachedRenderPlayer.level() == level) {
-                            this.cachedRenderPlayer = createCustomSkinPlayer((ClientLevel) level, filledProfile);
+                        if (filledProfile != null && skinInput.equals(this.lastPlayerSkinInput)
+                                && this.cachedRenderPlayer != null && this.cachedRenderPlayer.level() == level) {
+                            this.cachedRenderPlayer = createCustomSkinPlayer(clientLevel, filledProfile);
                         }
                     }, Minecraft.getInstance());
                 } else {
-                    profile = new GameProfile(UUIDUtil.createOfflinePlayerUUID(input), input);
-                    SkullBlockEntity.fetchGameProfile(input).thenAcceptAsync(optProfile -> {
-                        if (optProfile.isPresent() && input.equals(this.lastPlayerSkinInput) && this.cachedRenderPlayer != null && this.cachedRenderPlayer.level() == level) {
-                            this.cachedRenderPlayer = createCustomSkinPlayer((ClientLevel) level, optProfile.get());
+                    profile = new GameProfile(UUIDUtil.createOfflinePlayerUUID(skinInput), skinInput);
+                    SkullBlockEntity.fetchGameProfile(skinInput).thenAcceptAsync(optProfile -> {
+                        if (optProfile.isPresent() && skinInput.equals(this.lastPlayerSkinInput)
+                                && this.cachedRenderPlayer != null && this.cachedRenderPlayer.level() == level) {
+                            this.cachedRenderPlayer = createCustomSkinPlayer(clientLevel, optProfile.get());
                         }
                     }, Minecraft.getInstance());
                 }
             }
 
-            this.cachedRenderPlayer = createCustomSkinPlayer((ClientLevel) level, profile);
+            this.cachedRenderPlayer = createCustomSkinPlayer(clientLevel, profile);
         }
         return cachedRenderPlayer;
+    }
+
+    private static UUID parseUuidOrNull(String value) {
+        try {
+            if (value.length() == 36) {
+                return UUID.fromString(value);
+            }
+            if (value.length() == 32) {
+                String dashed = value.replaceFirst(
+                        "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)",
+                        "$1-$2-$3-$4-$5");
+                return UUID.fromString(dashed);
+            }
+        } catch (IllegalArgumentException ignored) {
+        }
+        return null;
     }
 
     private RemotePlayer createCustomSkinPlayer(ClientLevel level, GameProfile profile) {
@@ -289,4 +308,3 @@ public class ShopNpcAnimationState {
         return player;
     }
 }
-

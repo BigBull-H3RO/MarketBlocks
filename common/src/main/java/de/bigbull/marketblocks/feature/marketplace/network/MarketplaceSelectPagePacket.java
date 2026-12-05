@@ -1,18 +1,18 @@
 package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
-import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
+import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 /**
- * Switches the selected page on the server side.
+ * Switches the selected marketplace page on the server.
  */
 public record MarketplaceSelectPagePacket(int pageIndex) implements CustomPacketPayload {
     public static final Type<MarketplaceSelectPagePacket> TYPE = new Type<>(
@@ -34,7 +34,7 @@ public record MarketplaceSelectPagePacket(int pageIndex) implements CustomPacket
             if (!(context.player() instanceof ServerPlayer player) || !(player.containerMenu instanceof MarketplaceMenu menu)) {
                 return;
             }
-            int pageCount = MarketplaceManager.get().snapshot().size();
+            int pageCount = MarketplaceManager.get().pageCount();
             if (packet.pageIndex() < 0 || packet.pageIndex() >= pageCount) {
                 return;
             }

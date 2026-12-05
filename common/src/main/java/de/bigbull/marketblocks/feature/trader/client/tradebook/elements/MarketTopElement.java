@@ -1,11 +1,14 @@
 package de.bigbull.marketblocks.feature.trader.client.tradebook.elements;
 
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 
+/**
+ * Renders a top-selling marketplace entry row inside the Trade Book.
+ */
 public class MarketTopElement implements ITradeBookElement {
 
     @Override
@@ -15,20 +18,32 @@ public class MarketTopElement implements ITradeBookElement {
 
     @Override
     public int getExtraHeight(String insertion) {
-        return 25;
+        String[] parts = insertion.split("\\|\\|", -1);
+        boolean saleActive = parts.length > 5 && Boolean.parseBoolean(parts[5]);
+        return saleActive ? 35 : 25;
     }
 
     @Override
     public void render(GuiGraphics graphics, String insertion, int startX, int startY, int mouseX, int mouseY, float scale, TradeBookRenderContext context) {
-        String[] parts = insertion.split("\\|\\|");
-        if (parts.length < 7) return;
+        String[] parts = insertion.split("\\|\\|", -1);
+        if (parts.length < 7) {
+            return;
+        }
 
-        int rankIndex = Integer.parseInt(parts[1]);
+        int rankIndex;
+        int lifetimePurchases;
+        double salePercent;
+        try {
+            rankIndex = Integer.parseInt(parts[1]);
+            lifetimePurchases = Integer.parseInt(parts[3]);
+            salePercent = Double.parseDouble(parts[6]);
+        } catch (NumberFormatException e) {
+            return;
+        }
+
         String itemName = parts[2];
-        int lifetimePurchases = Integer.parseInt(parts[3]);
         String offerId = parts[4];
         boolean saleActive = Boolean.parseBoolean(parts[5]);
-        double salePercent = Double.parseDouble(parts[6]);
 
         boolean isTopThree = rankIndex < 3;
         String rankPrefix = switch (rankIndex) {
@@ -47,18 +62,22 @@ public class MarketTopElement implements ITradeBookElement {
         graphics.pose().popPose();
 
         int rankWidth = (int) (context.getFont().width(rankPrefix) * rankScale);
-
-        graphics.drawString(context.getFont(), itemName, startX + rankWidth + 4, startY, isTopThree ? 0xFFAA00 : 0xAA00AA, false);
+        int lineWidth = (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
 
         Component salesComp = Component.translatable("gui.marketblocks.trade_book.marketplace.sales", lifetimePurchases);
         int salesWidth = context.getFont().width(salesComp);
-        int rightX = startX + (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale) - salesWidth;
+        int rightX = startX + lineWidth - salesWidth;
         graphics.drawString(context.getFont(), salesComp.getVisualOrderText(), rightX, startY, 0x000000, false);
+
+        int nameX = startX + rankWidth + 4;
+        int maxNameWidth = rightX - nameX - 4;
+        String truncatedItemName = TradeBookLayoutUtils.truncateByWidth(context.getFont(), itemName, maxNameWidth);
+        graphics.drawString(context.getFont(), truncatedItemName, nameX, startY, isTopThree ? 0xFFAA00 : 0xAA00AA, false);
 
         var offer = context.getOffers().get(offerId);
         if (offer != null) {
             int offerWidth = 94;
-            int centerX = startX + (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale) / 2;
+            int centerX = startX + lineWidth / 2;
             int offerX = centerX - (int) ((offerWidth * 0.5f) / scale / 2);
             int offerY = startY + 16;
 
@@ -76,9 +95,9 @@ public class MarketTopElement implements ITradeBookElement {
             }
         }
 
-        if (startY < 170) {
-            int lineY = startY + 28;
-            graphics.fill(startX, lineY, startX + (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale), lineY + 1, 0x33000000);
+        int lineY = saleActive ? startY + 39 : startY + 28;
+        if (lineY <= (int) (156 / scale)) {
+            graphics.fill(startX, lineY, startX + lineWidth, lineY + 1, 0x33000000);
         }
     }
 }

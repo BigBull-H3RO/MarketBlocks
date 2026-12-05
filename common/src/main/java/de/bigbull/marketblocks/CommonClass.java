@@ -10,7 +10,6 @@ public class CommonClass {
     public static void init() {
         Constants.LOG.info("Initializing {} common on {} ({})", Constants.MOD_NAME, Services.PLATFORM.getPlatformName(), Services.PLATFORM.getEnvironmentName());
 
-        // Register and load all 7 MarketBlocks TOML configurations with appropriate sync types
         TomlConfigManager.register(Config.COMMON_SPEC, "marketblocks/main.toml", TomlConfigType.SERVER);
         TomlConfigManager.register(ClientConfig.SPEC, "marketblocks/client.toml", TomlConfigType.CLIENT);
         TomlConfigManager.register(MarketplaceConfig.SPEC, "marketblocks/marketplace.toml", TomlConfigType.SERVER);

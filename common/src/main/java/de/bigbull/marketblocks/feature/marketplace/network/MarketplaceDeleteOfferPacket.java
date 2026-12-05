@@ -2,13 +2,12 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.UUID;
 
@@ -28,11 +27,7 @@ public record MarketplaceDeleteOfferPacket(UUID offerId) implements CustomPacket
     }
 
     public static void handle(MarketplaceDeleteOfferPacket packet, PacketContext context) {
-        context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player && MarketplaceManager.get().canEdit(player) &&
-                    MarketplaceManager.get().deleteOffer(packet.offerId())) {
-                MarketplaceManager.get().syncOpenViewers(player);
-            }
-        });
+        MarketplacePacketHelper.handleBooleanMutation(context, player ->
+                MarketplaceManager.get().deleteOffer(packet.offerId()));
     }
 }

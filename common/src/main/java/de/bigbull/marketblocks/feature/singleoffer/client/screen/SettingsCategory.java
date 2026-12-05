@@ -1,14 +1,13 @@
 package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 
 import de.bigbull.marketblocks.Constants;
-
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
+import de.bigbull.marketblocks.core.config.toml.TomlConfigValue;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Settings subcategories for the single-offer shop.
- * New categories can be centrally expanded here.
+ * Settings subcategories for the single-offer shop screen.
  */
 public enum SettingsCategory {
     GENERAL("gui.marketblocks.settings.category.general", "textures/gui/icon/singleoffer/general.png", null),
@@ -20,9 +19,9 @@ public enum SettingsCategory {
 
     private final String translationKey;
     private final ResourceLocation icon;
-    private final de.bigbull.marketblocks.core.config.toml.TomlConfigValue.BooleanValue configToggle;
+    private final TomlConfigValue.BooleanValue configToggle;
 
-    SettingsCategory(String translationKey, String iconPath, de.bigbull.marketblocks.core.config.toml.TomlConfigValue.BooleanValue configToggle) {
+    SettingsCategory(String translationKey, String iconPath, TomlConfigValue.BooleanValue configToggle) {
         this.translationKey = translationKey;
         this.icon = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, iconPath);
         this.configToggle = configToggle;

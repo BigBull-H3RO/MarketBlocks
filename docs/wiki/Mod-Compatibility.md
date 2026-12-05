@@ -23,7 +23,7 @@ Overview of built-in integrations, HUD overlays, map waypoints, and land-claim p
 ## 🧭 Just Enough Items (JEI)
 
 MarketBlocks includes a native JEI plugin (`MarketBlocksJeiPlugin`):
-- **GUI Extra Areas**: Registers the custom side tabs on **SingleOfferShops** (General, I/O, NPC, Visuals, Notifications, Access, Log) and the category/pagination tabs in the **Marketplace GUI** as exclusion zones.
+- **GUI Extra Areas**: Registers the custom side tabs on **Player Shops** (General, I/O, NPC, Visuals, Notifications, Access, Log) and the category/pagination tabs in the **Marketplace GUI** as exclusion zones.
 - **No Overlapping**: JEI's item grid automatically shifts aside so search results never overlap or block clicks on shop tabs and action buttons.
 
 ---
@@ -32,7 +32,7 @@ MarketBlocks includes a native JEI plugin (`MarketBlocksJeiPlugin`):
 
 MarketBlocks provides native server data providers for **Jade**:
 
-### SingleOfferShop Blocks (Trade Stands & Market Crates)
+### Player Shop Blocks (Trade Stands & Market Crates)
 Looking at a shop block displays:
 - **Status**: `Open` (green), `Closed` (red), or `Admin Shop` (purple).
 - **Shop & Owner Name**: Displays the custom shop title and owner name.

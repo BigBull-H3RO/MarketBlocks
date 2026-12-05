@@ -1,12 +1,12 @@
 package de.bigbull.marketblocks.feature.singleoffer.settings;
 
 import io.netty.buffer.ByteBuf;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.core.UUIDUtil;
-import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Settings for the Access tab: shop ownership, access control, and admin shop toggle.
+ * Ownership, access control, and admin-shop settings for a single-offer shop.
  */
 public record AccessSettings(
         boolean adminShopEnabled,
@@ -29,12 +29,11 @@ public record AccessSettings(
     private static final String KEY_OWNER_ID = "OwnerId";
     private static final String KEY_OWNER_NAME = "OwnerName";
     private static final String KEY_ADDITIONAL_OWNERS = "AdditionalOwners";
-    private static final String KEY_ADDITIONAL_OWNER_ID = "Id";
-    private static final String KEY_ADDITIONAL_OWNER_NAME = "Name";
     private static final String KEY_ACCESS_MODE = "AccessMode";
     private static final String KEY_ACCESS_LIST = "AccessList";
-    private static final String KEY_ACCESS_PLAYER_ID = "Id";
-    private static final String KEY_ACCESS_PLAYER_NAME = "Name";
+    private static final String KEY_ENTRY_ID = "Id";
+    private static final String KEY_ENTRY_NAME = "Name";
+    private static final int MAX_LIST_SIZE = 100;
 
     public static final AccessSettings DEFAULT = new AccessSettings(false, null, "", Map.of(), AccessMode.WHITELIST, Map.of());
 
@@ -46,55 +45,17 @@ public record AccessSettings(
                     UUIDUtil.STREAM_CODEC.encode(buf, settings.ownerId());
                 }
                 ByteBufCodecs.stringUtf8(36).encode(buf, settings.ownerName());
-
-                buf.writeInt(settings.additionalOwners().size());
-                settings.additionalOwners().forEach((id, name) -> {
-                    UUIDUtil.STREAM_CODEC.encode(buf, id);
-                    ByteBufCodecs.stringUtf8(32).encode(buf, name);
-                });
-
+                encodePlayerMap(buf, settings.additionalOwners());
                 ByteBufCodecs.stringUtf8(16).encode(buf, settings.accessMode().name());
-                buf.writeInt(settings.accessList().size());
-                settings.accessList().forEach((id, name) -> {
-                    UUIDUtil.STREAM_CODEC.encode(buf, id);
-                    ByteBufCodecs.stringUtf8(32).encode(buf, name);
-                });
+                encodePlayerMap(buf, settings.accessList());
             },
             buf -> {
                 boolean adminEnabled = ByteBufCodecs.BOOL.decode(buf);
-                boolean hasOwner = ByteBufCodecs.BOOL.decode(buf);
-                UUID ownerId = hasOwner ? UUIDUtil.STREAM_CODEC.decode(buf) : null;
+                UUID ownerId = ByteBufCodecs.BOOL.decode(buf) ? UUIDUtil.STREAM_CODEC.decode(buf) : null;
                 String ownerName = ByteBufCodecs.stringUtf8(36).decode(buf);
-
-                int size = buf.readInt();
-                if (size < 0 || size > 100) {
-                    throw new IllegalArgumentException("Invalid additionalOwners size: " + size);
-                }
-                Map<UUID, String> additionalOwners = new HashMap<>();
-                for (int i = 0; i < size; i++) {
-                    UUID id = UUIDUtil.STREAM_CODEC.decode(buf);
-                    String name = ByteBufCodecs.stringUtf8(32).decode(buf);
-                    additionalOwners.put(id, name);
-                }
-
-                String modeStr = ByteBufCodecs.stringUtf8(16).decode(buf);
-                AccessMode accessMode = AccessMode.WHITELIST;
-                try {
-                    accessMode = AccessMode.valueOf(modeStr);
-                } catch (IllegalArgumentException e) {
-                    // Fallback to default
-                }
-                int accessSize = buf.readInt();
-                if (accessSize < 0 || accessSize > 100) {
-                    throw new IllegalArgumentException("Invalid accessList size: " + accessSize);
-                }
-                Map<UUID, String> accessList = new HashMap<>();
-                for (int i = 0; i < accessSize; i++) {
-                    UUID id = UUIDUtil.STREAM_CODEC.decode(buf);
-                    String name = ByteBufCodecs.stringUtf8(32).decode(buf);
-                    accessList.put(id, name);
-                }
-
+                Map<UUID, String> additionalOwners = decodePlayerMap(buf, "additionalOwners");
+                AccessMode accessMode = parseAccessMode(ByteBufCodecs.stringUtf8(16).decode(buf));
+                Map<UUID, String> accessList = decodePlayerMap(buf, "accessList");
                 return new AccessSettings(adminEnabled, ownerId, ownerName, additionalOwners, accessMode, accessList);
             }
     );
@@ -113,74 +74,87 @@ public record AccessSettings(
             tag.putUUID(KEY_OWNER_ID, ownerId);
         }
         tag.putString(KEY_OWNER_NAME, ownerName);
-
-        if (!additionalOwners.isEmpty()) {
-            ListTag list = new ListTag();
-            for (Map.Entry<UUID, String> entry : additionalOwners.entrySet()) {
-                CompoundTag ownerTag = new CompoundTag();
-                ownerTag.putUUID(KEY_ADDITIONAL_OWNER_ID, entry.getKey());
-                ownerTag.putString(KEY_ADDITIONAL_OWNER_NAME, entry.getValue());
-                list.add(ownerTag);
-            }
-            tag.put(KEY_ADDITIONAL_OWNERS, list);
-        }
-
+        savePlayerMap(tag, KEY_ADDITIONAL_OWNERS, additionalOwners);
         tag.putString(KEY_ACCESS_MODE, accessMode.name());
-        if (!accessList.isEmpty()) {
-            ListTag list = new ListTag();
-            for (Map.Entry<UUID, String> entry : accessList.entrySet()) {
-                CompoundTag accessTag = new CompoundTag();
-                accessTag.putUUID(KEY_ACCESS_PLAYER_ID, entry.getKey());
-                accessTag.putString(KEY_ACCESS_PLAYER_NAME, entry.getValue());
-                list.add(accessTag);
-            }
-            tag.put(KEY_ACCESS_LIST, list);
-        }
+        savePlayerMap(tag, KEY_ACCESS_LIST, accessList);
         return tag;
     }
 
     public static AccessSettings load(CompoundTag tag) {
-        if (tag == null) return DEFAULT;
-
+        if (tag == null) {
+            return DEFAULT;
+        }
         boolean adminShopEnabled = tag.getBoolean(KEY_ADMIN_SHOP);
         UUID ownerId = tag.contains(KEY_OWNER_ID) ? tag.getUUID(KEY_OWNER_ID) : null;
         String ownerName = tag.getString(KEY_OWNER_NAME);
-
-        Map<UUID, String> additionalOwners = new HashMap<>();
-        if (tag.contains(KEY_ADDITIONAL_OWNERS, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(KEY_ADDITIONAL_OWNERS, Tag.TAG_COMPOUND);
-            for (int i = 0; i < list.size(); i++) {
-                CompoundTag ownerTag = list.getCompound(i);
-                if (ownerTag.hasUUID(KEY_ADDITIONAL_OWNER_ID)) {
-                    additionalOwners.put(ownerTag.getUUID(KEY_ADDITIONAL_OWNER_ID), ownerTag.getString(KEY_ADDITIONAL_OWNER_NAME));
-                }
-            }
-        }
-
-        AccessMode accessMode = AccessMode.WHITELIST;
-        if (tag.contains(KEY_ACCESS_MODE)) {
-            try {
-                accessMode = AccessMode.valueOf(tag.getString(KEY_ACCESS_MODE));
-            } catch (IllegalArgumentException e) {
-            }
-        }
-
-        Map<UUID, String> accessList = new HashMap<>();
-        if (tag.contains(KEY_ACCESS_LIST, Tag.TAG_LIST)) {
-            ListTag list = tag.getList(KEY_ACCESS_LIST, Tag.TAG_COMPOUND);
-            for (int i = 0; i < list.size(); i++) {
-                CompoundTag accessTag = list.getCompound(i);
-                if (accessTag.hasUUID(KEY_ACCESS_PLAYER_ID)) {
-                    accessList.put(accessTag.getUUID(KEY_ACCESS_PLAYER_ID), accessTag.getString(KEY_ACCESS_PLAYER_NAME));
-                }
-            }
-        }
-
+        Map<UUID, String> additionalOwners = loadPlayerMap(tag, KEY_ADDITIONAL_OWNERS);
+        AccessMode accessMode = tag.contains(KEY_ACCESS_MODE) ? parseAccessMode(tag.getString(KEY_ACCESS_MODE)) : AccessMode.WHITELIST;
+        Map<UUID, String> accessList = loadPlayerMap(tag, KEY_ACCESS_LIST);
         return new AccessSettings(adminShopEnabled, ownerId, ownerName, additionalOwners, accessMode, accessList);
     }
 
+    private static AccessMode parseAccessMode(String raw) {
+        try {
+            return AccessMode.valueOf(raw);
+        } catch (IllegalArgumentException e) {
+            return AccessMode.WHITELIST;
+        }
+    }
+
+    private static void encodePlayerMap(ByteBuf buf, Map<UUID, String> map) {
+        buf.writeInt(map.size());
+        map.forEach((id, name) -> {
+            UUIDUtil.STREAM_CODEC.encode(buf, id);
+            ByteBufCodecs.stringUtf8(32).encode(buf, name);
+        });
+    }
+
+    private static Map<UUID, String> decodePlayerMap(ByteBuf buf, String fieldName) {
+        int size = buf.readInt();
+        if (size < 0 || size > MAX_LIST_SIZE) {
+            throw new IllegalArgumentException("Invalid " + fieldName + " size: " + size);
+        }
+        Map<UUID, String> map = new HashMap<>();
+        for (int i = 0; i < size; i++) {
+            map.put(UUIDUtil.STREAM_CODEC.decode(buf), ByteBufCodecs.stringUtf8(32).decode(buf));
+        }
+        return map;
+    }
+
+    private static void savePlayerMap(CompoundTag parent, String key, Map<UUID, String> map) {
+        if (map.isEmpty()) {
+            return;
+        }
+        ListTag list = new ListTag();
+        for (Map.Entry<UUID, String> entry : map.entrySet()) {
+            CompoundTag entryTag = new CompoundTag();
+            entryTag.putUUID(KEY_ENTRY_ID, entry.getKey());
+            entryTag.putString(KEY_ENTRY_NAME, entry.getValue());
+            list.add(entryTag);
+        }
+        parent.put(key, list);
+    }
+
+    private static Map<UUID, String> loadPlayerMap(CompoundTag parent, String key) {
+        Map<UUID, String> map = new HashMap<>();
+        if (!parent.contains(key, Tag.TAG_LIST)) {
+            return map;
+        }
+        ListTag list = parent.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entryTag = list.getCompound(i);
+            if (entryTag.hasUUID(KEY_ENTRY_ID)) {
+                map.put(entryTag.getUUID(KEY_ENTRY_ID), entryTag.getString(KEY_ENTRY_NAME));
+            }
+        }
+        return map;
+    }
+
     public AccessSettings withAdminShopEnabled(boolean enabled) {
-        return new AccessSettings(enabled, ownerId, ownerName, additionalOwners, accessMode, accessList);
+        if (enabled) {
+            return new AccessSettings(true, null, "", Map.of(), accessMode, Map.of());
+        }
+        return new AccessSettings(false, ownerId, ownerName, additionalOwners, accessMode, accessList);
     }
 
     public AccessSettings withOwner(@Nullable UUID id, String name) {
@@ -191,9 +165,6 @@ public record AccessSettings(
         return new AccessSettings(adminShopEnabled, ownerId, ownerName, owners, accessMode, accessList);
     }
 
-    /**
-     * Mutable draft for the Access settings tab in the GUI.
-     */
     public static final class Draft {
         private boolean adminShopEnabled;
         private UUID ownerId;
@@ -213,7 +184,23 @@ public record AccessSettings(
         }
 
         public boolean adminShopEnabled() { return adminShopEnabled; }
-        public Draft setAdminShopEnabled(boolean v) { this.adminShopEnabled = v; return this; }
+
+        public Draft setAdminShopEnabled(boolean v) {
+            this.adminShopEnabled = v;
+            if (v) {
+                this.ownerId = null;
+                this.ownerName = "";
+                this.additionalOwners.clear();
+                this.accessList.clear();
+            }
+            return this;
+        }
+
+        public Draft setOwner(@Nullable UUID ownerId, String ownerName) {
+            this.ownerId = ownerId;
+            this.ownerName = ownerName == null ? "" : ownerName;
+            return this;
+        }
 
         public UUID ownerId() { return ownerId; }
         public String ownerName() { return ownerName; }

@@ -2,6 +2,8 @@ package de.bigbull.marketblocks.core.command;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
+import java.util.function.IntUnaryOperator;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -16,16 +18,13 @@ import net.minecraft.network.chat.Component;
 
 /**
  * Handles the {@code /marketblocks stats [shops|marketplace]} command.
- * Displays top-10 leaderboards sorted by total sales.
  */
 public final class ShopStatsCommand {
+    private static final int MAX_LEADERBOARD_ENTRIES = 10;
 
     private ShopStatsCommand() {
     }
 
-    /**
-     * Builds the Brigadier command node for {@code /marketblocks stats [shops|marketplace]}.
-     */
     public static LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("stats")
                 .executes(context -> {
@@ -45,21 +44,17 @@ public final class ShopStatsCommand {
         List<ShopDirectorySavedData.ShopEntry> shops = new ArrayList<>(data.getShops());
         shops.sort((a, b) -> Integer.compare(b.totalSales(), a.totalSales()));
 
-        source.sendSuccess(
-                () -> Component.translatable("command.marketblocks.stats.shop.header").withStyle(ChatFormatting.GOLD), false);
-        int limit = Math.min(10, shops.size());
-        if (limit == 0) {
-            source.sendSuccess(() -> Component.translatable("command.marketblocks.stats.shop.empty"), false);
-        } else {
-            for (int i = 0; i < limit; i++) {
-                ShopDirectorySavedData.ShopEntry shop = shops.get(i);
-                String name = ShopDirectorySavedData.formatShopName(shop.shopName(), shop.shopId());
-                int sales = shop.totalSales();
-                final int rank = i + 1;
-                source.sendSuccess(() -> Component.translatable("command.marketblocks.stats.shop.entry", rank, name, sales)
-                        .withStyle(ChatFormatting.YELLOW), false);
-            }
-        }
+        sendLeaderboard(
+                source,
+                "command.marketblocks.stats.shop.header",
+                "command.marketblocks.stats.shop.empty",
+                "command.marketblocks.stats.shop.entry",
+                shops.size(),
+                i -> {
+                    ShopDirectorySavedData.ShopEntry shop = shops.get(i);
+                    return ShopDirectorySavedData.formatShopName(shop.shopName(), shop.shopId());
+                },
+                i -> shops.get(i).totalSales());
         return 1;
     }
 
@@ -67,24 +62,39 @@ public final class ShopStatsCommand {
         CommandSourceStack source = context.getSource();
         List<MarketplaceOffer> offers = new ArrayList<>();
         MarketplaceManager.get().snapshot().pages().forEach(page -> offers.addAll(page.offers()));
-        offers.sort(
-                (a, b) -> Integer.compare(b.runtimeState().lifetimePurchases(), a.runtimeState().lifetimePurchases()));
+        offers.sort((a, b) -> Integer.compare(b.runtimeState().lifetimePurchases(), a.runtimeState().lifetimePurchases()));
 
-        source.sendSuccess(
-                () -> Component.translatable("command.marketblocks.stats.marketplace.header").withStyle(ChatFormatting.GOLD), false);
-        int limit = Math.min(10, offers.size());
-        if (limit == 0) {
-            source.sendSuccess(() -> Component.translatable("command.marketblocks.stats.marketplace.empty"), false);
-        } else {
-            for (int i = 0; i < limit; i++) {
-                MarketplaceOffer offer = offers.get(i);
-                String resultName = offer.result().getHoverName().getString();
-                int sales = offer.runtimeState().lifetimePurchases();
-                final int rank = i + 1;
-                source.sendSuccess(() -> Component.translatable("command.marketblocks.stats.marketplace.entry", rank, resultName, sales)
-                        .withStyle(ChatFormatting.YELLOW), false);
-            }
-        }
+        sendLeaderboard(
+                source,
+                "command.marketblocks.stats.marketplace.header",
+                "command.marketblocks.stats.marketplace.empty",
+                "command.marketblocks.stats.marketplace.entry",
+                offers.size(),
+                i -> offers.get(i).result().getHoverName().getString(),
+                i -> offers.get(i).runtimeState().lifetimePurchases());
         return 1;
+    }
+
+    private static void sendLeaderboard(
+            CommandSourceStack source,
+            String headerKey,
+            String emptyKey,
+            String entryKey,
+            int totalEntries,
+            IntFunction<String> nameAt,
+            IntUnaryOperator salesAt) {
+        source.sendSuccess(() -> Component.translatable(headerKey).withStyle(ChatFormatting.GOLD), false);
+        int limit = Math.min(MAX_LEADERBOARD_ENTRIES, totalEntries);
+        if (limit == 0) {
+            source.sendSuccess(() -> Component.translatable(emptyKey), false);
+            return;
+        }
+        for (int i = 0; i < limit; i++) {
+            int rank = i + 1;
+            String name = nameAt.apply(i);
+            int sales = salesAt.applyAsInt(i);
+            source.sendSuccess(() -> Component.translatable(entryKey, rank, name, sales)
+                    .withStyle(ChatFormatting.YELLOW), false);
+        }
     }
 }

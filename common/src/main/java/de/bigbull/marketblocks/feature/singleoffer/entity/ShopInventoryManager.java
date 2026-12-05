@@ -15,8 +15,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Manages the internal and adjacent inventory logic for a single-offer shop.
- * Handles neighbor caching, auto-IO transfers, and stock/space calculations.
+ * Manages internal and adjacent chest inventories for a single-offer shop.
  */
 public class ShopInventoryManager {
 
@@ -60,13 +59,6 @@ public class ShopInventoryManager {
         ICommonItemHandler neighbour = Services.ITEM_TRANSFER.getNeighborItemHandler(level, neighbourPos, dir.getOpposite());
         if (neighbour == null) {
             neighbour = Services.ITEM_TRANSFER.getNeighborItemHandler(level, neighbourPos, null);
-        }
-        if (neighbour instanceof LockedChestWrapper locked) {
-            if (locked.getOwnerId() != null && blockEntity.getOwners().contains(locked.getOwnerId())) {
-                return locked.getDelegate();
-            } else {
-                return null;
-            }
         }
         return neighbour;
     }

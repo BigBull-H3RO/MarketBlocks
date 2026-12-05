@@ -1,6 +1,5 @@
 package de.bigbull.marketblocks.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.gui.components.Button;
@@ -22,22 +21,14 @@ public class VanillaIconButton extends Button {
     private final int iconYOffset;
 
     public VanillaIconButton(int x, int y, int width, int height, ResourceLocation icon, int iconSize,
-                             Button.OnPress onPress, Component tooltip) {
-        this(x, y, width, height, icon, iconSize,
-                0, 0, ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE,
-                0,
-                onPress, tooltip);
-    }
-
-    public VanillaIconButton(int x, int y, int width, int height, ResourceLocation icon, int iconSize,
-                             int sourceU, int sourceV, int sourceWidth, int sourceHeight,
-                             Button.OnPress onPress, Component tooltip) {
+            int sourceU, int sourceV, int sourceWidth, int sourceHeight,
+            Button.OnPress onPress, Component tooltip) {
         this(x, y, width, height, icon, iconSize, sourceU, sourceV, sourceWidth, sourceHeight, 0, onPress, tooltip);
     }
 
     public VanillaIconButton(int x, int y, int width, int height, ResourceLocation icon, int iconSize,
-                             int sourceU, int sourceV, int sourceWidth, int sourceHeight, int iconYOffset,
-                             Button.OnPress onPress, Component tooltip) {
+            int sourceU, int sourceV, int sourceWidth, int sourceHeight, int iconYOffset,
+            Button.OnPress onPress, Component tooltip) {
         super(x, y, width, height, Component.empty(), onPress, DEFAULT_NARRATION);
         this.icon = icon;
         this.iconSize = iconSize;
@@ -54,20 +45,22 @@ public class VanillaIconButton extends Button {
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        if (sourceWidth <= 0 || sourceHeight <= 0 || iconSize <= 0) {
+            return;
+        }
 
-        RenderSystem.setShaderTexture(0, icon);
         int maxTargetSize = Math.max(1, Math.min(iconSize, Math.min(getWidth(), getHeight())));
-        float widthScale = (float) maxTargetSize / (float) sourceWidth;
-        float heightScale = (float) maxTargetSize / (float) sourceHeight;
-        float scale = Math.min(widthScale, heightScale);
+        float scale = Math.min((float) maxTargetSize / (float) sourceWidth, (float) maxTargetSize / (float) sourceHeight);
         int iconRenderWidth = Math.max(1, Math.round(sourceWidth * scale));
         int iconRenderHeight = Math.max(1, Math.round(sourceHeight * scale));
         int iconX = getX() + (getWidth() - iconRenderWidth) / 2;
         int iconY = getY() + (getHeight() - iconRenderHeight) / 2 + iconYOffset;
+        int iconColor = this.active ? -1 : 0xB28C8C8C;
         graphics.blit(RenderType::guiTextured, icon, iconX, iconY,
                 (float) sourceU, (float) sourceV,
                 iconRenderWidth, iconRenderHeight,
                 sourceWidth, sourceHeight,
-                ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE);
+                ICON_TEXTURE_SIZE, ICON_TEXTURE_SIZE,
+                iconColor);
     }
 }

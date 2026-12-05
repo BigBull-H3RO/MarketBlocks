@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.feature.singleoffer.block;
 
 import com.mojang.serialization.MapCodec;
+import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -41,6 +42,11 @@ public class TradeStandTopBlock extends Block {
     @Override
     protected MapCodec<? extends Block> codec() {
         return CODEC;
+    }
+
+    @Override
+    public float getExplosionResistance() {
+        return SingleOfferConfig.SHOP_BLAST_RESISTANCE.get().floatValue();
     }
 
     @Override

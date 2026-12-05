@@ -1,0 +1,195 @@
+package de.bigbull.marketblocks.client.render;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import de.bigbull.marketblocks.core.init.RegistriesInit;
+import de.bigbull.marketblocks.feature.singleoffer.block.TradeStandBlock;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShapeRenderer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.ARGB;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import org.joml.AxisAngle4f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+
+/**
+ * Shared custom block-outline renderer for Trade Stands and Market Crates.
+ */
+public final class ShopBlockOutlineRenderer {
+    private static final VoxelShape BASE_OUTLINE = Block.box(0, 0, 0, 16, 11, 16);
+    private static final VoxelShape SHOWCASE_OUTLINE = Block.box(1, 11, 1, 15, 25, 15);
+    private static final VoxelShape FULL_SHOWCASE_OUTLINE = Shapes.or(BASE_OUTLINE, SHOWCASE_OUTLINE);
+
+    private static final VoxelShape CRATE_BASE_OUTLINE = Block.box(0, 0, 0, 16, 8, 16);
+    private static final VoxelShape CRATE_LID_OUTLINE = Block.box(0.5, 15, -0.5, 15.5, 17, 15.5);
+    private static final VoxelShape CRATE_LID_INNER_OUTLINE = Block.box(2.5, 15, 1.5, 13.5, 17, 13.5);
+
+    private static final int OUTLINE_COLOR = ARGB.color(102, -16777216);
+
+    private ShopBlockOutlineRenderer() {
+    }
+
+    public static boolean tryRenderOutline(
+            Level level,
+            BlockPos pos,
+            BlockState state,
+            Camera camera,
+            PoseStack poseStack,
+            MultiBufferSource consumers) {
+        if (level == null || pos == null || state == null || camera == null || poseStack == null) {
+            return false;
+        }
+        if (state.is(RegistriesInit.MARKETCRATE_BLOCK.get())) {
+            renderMarketCrateOutline(pos, state, camera, poseStack, consumers);
+            return true;
+        }
+        if (state.is(RegistriesInit.TRADE_STAND_BLOCK.get()) || state.is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get())) {
+            return renderTradeStandOutline(level, pos, state, camera, poseStack, consumers);
+        }
+        return false;
+    }
+
+    private static boolean renderTradeStandOutline(
+            Level level,
+            BlockPos pos,
+            BlockState state,
+            Camera camera,
+            PoseStack poseStack,
+            MultiBufferSource consumers) {
+        BlockPos outlineOrigin;
+        if (state.is(RegistriesInit.TRADE_STAND_BLOCK.get())) {
+            outlineOrigin = pos;
+        } else if (state.is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get())) {
+            outlineOrigin = pos.below();
+            if (!level.getBlockState(outlineOrigin).is(RegistriesInit.TRADE_STAND_BLOCK.get())) {
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        if (consumers == null) {
+            return true;
+        }
+
+        Vec3 camPos = camera.getPosition();
+        VertexConsumer consumer = consumers.getBuffer(RenderType.lines());
+        BlockState baseState = level.getBlockState(outlineOrigin);
+        boolean hasShowcase = TradeStandBlock.hasShowcase(baseState)
+                || level.getBlockState(outlineOrigin.above()).is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get());
+        VoxelShape outline = hasShowcase ? FULL_SHOWCASE_OUTLINE : BASE_OUTLINE;
+
+        poseStack.pushPose();
+        poseStack.translate(
+                outlineOrigin.getX() - camPos.x,
+                outlineOrigin.getY() - camPos.y,
+                outlineOrigin.getZ() - camPos.z);
+
+        ShapeRenderer.renderShape(poseStack, consumer, outline, 0.0, 0.0, 0.0, OUTLINE_COLOR);
+        poseStack.popPose();
+        return true;
+    }
+
+    private static void renderMarketCrateOutline(
+            BlockPos pos,
+            BlockState state,
+            Camera camera,
+            PoseStack poseStack,
+            MultiBufferSource consumers) {
+        if (consumers == null) {
+            return;
+        }
+
+        Vec3 camPos = camera.getPosition();
+        VertexConsumer consumer = consumers.getBuffer(RenderType.lines());
+        Direction facing = state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)
+                ? state.getValue(BlockStateProperties.HORIZONTAL_FACING)
+                : Direction.NORTH;
+
+        poseStack.pushPose();
+        poseStack.translate(pos.getX() - camPos.x, pos.getY() - camPos.y, pos.getZ() - camPos.z);
+
+        poseStack.pushPose();
+        poseStack.translate(0.5, 0.5, 0.5);
+
+        float yRot = switch (facing) {
+            case EAST -> -90.0f;
+            case SOUTH -> 180.0f;
+            case WEST -> 90.0f;
+            default -> 0.0f;
+        };
+        if (yRot != 0.0f) {
+            poseStack.mulPose(new Quaternionf(new AxisAngle4f((float) Math.toRadians(yRot), 0.0f, 1.0f, 0.0f)));
+        }
+
+        poseStack.translate(-0.5, -0.5, -0.5);
+
+        ShapeRenderer.renderShape(poseStack, consumer, CRATE_BASE_OUTLINE, 0.0, 0.0, 0.0, OUTLINE_COLOR);
+        renderSlantedBasket(poseStack, consumer);
+
+        poseStack.pushPose();
+        poseStack.translate(8.0 / 16.0, 15.0 / 16.0, 15.5 / 16.0);
+        poseStack.mulPose(new Quaternionf(new AxisAngle4f((float) Math.toRadians(-22.5), 1.0f, 0.0f, 0.0f)));
+        poseStack.translate(-8.0 / 16.0, -15.0 / 16.0, -15.5 / 16.0);
+
+        ShapeRenderer.renderShape(poseStack, consumer, CRATE_LID_OUTLINE, 0.0, 0.0, 0.0, OUTLINE_COLOR);
+        ShapeRenderer.renderShape(poseStack, consumer, CRATE_LID_INNER_OUTLINE, 0.0, 0.0, 0.0, OUTLINE_COLOR);
+
+        poseStack.popPose();
+        poseStack.popPose();
+        poseStack.popPose();
+    }
+
+    private static void renderSlantedBasket(PoseStack poseStack, VertexConsumer consumer) {
+        float minX = 1 / 16f, maxX = 15 / 16f;
+        float minZ = 1 / 16f, maxZ = 15 / 16f;
+        float yBottom = 8 / 16f;
+        float yFrontTop = 10 / 16f;
+        float yBackTop = 15 / 16f;
+
+        drawLine(poseStack, consumer, minX, yBottom, minZ, maxX, yBottom, minZ);
+        drawLine(poseStack, consumer, maxX, yBottom, minZ, maxX, yBottom, maxZ);
+        drawLine(poseStack, consumer, maxX, yBottom, maxZ, minX, yBottom, maxZ);
+        drawLine(poseStack, consumer, minX, yBottom, maxZ, minX, yBottom, minZ);
+
+        drawLine(poseStack, consumer, minX, yBottom, minZ, minX, yFrontTop, minZ);
+        drawLine(poseStack, consumer, maxX, yBottom, minZ, maxX, yFrontTop, minZ);
+        drawLine(poseStack, consumer, maxX, yBottom, maxZ, maxX, yBackTop, maxZ);
+        drawLine(poseStack, consumer, minX, yBottom, maxZ, minX, yBackTop, maxZ);
+
+        drawLine(poseStack, consumer, minX, yFrontTop, minZ, maxX, yFrontTop, minZ);
+        drawLine(poseStack, consumer, maxX, yBackTop, maxZ, minX, yBackTop, maxZ);
+        drawLine(poseStack, consumer, minX, yFrontTop, minZ, minX, yBackTop, maxZ);
+        drawLine(poseStack, consumer, maxX, yFrontTop, minZ, maxX, yBackTop, maxZ);
+    }
+
+    private static void drawLine(
+            PoseStack poseStack, VertexConsumer consumer,
+            float x1, float y1, float z1, float x2, float y2, float z2) {
+        PoseStack.Pose pose = poseStack.last();
+        Matrix4f matrix4f = pose.pose();
+
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float dz = z2 - z1;
+        float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len > 0) {
+            dx /= len;
+            dy /= len;
+            dz /= len;
+        }
+
+        consumer.addVertex(matrix4f, x1, y1, z1).setColor(0.0f, 0.0f, 0.0f, 0.4f).setNormal(pose, dx, dy, dz);
+        consumer.addVertex(matrix4f, x2, y2, z2).setColor(0.0f, 0.0f, 0.0f, 0.4f).setNormal(pose, dx, dy, dz);
+    }
+}

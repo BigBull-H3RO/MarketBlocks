@@ -6,6 +6,9 @@ import net.minecraft.network.chat.MutableComponent;
 
 import java.util.List;
 
+/**
+ * Builds the static guide pages shown at the start of the Trade Book.
+ */
 public class TradeBookGuidePages {
 
     public static void addGuidePages(List<Component> pages) {
@@ -22,7 +25,6 @@ public class TradeBookGuidePages {
     }
 
     public static void addIntroAndShopTypes(List<Component> pages) {
-        // Introduction
         MutableComponent introPage = Component.translatable("gui.marketblocks.trade_book.guide.intro.title")
                 .withStyle(ChatFormatting.GOLD)
                 .append(Component.literal("\n\n"))
@@ -30,7 +32,6 @@ public class TradeBookGuidePages {
                         .withStyle(ChatFormatting.BLACK));
         pages.add(introPage);
 
-        // Shop Types - Trade Stand (text + recipe on same page)
         MutableComponent tradeStandPage = Component.translatable("gui.marketblocks.trade_book.guide.tradestand.title")
                 .withStyle(ChatFormatting.GOLD)
                 .append(Component.translatable("gui.marketblocks.trade_book.guide.tradestand.text")
@@ -41,7 +42,6 @@ public class TradeBookGuidePages {
                         .withStyle(ChatFormatting.BLACK));
         pages.add(tradeStandPage);
 
-        // Shop Types - Market Crate (text + recipe on same page)
         MutableComponent marketCratePage = Component.translatable("gui.marketblocks.trade_book.guide.marketcrate.title")
                 .withStyle(ChatFormatting.GOLD)
                 .append(Component.translatable("gui.marketblocks.trade_book.guide.marketcrate.text")

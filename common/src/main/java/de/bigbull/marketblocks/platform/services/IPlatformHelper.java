@@ -15,6 +15,8 @@ public interface IPlatformHelper {
 
     boolean isModLoaded(String modId);
 
+    boolean isPhysicalClient();
+
     boolean isDevelopmentEnvironment();
 
     default String getEnvironmentName() {

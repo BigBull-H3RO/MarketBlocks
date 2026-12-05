@@ -127,21 +127,21 @@ public final class NeoForgeRegistries {
 
         // Triggers
         RegistriesInit.SHOP_SELL_TRIGGER = TRIGGER_TYPES.register("shop_sell", ShopSellTrigger::new);
-        RegistriesInit.SHOP_NPC_TRIGGER = TRIGGER_TYPES.register("shop_npc", ShopNpcTrigger::new);
-        RegistriesInit.SHOP_CO_OWNER_TRIGGER = TRIGGER_TYPES.register("shop_co_owner", ShopCoOwnerTrigger::new);
-        RegistriesInit.SHOP_OUT_OF_STOCK_TRIGGER = TRIGGER_TYPES.register("shop_out_of_stock", ShopOutOfStockTrigger::new);
-        RegistriesInit.SHOP_WHOLESALER_TRIGGER = TRIGGER_TYPES.register("shop_wholesaler", ShopWholesalerTrigger::new);
+        RegistriesInit.SHOP_NPC_TRIGGER = TRIGGER_TYPES.register("shop_npc", SimpleShopTrigger::new);
+        RegistriesInit.SHOP_CO_OWNER_TRIGGER = TRIGGER_TYPES.register("shop_co_owner", SimpleShopTrigger::new);
+        RegistriesInit.SHOP_OUT_OF_STOCK_TRIGGER = TRIGGER_TYPES.register("shop_out_of_stock", SimpleShopTrigger::new);
+        RegistriesInit.SHOP_WHOLESALER_TRIGGER = TRIGGER_TYPES.register("shop_wholesaler", SimpleShopTrigger::new);
         RegistriesInit.MARKETPLACE_OPEN_TRIGGER = TRIGGER_TYPES.register("marketplace_open", MarketplaceOpenTrigger::new);
-        RegistriesInit.SHOP_NPC_CUSTOMIZE_TRIGGER = TRIGGER_TYPES.register("shop_npc_customize", ShopNpcCustomizeTrigger::new);
-        RegistriesInit.SHOP_REDSTONE_TRIGGER = TRIGGER_TYPES.register("shop_redstone", ShopRedstoneTrigger::new);
-        RegistriesInit.SHOP_AUTO_IO_TRIGGER = TRIGGER_TYPES.register("shop_auto_io", ShopAutoIoTrigger::new);
-        RegistriesInit.SHOP_ADMIN_MODE_TRIGGER = TRIGGER_TYPES.register("shop_admin_mode", ShopAdminModeTrigger::new);
+        RegistriesInit.SHOP_NPC_CUSTOMIZE_TRIGGER = TRIGGER_TYPES.register("shop_npc_customize", SimpleShopTrigger::new);
+        RegistriesInit.SHOP_REDSTONE_TRIGGER = TRIGGER_TYPES.register("shop_redstone", SimpleShopTrigger::new);
+        RegistriesInit.SHOP_AUTO_IO_TRIGGER = TRIGGER_TYPES.register("shop_auto_io", SimpleShopTrigger::new);
+        RegistriesInit.SHOP_ADMIN_MODE_TRIGGER = TRIGGER_TYPES.register("shop_admin_mode", SimpleShopTrigger::new);
         RegistriesInit.MARKETPLACE_BUY_TRIGGER = TRIGGER_TYPES.register("marketplace_buy", MarketplaceBuyTrigger::new);
 
         // Creative Tab
         CREATIVE_MODE_TABS.register("marketblocks_tab", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.marketblocks"))
-                .icon(() -> new ItemStack(tradeStand.get()))
+                .icon(() -> new ItemStack(marketCrate.get()))
                 .displayItems((parameters, output) -> {
                     output.accept(tradeStand.get());
 

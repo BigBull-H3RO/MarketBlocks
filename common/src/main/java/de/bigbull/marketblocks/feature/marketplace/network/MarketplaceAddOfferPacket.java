@@ -1,11 +1,12 @@
 package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
-import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
 import de.bigbull.marketblocks.feature.marketplace.data.DemandPricing;
-import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
+import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
+import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -15,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.List;
 
@@ -36,8 +36,10 @@ public record MarketplaceAddOfferPacket(String pageName) implements CustomPacket
 
     public static void handle(MarketplaceAddOfferPacket packet, PacketContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) return;
-            if (!(player.containerMenu instanceof MarketplaceMenu menu) || !menu.isEditor()) return;
+            if (!(context.player() instanceof ServerPlayer player) || !MarketplacePacketHelper.canMutateInMenu(player)) {
+                return;
+            }
+            MarketplaceMenu menu = (MarketplaceMenu) player.containerMenu;
             Container template = menu.templateContainer();
             ItemStack payment1 = template.getItem(0).copy();
             ItemStack payment2 = template.getItem(1).copy();
@@ -56,20 +58,11 @@ public record MarketplaceAddOfferPacket(String pageName) implements CustomPacket
                     OfferLimit.unlimited(), DemandPricing.disabled());
             MarketplaceManager.MutationResult<MarketplaceOffer> addResult = MarketplaceManager.get().addOffer(packet.pageName(), offer);
             if (addResult.isSuccess()) {
-                returnTemplateItems(player, template);
+                menu.clearTemplate(player);
                 MarketplaceManager.get().syncOpenViewers(player);
             } else {
                 player.sendSystemMessage(addResult.errorMessage());
             }
         });
-    }
-
-    private static void returnTemplateItems(ServerPlayer player, Container container) {
-        for (int i = 0; i < container.getContainerSize(); i++) {
-            ItemStack stack = container.removeItemNoUpdate(i);
-            if (!stack.isEmpty()) {
-                player.getInventory().placeItemBackInInventory(stack);
-            }
-        }
     }
 }

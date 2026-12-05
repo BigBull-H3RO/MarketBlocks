@@ -8,6 +8,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.Nullable;
 
 public class NeoForgeItemTransferHelper implements IItemTransferHelper {
@@ -15,13 +16,14 @@ public class NeoForgeItemTransferHelper implements IItemTransferHelper {
     @Nullable
     @Override
     public ICommonItemHandler getNeighborItemHandler(Level level, BlockPos pos, Direction side) {
-        IItemHandler handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, side);
-        if (handler == null) {
-            handler = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, null);
+        if (level == null || !level.isLoaded(pos)) {
+            return null;
         }
-        if (handler == null) return null;
+        IItemHandler target = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, side);
+        if (target == null) {
+            return null;
+        }
 
-        final IItemHandler target = handler;
         return new ICommonItemHandler() {
             @Override
             public int getSlots() {
@@ -55,8 +57,7 @@ public class NeoForgeItemTransferHelper implements IItemTransferHelper {
 
             @Override
             public void setStackInSlot(int slot, ItemStack stack) {
-                // If the target supports direct setting, or ignore
-                if (target instanceof net.neoforged.neoforge.items.IItemHandlerModifiable modifiable) {
+                if (target instanceof IItemHandlerModifiable modifiable) {
                     modifiable.setStackInSlot(slot, stack);
                 }
             }

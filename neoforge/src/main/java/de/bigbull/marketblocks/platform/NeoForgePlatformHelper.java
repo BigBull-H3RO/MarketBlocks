@@ -26,6 +26,11 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
+    public boolean isPhysicalClient() {
+        return FMLLoader.getDist().isClient();
+    }
+
+    @Override
     public boolean isDevelopmentEnvironment() {
         return !FMLLoader.isProduction();
     }
@@ -42,6 +47,8 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
 
     @Override
     public void invalidateCapabilities(Level level, BlockPos pos) {
-        level.invalidateCapabilities(pos);
+        if (level != null) {
+            level.invalidateCapabilities(pos);
+        }
     }
 }

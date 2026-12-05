@@ -1,7 +1,6 @@
 package de.bigbull.marketblocks.feature.trader.data;
 
 import de.bigbull.marketblocks.Constants;
-
 import de.bigbull.marketblocks.core.config.TraderConfig;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -13,15 +12,20 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Persistently tracks NPC market saturation (supply/demand dynamics) per world.
- * Automatically handles time-based decay of saturation based on world game time.
+ * Stores per-world item saturation for the Trader NPC economy.
  */
 public class NpcEconomySavedData extends SavedData {
     public static final String DATA_NAME = Constants.MOD_ID + "_npc_economy";
+    private static final double TICKS_PER_HOUR = 72000.0;
+    private static final long MIN_DECAY_INTERVAL_TICKS = 20L;
+    private static final SavedData.Factory<NpcEconomySavedData> FACTORY =
+            new SavedData.Factory<>(NpcEconomySavedData::new, NpcEconomySavedData::load, null);
 
     private final Map<Item, Double> itemSaturation = new HashMap<>();
     private long lastDecayGameTime = 0L;
@@ -30,14 +34,10 @@ public class NpcEconomySavedData extends SavedData {
     }
 
     public static NpcEconomySavedData get(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(
-                new SavedData.Factory<>(NpcEconomySavedData::new, NpcEconomySavedData::load, null),
-                DATA_NAME);
+        ServerLevel storageLevel = level.getServer() != null ? level.getServer().overworld() : level;
+        return storageLevel.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
-    /**
-     * Applies decay to all saturated items based on the elapsed world game ticks.
-     */
     private void applyDecay(ServerLevel level) {
         long currentGameTime = level.getGameTime();
         if (lastDecayGameTime == 0L) {
@@ -47,30 +47,30 @@ public class NpcEconomySavedData extends SavedData {
         }
 
         long diff = currentGameTime - lastDecayGameTime;
-        if (diff <= 0) {
+        if (diff < MIN_DECAY_INTERVAL_TICKS) {
             return;
         }
 
         double decayRate = TraderConfig.DYNAMIC_PRICING_DECAY_RATE.get();
-        if (decayRate > 0 && !itemSaturation.isEmpty()) {
-            double decayAmount = diff * decayRate;
-            itemSaturation.entrySet().removeIf(entry -> {
-                double newVal = entry.getValue() - decayAmount;
-                if (newVal <= 0.0) {
-                    return true;
-                }
-                entry.setValue(newVal);
-                return false;
-            });
+        if (Double.isFinite(decayRate) && decayRate > 0.0 && !itemSaturation.isEmpty()) {
+            double decayAmount = (diff / TICKS_PER_HOUR) * decayRate;
+            if (Double.isFinite(decayAmount) && decayAmount > 0.0) {
+                itemSaturation.entrySet().removeIf(entry -> {
+                    double newVal = entry.getValue() - decayAmount;
+                    if (!Double.isFinite(newVal) || newVal <= 0.0) {
+                        return true;
+                    }
+                    entry.setValue(newVal);
+                    return false;
+                });
+                lastDecayGameTime = currentGameTime;
+                setDirty();
+            }
+        } else {
+            lastDecayGameTime = currentGameTime;
         }
-
-        lastDecayGameTime = currentGameTime;
-        setDirty();
     }
 
-    /**
-     * Calculates the dynamic price multiplier for the given item.
-     */
     public double getDemandMultiplier(Item item, ServerLevel level) {
         if (!TraderConfig.DYNAMIC_PRICING_ENABLED.get()) {
             return 1.0;
@@ -79,24 +79,14 @@ public class NpcEconomySavedData extends SavedData {
         applyDecay(level);
 
         double saturation = itemSaturation.getOrDefault(item, 0.0);
-        double multiplier = 1.0 - saturation;
-
         double min = TraderConfig.DYNAMIC_PRICING_MIN_MULTIPLIER.get();
-        double max = TraderConfig.DYNAMIC_PRICING_MAX_MULTIPLIER.get();
-
-        return Math.max(min, Math.min(max, multiplier));
+        return Math.max(min, Math.min(1.0, 1.0 - saturation));
     }
 
-    /**
-     * Returns a set of all items that currently have saturation > 0.
-     */
-    public java.util.Set<Item> getSaturatedItems() {
-        return java.util.Collections.unmodifiableSet(itemSaturation.keySet());
+    public Set<Item> getSaturatedItems() {
+        return Collections.unmodifiableSet(itemSaturation.keySet());
     }
 
-    /**
-     * Registers a sale to an NPC, increasing the saturation and lowering future values.
-     */
     public void registerSale(Item item, int amount, ServerLevel level) {
         if (!TraderConfig.DYNAMIC_PRICING_ENABLED.get() || amount <= 0) {
             return;
@@ -104,12 +94,18 @@ public class NpcEconomySavedData extends SavedData {
 
         applyDecay(level);
 
-        double extraSaturation = amount * TraderConfig.DYNAMIC_PRICING_SATURATION_PER_UNIT.get();
-        // Cap saturation to prevent unbounded growth that would make decay take unreasonably long
-        double maxSaturation = 1.0 - TraderConfig.DYNAMIC_PRICING_MIN_MULTIPLIER.get() + 0.1;
+        double saturationPerUnit = TraderConfig.DYNAMIC_PRICING_SATURATION_PER_UNIT.get();
+        double minMultiplier = TraderConfig.DYNAMIC_PRICING_MIN_MULTIPLIER.get();
+        if (!Double.isFinite(saturationPerUnit) || saturationPerUnit <= 0.0 || !Double.isFinite(minMultiplier)) {
+            return;
+        }
+        double extraSaturation = amount * saturationPerUnit;
+        double maxSaturation = 1.0 - minMultiplier + 0.1;
         double newVal = Math.min(maxSaturation, itemSaturation.getOrDefault(item, 0.0) + extraSaturation);
-        itemSaturation.put(item, newVal);
-        setDirty();
+        if (Double.isFinite(newVal) && newVal > 0.0) {
+            itemSaturation.put(item, newVal);
+            setDirty();
+        }
     }
 
     @Override
@@ -135,9 +131,11 @@ public class NpcEconomySavedData extends SavedData {
                 CompoundTag entryTag = list.getCompound(i);
                 if (entryTag.contains("Item", Tag.TAG_STRING)) {
                     ResourceLocation key = ResourceLocation.tryParse(entryTag.getString("Item"));
-                    if (key != null && BuiltInRegistries.ITEM.containsKey(key)) {
+                    double saturation = entryTag.getDouble("Saturation");
+                    if (key != null && BuiltInRegistries.ITEM.containsKey(key)
+                            && Double.isFinite(saturation) && saturation > 0.0) {
                         Item item = BuiltInRegistries.ITEM.getValue(key);
-                        data.itemSaturation.put(item, entryTag.getDouble("Saturation"));
+                        data.itemSaturation.put(item, saturation);
                     }
                 }
             }
