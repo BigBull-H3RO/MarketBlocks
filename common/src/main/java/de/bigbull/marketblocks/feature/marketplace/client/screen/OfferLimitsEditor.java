@@ -60,24 +60,32 @@ public class OfferLimitsEditor extends BaseModalScreen {
         int inputX = panelLeft + INPUT_X_OFFSET;
         int rowStartY = panelTop + INPUT_START_Y_OFFSET;
 
-        this.dailyLimitInput = createFilteredInput(inputX, rowStartY, dailyValue, OfferLimitsEditor::isPositiveIntInput);
-        this.dailyLimitInput.setHint(Component.literal("5").withStyle(ChatFormatting.DARK_GRAY));
-        this.dailyLimitInput.setResponder(v -> dailyValue = v);
-
-        this.stockLimitInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, stockValue, OfferLimitsEditor::isPositiveIntInput);
-        this.stockLimitInput.setHint(Component.literal("64").withStyle(ChatFormatting.DARK_GRAY));
-        this.stockLimitInput.setResponder(v -> stockValue = v);
-
-        this.restockSecondsInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), restockValue, OfferLimitsEditor::isPositiveIntInput);
-        this.restockSecondsInput.setHint(Component.literal("300").withStyle(ChatFormatting.DARK_GRAY));
-        this.restockSecondsInput.setResponder(v -> restockValue = v);
-
         this.addRenderableWidget(Button.builder(dailyScopeMessage(), button -> {
             globalDailyLimit = !globalDailyLimit;
             button.setMessage(dailyScopeMessage());
-        }).bounds(inputX, rowStartY + (ROW_SPACING * 3) - 1, SCOPE_BUTTON_WIDTH, 20).build());
+        }).bounds(inputX, rowStartY - 1, SCOPE_BUTTON_WIDTH, 20).build());
 
-        createActionButtons(26, 84, this.panelHeight - 28, Component.translatable("gui.marketblocks.save"), this::saveLimits);
+        this.dailyLimitInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, dailyValue,
+                OfferLimitsEditor::isPositiveIntInput);
+        this.dailyLimitInput.setHint(Component.literal("5").withStyle(ChatFormatting.DARK_GRAY));
+        this.dailyLimitInput.setResponder(v -> dailyValue = v);
+
+        this.stockLimitInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), stockValue,
+                OfferLimitsEditor::isPositiveIntInput);
+        this.stockLimitInput.setHint(Component.literal("64").withStyle(ChatFormatting.DARK_GRAY));
+        this.stockLimitInput.setResponder(v -> {
+            stockValue = v;
+            updateRestockFieldState();
+        });
+
+        this.restockSecondsInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 3), restockValue,
+                OfferLimitsEditor::isPositiveIntInput);
+        this.restockSecondsInput.setHint(Component.literal("300").withStyle(ChatFormatting.DARK_GRAY));
+        this.restockSecondsInput.setResponder(v -> restockValue = v);
+        updateRestockFieldState();
+
+        createActionButtons(26, 84, this.panelHeight - 28, Component.translatable("gui.marketblocks.save"),
+                this::saveLimits);
         setInitialFocus(dailyLimitInput);
     }
 
@@ -101,11 +109,23 @@ public class OfferLimitsEditor extends BaseModalScreen {
         }
     }
 
+    private void updateRestockFieldState() {
+        if (restockSecondsInput == null || stockLimitInput == null) {
+            return;
+        }
+        boolean hasStock = !stockLimitInput.getValue().trim().isEmpty();
+        restockSecondsInput.active = hasStock;
+        restockSecondsInput.setEditable(hasStock);
+        if (!hasStock && restockSecondsInput.isFocused()) {
+            restockSecondsInput.setFocused(false);
+        }
+    }
+
     private OfferLimit buildUpdatedLimit() {
         Integer dailyLimit = parseOptionalPositiveInt(dailyLimitInput.getValue());
         Integer stockLimit = parseOptionalPositiveInt(stockLimitInput.getValue());
-        Integer restockSeconds = parseOptionalPositiveInt(restockSecondsInput.getValue());
-        return (dailyLimit == null && stockLimit == null && restockSeconds == null)
+        Integer restockSeconds = stockLimit != null ? parseOptionalPositiveInt(restockSecondsInput.getValue()) : null;
+        return (dailyLimit == null && stockLimit == null)
                 ? OfferLimit.unlimited()
                 : new OfferLimit(false, dailyLimit, stockLimit, restockSeconds, globalDailyLimit);
     }
@@ -128,14 +148,14 @@ public class OfferLimitsEditor extends BaseModalScreen {
         int rowStartY = panelTop + LABEL_START_Y_OFFSET;
         int maxLabelW = (panelLeft + INPUT_X_OFFSET) - labelX - 6;
 
-        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.daily",
-                "gui.marketblocks.marketplace.editor.limits.daily.tooltip", labelX, rowStartY, maxLabelW, mouseX, mouseY);
-        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.stock",
-                "gui.marketblocks.marketplace.editor.limits.stock.tooltip", labelX, rowStartY + ROW_SPACING, maxLabelW, mouseX, mouseY);
-        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.restock",
-                "gui.marketblocks.marketplace.editor.limits.restock.tooltip", labelX, rowStartY + (ROW_SPACING * 2), maxLabelW, mouseX, mouseY);
         renderLabelRow(guiGraphics, "gui.marketblocks.singleoffer.editor.limits.daily_scope",
-                "gui.marketblocks.singleoffer.editor.limits.daily_scope.tooltip", labelX, rowStartY + (ROW_SPACING * 3), maxLabelW, mouseX, mouseY);
+                "gui.marketblocks.singleoffer.editor.limits.daily_scope.tooltip", labelX, rowStartY, maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.daily",
+                "gui.marketblocks.marketplace.editor.limits.daily.tooltip", labelX, rowStartY + ROW_SPACING, maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.stock",
+                "gui.marketblocks.marketplace.editor.limits.stock.tooltip", labelX, rowStartY + (ROW_SPACING * 2), maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.limits.restock",
+                "gui.marketblocks.marketplace.editor.limits.restock.tooltip", labelX, rowStartY + (ROW_SPACING * 3), maxLabelW, mouseX, mouseY);
     }
 
     @Override

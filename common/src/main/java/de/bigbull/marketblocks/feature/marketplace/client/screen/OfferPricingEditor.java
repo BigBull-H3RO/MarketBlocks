@@ -36,6 +36,7 @@ public class OfferPricingEditor extends BaseModalScreen {
     private String maxValue;
 
     private Button pricingToggleButton;
+    private Button volatilityButton;
     private EditBox baseMultiplierInput;
     private EditBox minMultiplierInput;
     private EditBox maxMultiplierInput;
@@ -69,7 +70,7 @@ public class OfferPricingEditor extends BaseModalScreen {
 
         createPricingInputs();
         createActionButtons(30, 84, PANEL_HEIGHT - 28, Component.translatable("gui.marketblocks.save"), this::savePricing);
-        setInitialFocus(baseMultiplierInput);
+        setInitialFocus(enablePricing ? baseMultiplierInput : pricingToggleButton);
     }
 
     private void createPricingInputs() {
@@ -79,39 +80,46 @@ public class OfferPricingEditor extends BaseModalScreen {
         this.pricingToggleButton = this.addRenderableWidget(Button.builder(pricingToggleMessage(), button -> {
             enablePricing = !enablePricing;
             button.setMessage(pricingToggleMessage());
+            updatePricingFieldsState();
         }).bounds(inputX, rowStartY - 1, INPUT_WIDTH, 20).build());
 
         this.baseMultiplierInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, baseValue, OfferPricingEditor::isIntegerInput);
         this.baseMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_BASE_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
-        this.baseMultiplierInput.setResponder(v -> {
-            baseValue = v;
-            autoEnableOnInput(v);
-        });
+        this.baseMultiplierInput.setResponder(v -> baseValue = v);
 
         this.minMultiplierInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), minValue, OfferPricingEditor::isIntegerInput);
         this.minMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_MIN_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
-        this.minMultiplierInput.setResponder(v -> {
-            minValue = v;
-            autoEnableOnInput(v);
-        });
+        this.minMultiplierInput.setResponder(v -> minValue = v);
 
         this.maxMultiplierInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 3), maxValue, OfferPricingEditor::isIntegerInput);
         this.maxMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_MAX_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
-        this.maxMultiplierInput.setResponder(v -> {
-            maxValue = v;
-            autoEnableOnInput(v);
-        });
+        this.maxMultiplierInput.setResponder(v -> maxValue = v);
 
-        this.addRenderableWidget(Button.builder(volatilityMessage(), button -> {
+        this.volatilityButton = this.addRenderableWidget(Button.builder(volatilityMessage(), button -> {
             cycleVolatility();
             button.setMessage(volatilityMessage());
         }).bounds(inputX, rowStartY + (ROW_SPACING * 4) - 1, INPUT_WIDTH, 20).build());
+
+        updatePricingFieldsState();
     }
 
-    private void autoEnableOnInput(String value) {
-        if (!enablePricing && value != null && !value.isEmpty() && pricingToggleButton != null) {
-            enablePricing = true;
-            pricingToggleButton.setMessage(pricingToggleMessage());
+    private void updatePricingFieldsState() {
+        setInputEnabled(baseMultiplierInput, enablePricing);
+        setInputEnabled(minMultiplierInput, enablePricing);
+        setInputEnabled(maxMultiplierInput, enablePricing);
+        if (volatilityButton != null) {
+            volatilityButton.active = enablePricing;
+        }
+    }
+
+    private static void setInputEnabled(EditBox input, boolean enabled) {
+        if (input == null) {
+            return;
+        }
+        input.active = enabled;
+        input.setEditable(enabled);
+        if (!enabled && input.isFocused()) {
+            input.setFocused(false);
         }
     }
 
