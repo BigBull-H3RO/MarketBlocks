@@ -8,12 +8,18 @@
 - Add annoyance reaction when players repeatedly spam-click Trader NPCs
 - Add Marketplace-style purchase limits (per-player or global daily limit, stock limit, restock timer) and dynamic demand pricing to Admin Shops (Trade Stand & Market Crate)
 - Add per-offer Per Player / Global daily limit mode selection and clearer status tooltips in Marketplace and Admin Shops
+- Add separate client config toggles (`showShopLimitBars`, `showShopPriceFactor`, `showMarketplaceLimitBars`, `showMarketplacePriceFactor`) for shop and marketplace economy overlays
 
 ### Changed
 - Overhaul Trader NPC spawning to use Vanilla-inspired distance spheres and scaling shop-cluster caps
 - Rework Trader NPC rage mode to trigger only in combat when carrying purchased goods below 50% health
 - Prioritize fair, affordable offers over window-shopping and replace `None` shop category with `General`
 - Show Trader NPC nametags only when looking directly at them
+- Replace offer limit and pricing text badges with compact vertical progress bars, price factor badge, and star admin shop icon
+- Redesign Admin Shop toggle button and shorten label to `ADMIN SHOP: ON` / `ADMIN SHOP: OFF`
+- Match vanilla villager price-change display with white old and new counts, `#BA370F` strikethrough, and matching price badge color
+- Prevent Wandering Shop Traders from purchasing from Admin Shops by default (`allowAdminShops = false`)
+- Rename `Wandering Shop Buyer` display name and spawn egg to `Wandering Shop Trader`
 
 ### Fixed
 - Fix SingleOfferShop clerk NPC names floating permanently instead of only appearing when looked at
@@ -37,6 +43,7 @@
 - Prevent overlapping multi-digit price labels and visually distinguish price increases from discounts in Marketplace offers
 - Truncate long localized labels on sliders and group boxes to prevent UI overlap
 - Fix JourneyMap shop and marketplace markers colliding across dimensions, retaining old names after edits, and persisting after disconnecting
+- Fix disabled Inventory tab tooltip wrapping and placement in the single-offer shop screen
 
 ## [1.1.0] - 2026-10-11 - "The Living Economy & Quality of Life Update"
 

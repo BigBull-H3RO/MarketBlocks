@@ -1,7 +1,6 @@
 package de.bigbull.marketblocks.client.gui;
 
 import de.bigbull.marketblocks.Constants;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -101,13 +100,6 @@ public class OfferTemplateButton extends Button {
 
             String oldStr = String.valueOf(original.getCount());
             String newStr = String.valueOf(effective.getCount());
-            boolean discounted = effective.getCount() < original.getCount();
-
-            Component oldText = Component.literal(oldStr).withStyle(
-                    ChatFormatting.STRIKETHROUGH, discounted ? ChatFormatting.RED : ChatFormatting.GRAY);
-            Component newText = discounted
-                    ? Component.literal(newStr)
-                    : Component.literal(newStr).withStyle(ChatFormatting.RED);
 
             int fontWidthOld = font.width(oldStr);
             int fontWidthNew = font.width(newStr);
@@ -120,8 +112,12 @@ public class OfferTemplateButton extends Button {
 
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 200);
-            graphics.drawString(font, oldText, oldX, countY, 0xFFFFFF, true);
-            graphics.drawString(font, newText, newX, countY, 0xFFFFFF, true);
+            graphics.drawString(font, oldStr, oldX, countY, 0xFFFFFF, true);
+            graphics.drawString(font, newStr, newX, countY, 0xFFFFFF, true);
+            // Render the vanilla-colored strikethrough in a higher Z layer so it stays in front of the white digits.
+            graphics.pose().translate(0, 0, 5);
+            graphics.fill(oldX + 1, countY + 4, oldX + fontWidthOld, countY + 5, 0xFF373737);
+            graphics.fill(oldX, countY + 3, oldX + fontWidthOld - 1, countY + 4, 0xFFBA370F);
             graphics.pose().popPose();
         } else {
             graphics.renderItemDecorations(font, effective, x, y);

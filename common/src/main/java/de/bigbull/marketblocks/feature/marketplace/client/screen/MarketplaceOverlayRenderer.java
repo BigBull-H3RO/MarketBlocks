@@ -1,11 +1,12 @@
 package de.bigbull.marketblocks.feature.marketplace.client.screen;
 
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.client.gui.OfferEconomyOverlayRenderer;
 import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
+import de.bigbull.marketblocks.core.config.ClientConfig;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOfferViewState;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
@@ -14,10 +15,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
@@ -33,12 +31,13 @@ public final class MarketplaceOverlayRenderer {
     private static final int STATUS_ICON_WIDTH = 28;
     private static final int STATUS_ICON_HEIGHT = 21;
 
+    private static final int ECONOMY_START_X_OFFSET = 243;
+    private static final int ECONOMY_PRICE_Y_OFFSET = 65;
+    private static final int ECONOMY_BARS_Y_OFFSET = 77;
+
     private final OfferTemplateButton rowRenderButton = new OfferTemplateButton(0, 0, ignored -> {
     });
-    private List<StatusItem> lastStatusItems = Collections.emptyList();
-
-    private record StatusItem(Component text, int color, Component tooltip, int x, int y) {
-    }
+    private final List<OfferEconomyOverlayRenderer.HoverRegion> economyHoverRegions = new java.util.ArrayList<>();
 
     public void render(GuiGraphics guiGraphics, Context context) {
         renderEmptyState(guiGraphics, context);
@@ -91,12 +90,12 @@ public final class MarketplaceOverlayRenderer {
     private void renderSelectedOfferStatus(GuiGraphics guiGraphics, Context context) {
         UUID selectedOfferId = context.selectedOfferId();
         if (selectedOfferId == null) {
-            lastStatusItems = Collections.emptyList();
+            economyHoverRegions.clear();
             return;
         }
         MarketplaceOffer offer = context.offerLookup().apply(selectedOfferId);
         if (offer == null) {
-            lastStatusItems = Collections.emptyList();
+            economyHoverRegions.clear();
             return;
         }
 
@@ -109,10 +108,22 @@ public final class MarketplaceOverlayRenderer {
                     STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT);
         }
 
-        lastStatusItems = buildStatusItems(context, offer, viewState);
-        for (StatusItem item : lastStatusItems) {
-            guiGraphics.drawString(context.font(), item.text(), item.x(), item.y(), item.color(), false);
-        }
+        OfferEconomyOverlayRenderer.RenderInput input = new OfferEconomyOverlayRenderer.RenderInput(
+                context.leftPos() + ECONOMY_START_X_OFFSET,
+                context.topPos() + ECONOMY_PRICE_Y_OFFSET,
+                context.topPos() + ECONOMY_BARS_Y_OFFSET,
+                ClientConfig.SHOW_MARKETPLACE_PRICE_FACTOR.get(),
+                ClientConfig.SHOW_MARKETPLACE_LIMIT_BARS.get(),
+                offer.pricing() != null && offer.pricing().enabled(),
+                viewState.priceMultiplier(),
+                viewState.remainingDailyPurchases(),
+                offer.limits().dailyLimit(),
+                viewState.globalDailyLimit(),
+                viewState.remainingStock(),
+                offer.limits().stockLimit(),
+                context.displayRestockSecondsResolver().apply(viewState),
+                offer.limits().restockSeconds());
+        OfferEconomyOverlayRenderer.render(guiGraphics, context.font(), input, economyHoverRegions);
     }
 
     private void renderSelectedOfferStatusTooltips(GuiGraphics guiGraphics, Context context) {
@@ -146,89 +157,8 @@ public final class MarketplaceOverlayRenderer {
             }
         }
 
-        for (StatusItem item : lastStatusItems) {
-            if (isPointWithinStatusItem(context, item)) {
-                guiGraphics.renderTooltip(context.font(), item.tooltip(), context.mouseX(), context.mouseY());
-                return;
-            }
-        }
-    }
-
-    private boolean isPointWithinStatusItem(Context context, StatusItem item) {
-        int width = context.font().width(item.text());
-        return context.mouseX() >= item.x()
-                && context.mouseX() <= item.x() + width
-                && context.mouseY() >= item.y()
-                && context.mouseY() <= item.y() + context.font().lineHeight;
-    }
-
-    private List<StatusItem> buildStatusItems(Context context, MarketplaceOffer offer,
-            MarketplaceOfferViewState viewState) {
-        List<StatusItem> items = new ArrayList<>(4);
-        int row1Y = context.topPos() + 102;
-        int row2Y = context.topPos() + 113;
-        int colLeftX = context.leftPos() + 196;
-        int colRightX = context.leftPos() + 230;
-
-        boolean hasPricing = offer.pricing() != null && offer.pricing().enabled();
-        boolean hasDaily = viewState.remainingDailyPurchases().isPresent();
-        boolean hasStock = viewState.remainingStock().isPresent();
-        Optional<Integer> displayRestockSeconds = context.displayRestockSecondsResolver().apply(viewState);
-        boolean hasRestock = displayRestockSeconds.isPresent();
-
-        if (hasPricing) {
-            Component priceText = Component.translatable(
-                    "gui.marketblocks.marketplace.status.price_short",
-                    String.format(Locale.ROOT, "%.2f", viewState.priceMultiplier()));
-            Component priceTooltip = Component.translatable("gui.marketblocks.marketplace.tooltip.price_multiplier");
-            addStatusItem(items, priceText, 0x404040, priceTooltip, colLeftX, colRightX, row1Y, row2Y);
-        }
-
-        if (hasDaily) {
-            int remainingDaily = viewState.remainingDailyPurchases().get();
-            boolean globalDaily = viewState.globalDailyLimit();
-            Component dailyText = Component.translatable("gui.marketblocks.marketplace.status.daily_short", remainingDaily);
-            Component dailyTooltip = Component.translatable(remainingDaily == 0
-                    ? (globalDaily
-                            ? "gui.marketblocks.marketplace.tooltip.remaining_daily_global_empty"
-                            : "gui.marketblocks.marketplace.tooltip.remaining_daily_empty")
-                    : (globalDaily
-                            ? "gui.marketblocks.marketplace.tooltip.remaining_daily_global"
-                            : "gui.marketblocks.marketplace.tooltip.remaining_daily"));
-            int dailyColor = remainingDaily == 0 ? 0xAA3333 : (globalDaily ? 0x1E6B8A : 0x404040);
-            addStatusItem(items, dailyText, dailyColor, dailyTooltip, colLeftX, colRightX, row1Y, row2Y);
-        }
-
-        if (hasStock) {
-            int remainingStock = viewState.remainingStock().get();
-            Component stockText = Component.translatable("gui.marketblocks.marketplace.status.stock_short", remainingStock);
-            Component stockTooltip = Component.translatable(remainingStock == 0
-                    ? "gui.marketblocks.marketplace.tooltip.remaining_stock_empty"
-                    : "gui.marketblocks.marketplace.tooltip.remaining_stock");
-            addStatusItem(items, stockText, remainingStock == 0 ? 0xAA3333 : 0x404040, stockTooltip, colLeftX, colRightX, row1Y, row2Y);
-        }
-
-        if (hasRestock) {
-            int restockSeconds = displayRestockSeconds.get();
-            String restockValue = restockSeconds > 0
-                    ? MarketplaceRuntimeMath.formatSecondsAsTimer(restockSeconds)
-                    : "0:00";
-            Component restockText = Component.translatable("gui.marketblocks.marketplace.status.restock_short", restockValue);
-            Component restockTooltip = Component.translatable(restockSeconds > 0
-                    ? "gui.marketblocks.marketplace.tooltip.restock_in"
-                    : "gui.marketblocks.marketplace.tooltip.restock_ready");
-            addStatusItem(items, restockText, restockSeconds > 0 ? 0x406080 : 0x2E8B57, restockTooltip, colLeftX, colRightX, row1Y, row2Y);
-        }
-
-        return items;
-    }
-
-    private static void addStatusItem(List<StatusItem> items, Component text, int color, Component tooltip,
-            int colLeftX, int colRightX, int row1Y, int row2Y) {
-        int slot = items.size();
-        int x = (slot % 2 == 0) ? colLeftX : colRightX;
-        int y = (slot < 2) ? row1Y : row2Y;
-        items.add(new StatusItem(text, color, tooltip, x, y));
+        OfferEconomyOverlayRenderer.renderTooltip(guiGraphics, context.font(), economyHoverRegions, context.mouseX(),
+                context.mouseY());
     }
 
     private void renderOfferRow(GuiGraphics graphics, Context context, MarketplaceOffer offer, int x, int y,

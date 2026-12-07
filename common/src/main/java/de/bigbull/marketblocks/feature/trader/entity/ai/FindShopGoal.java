@@ -71,7 +71,8 @@ public class FindShopGoal extends Goal {
             if (serverLevel.isLoaded(pos)) {
                 BlockEntity be = serverLevel.getBlockEntity(pos);
                 if (be instanceof SingleOfferShopBlockEntity shopBlock) {
-                    if (!shopBlock.getGeneralSettings().isClosed()) {
+                    if (!shopBlock.getGeneralSettings().isClosed()
+                            && (allowAdminShops || !shopBlock.isAdminShopEnabled())) {
                         candidates.add(new ShopCandidate(shop, shopBlock.hasOffer()));
                     }
                 }
