@@ -12,7 +12,6 @@ public class MarketplaceConfig {
     public static final TomlConfigValue.BooleanValue SHOW_FIRST_JOIN_HINT;
     public static final TomlConfigValue.BooleanValue BUYER_CHAT_MESSAGE;
     public static final TomlConfigValue.BooleanValue BROADCAST_PURCHASE_TO_ALL;
-    public static final TomlConfigValue.BooleanValue SHARED_DAILY_LIMITS;
 
     public static final TomlConfigValue.IntValue PRICING_SLOW_TRADES_TO_MAX;
     public static final TomlConfigValue.IntValue PRICING_NORMAL_TRADES_TO_MAX;
@@ -41,13 +40,6 @@ public class MarketplaceConfig {
         BROADCAST_PURCHASE_TO_ALL = builder
                 .comment("Broadcast the purchase message to all online players on the server (Default: false)")
                 .define("broadcastPurchaseToAll", false);
-        builder.pop();
-
-        builder.push("Economy");
-        SHARED_DAILY_LIMITS = builder
-                .comment("If true, daily purchase limits are shared globally across the entire server (server pool).",
-                        "If false, daily limits apply per individual player (Default: false).")
-                .define("sharedDailyLimits", false);
         builder.pop();
 
         builder.push("DemandPricing");

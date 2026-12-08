@@ -67,8 +67,8 @@ public final class OfferLimit {
         return globalDailyLimit;
     }
 
-    public boolean isGlobalDailyLimit(boolean defaultGlobal) {
-        return globalDailyLimit.orElse(defaultGlobal);
+    public boolean isGlobalDailyLimit() {
+        return globalDailyLimit.orElse(false);
     }
 
     @Override

@@ -1178,7 +1178,7 @@ public final class MarketplaceManager {
     }
 
     private boolean isGlobalDailyLimit(OfferLimit limit) {
-        return limit != null && limit.isGlobalDailyLimit(MarketplaceConfig.SHARED_DAILY_LIMITS.get());
+        return limit != null && limit.isGlobalDailyLimit();
     }
 
     private boolean hasAnyPerPlayerDailyLimit() {

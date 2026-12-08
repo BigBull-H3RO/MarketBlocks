@@ -81,7 +81,7 @@ public class MarketCrateConfig {
                 .defineInRange("rotation", 0.0, 0.0, 360.0);
         MARKETCRATE_DEFAULT_ITEM_SPACING_XZ = builder
                 .comment("Horizontal spacing between items (Default: 0.0)")
-                .defineInRange("spacingXZ", 0.0, -0.5, 0.5);
+                .defineInRange("spacingXZ", 0.0, -0.25, 0.25);
         MARKETCRATE_DEFAULT_ITEM_SPACING_Y = builder
                 .comment("Vertical spacing between item layers (Default: 0.0)")
                 .defineInRange("spacingY", 0.0, 0.0, 2.0);
