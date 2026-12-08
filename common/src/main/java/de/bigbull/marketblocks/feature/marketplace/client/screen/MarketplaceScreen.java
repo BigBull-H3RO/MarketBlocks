@@ -403,8 +403,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
     private void openOfferLimitsEditor(MarketplaceOffer offer) {
         if (minecraft != null) {
-            boolean effectiveGlobal = offer.limits()
-                    .isGlobalDailyLimit(MarketplaceClientState.offerViewState(offer.id()).globalDailyLimit());
+            boolean effectiveGlobal = offer.limits().isGlobalDailyLimit();
             minecraft.setScreen(new OfferLimitsEditor(this, offer.id(), offer.limits(), effectiveGlobal));
         }
     }
