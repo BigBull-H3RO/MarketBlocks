@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -79,7 +80,7 @@ public class AdminModeToggleButton extends AbstractButton {
         int h = getHeight();
         boolean hovered = this.active && isHoveredOrFocused();
 
-        graphics.blitSprite(BUTTON_SPRITES.get(this.active, hovered), x, y, w, h);
+        graphics.blitSprite(RenderType::guiTextured, BUTTON_SPRITES.get(this.active, hovered), x, y, w, h);
 
         int textColor = !this.active ? COLOR_DISABLED_TEXT : (this.adminMode ? COLOR_ACTIVE_TEXT : COLOR_INACTIVE_TEXT);
         Component label = getStateLabel(this.adminMode);
