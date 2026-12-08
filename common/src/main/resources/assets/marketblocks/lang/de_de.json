@@ -102,6 +102,7 @@
   "gui.marketblocks.access.edit_access_list": "ZUGRIFF",
   "gui.marketblocks.access.edit_access_list.tooltip": "Kunden-Zugriffsliste verwalten",
   "gui.marketblocks.access.edit_owners": "MITBESITZER",
+  "gui.marketblocks.access.edit_owners.disabled_admin.tooltip": "Mitbesitzer sind für Admin-Shops deaktiviert",
   "gui.marketblocks.access.edit_owners.tooltip": "Mitbesitzer des Shops verwalten",
   "gui.marketblocks.access.filter_blacklist": "MODUS: BLACKLIST",
   "gui.marketblocks.access.filter_blacklist.tooltip": "Blacklist-Modus: Gelistete Spieler dürfen nicht kaufen",

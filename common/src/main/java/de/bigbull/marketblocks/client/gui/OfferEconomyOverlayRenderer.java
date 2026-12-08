@@ -16,7 +16,7 @@ import java.util.Optional;
 public final class OfferEconomyOverlayRenderer {
     public static final int BAR_WIDTH = 7;
     public static final int RESTOCK_BAR_WIDTH = 4;
-    public static final int BAR_HEIGHT = 23;
+    public static final int BAR_HEIGHT = 26;
     public static final int BAR_GAP = 2;
     public static final int RESTOCK_GAP = 1;
 
@@ -44,8 +44,9 @@ public final class OfferEconomyOverlayRenderer {
     }
 
     public record RenderInput(
-            int startX,
+            int priceBadgeCenterX,
             int priceBadgeY,
+            int barsStartX,
             int barsY,
             boolean showPriceFactor,
             boolean showLimitBars,
@@ -64,14 +65,14 @@ public final class OfferEconomyOverlayRenderer {
         hoverRegions.clear();
 
         if (input.showPriceFactor() && (input.hasPricing() || Math.abs(input.priceMultiplier() - 1.0d) >= 0.01d)) {
-            renderPriceBadge(graphics, font, input.startX(), input.priceBadgeY(), input.priceMultiplier(), hoverRegions);
+            renderPriceBadge(graphics, font, input.priceBadgeCenterX(), input.priceBadgeY(), input.priceMultiplier(), hoverRegions);
         }
 
         if (!input.showLimitBars()) {
             return;
         }
 
-        int cursorX = input.startX();
+        int cursorX = input.barsStartX();
         int barsY = input.barsY();
 
         if (input.remainingDaily().isPresent() && input.maxDaily().isPresent() && input.maxDaily().get() > 0) {
@@ -126,12 +127,13 @@ public final class OfferEconomyOverlayRenderer {
         return false;
     }
 
-    private static void renderPriceBadge(GuiGraphics graphics, Font font, int x, int y, double multiplier,
+    private static void renderPriceBadge(GuiGraphics graphics, Font font, int centerX, int y, double multiplier,
             List<HoverRegion> hoverRegions) {
         String formatted = String.format(Locale.ROOT, "%.2f", multiplier);
         Component text = GuiConstants.compact(Component.translatable(
                 "gui.marketblocks.marketplace.status.price_short", formatted));
         int boxW = Math.max(24, font.width(text) + 5);
+        int x = centerX - (boxW / 2);
         int textColor = multiplier > 1.005d ? 0xFFBA370F : (multiplier < 0.995d ? 0xFF55FF55 : 0xFFE0E0E0);
 
         graphics.fill(x, y, x + boxW, y + BADGE_HEIGHT, BEVEL_DARK);

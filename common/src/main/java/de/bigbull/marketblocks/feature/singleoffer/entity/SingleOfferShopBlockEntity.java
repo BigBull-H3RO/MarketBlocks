@@ -651,7 +651,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         if (level == null || level.isClientSide || !isAdminShopEnabled() || !hasOffer) {
             return false;
         }
-        boolean changed = economyManager.applyRuntimeUpkeep(level.getGameTime(), ShopEconomyManager.currentDay(), false);
+        boolean changed = economyManager.applyRuntimeUpkeep(level.getGameTime(), ShopEconomyManager.currentDay(level), false);
         if (changed) {
             setChanged();
         }
@@ -660,7 +660,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
     public void updateEconomyLimits(OfferLimit limit, boolean globalDailyLimit) {
         long gameTime = level != null ? level.getGameTime() : 0L;
-        economyManager.updateLimits(limit, globalDailyLimit, gameTime, ShopEconomyManager.currentDay());
+        economyManager.updateLimits(limit, globalDailyLimit, gameTime, ShopEconomyManager.currentDay(level));
         setChanged();
         updateOfferSlot(false);
         if (level != null && !level.isClientSide) {
@@ -671,7 +671,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
     public void updateEconomyPricing(DemandPricing pricing) {
         long gameTime = level != null ? level.getGameTime() : 0L;
-        economyManager.updatePricing(pricing, gameTime, ShopEconomyManager.currentDay());
+        economyManager.updatePricing(pricing, gameTime, ShopEconomyManager.currentDay(level));
         setChanged();
         updateOfferSlot(false);
         if (level != null && !level.isClientSide) {
@@ -682,7 +682,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
     public void recordEconomyPurchase(@Nullable UUID buyerId, int amount, boolean isPlayer) {
         long gameTime = level != null ? level.getGameTime() : 0L;
-        economyManager.recordPurchase(buyerId, amount, gameTime, ShopEconomyManager.currentDay(), isPlayer);
+        economyManager.recordPurchase(buyerId, amount, gameTime, ShopEconomyManager.currentDay(level), isPlayer);
         setChanged();
     }
 
@@ -992,17 +992,21 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             boolean prevStock = be.hasAdminVirtualStock();
             int prevP1 = be.getOfferPayment1().getCount();
             int prevP2 = be.getOfferPayment2().getCount();
-            double prevMult = be.economyManager.getDemandMultiplier();
+            double lastSyncedMult = be.economyManager.getSyncedDemandMultiplier();
+            long prevResetDay = be.economyManager.getLastDailyResetDay();
             be.isSaleActive();
-            boolean changed = be.economyManager.applyRuntimeUpkeep(level.getGameTime(), ShopEconomyManager.currentDay(), false);
+            boolean changed = be.economyManager.applyRuntimeUpkeep(level.getGameTime(), ShopEconomyManager.currentDay(level), false);
             if (changed) {
                 be.setChanged();
             }
             boolean stockChanged = be.hasAdminVirtualStock() != prevStock;
+            boolean dailyReset = be.economyManager.getLastDailyResetDay() != prevResetDay;
             boolean priceChanged = be.getOfferPayment1().getCount() != prevP1
                     || be.getOfferPayment2().getCount() != prevP2
-                    || Math.abs(be.economyManager.getDemandMultiplier() - prevMult) >= 0.005d;
-            if (stockChanged || priceChanged) {
+                    || (be.economyManager.hasActivePricing()
+                            && Math.abs(be.economyManager.getDemandMultiplier() - lastSyncedMult) >= 0.005d);
+            if (stockChanged || priceChanged || dailyReset) {
+                be.economyManager.markDemandMultiplierSynced();
                 be.updateOfferSlot(false);
                 be.sync();
                 be.updateShopDirectory();

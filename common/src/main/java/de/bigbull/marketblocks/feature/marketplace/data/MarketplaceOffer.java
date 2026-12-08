@@ -104,7 +104,14 @@ public final class MarketplaceOffer {
         if (runtimeState.isSaleActive() && runtimeState.salePercent().isPresent()) {
             return MarketplaceRuntimeMath.computeSaleMultiplier(runtimeState.salePercent().get());
         }
-        return MarketplaceRuntimeMath.computeDemandMultiplier(pricing, runtimeState.temperature());
+        if (!pricing.enabled()) {
+            return 1.0d;
+        }
+        if (runtimeState.lockedMultiplier().isPresent()) {
+            double locked = runtimeState.lockedMultiplier().get();
+            return Math.max(pricing.minMultiplier(), Math.min(pricing.maxMultiplier(), locked));
+        }
+        return MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(pricing, runtimeState.temperature(), null);
     }
 
     public OfferLimit limits() {

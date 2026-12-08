@@ -22,7 +22,6 @@ public final class MarketplaceOfferRuntimeState {
             Codec.INT.fieldOf("purchased_today").forGetter(PlayerDailyPurchase::purchasedToday)
     ).apply(instance, PlayerDailyPurchase::new));
 
-    // Keep the legacy JSON key name "last_temperature_update_game_time" (stores epoch ms) for save compatibility.
     public static final Codec<MarketplaceOfferRuntimeState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.INT.optionalFieldOf("stock_remaining").forGetter(MarketplaceOfferRuntimeState::stockRemaining),
             Codec.INT.fieldOf("purchased_today").orElse(0).forGetter(MarketplaceOfferRuntimeState::purchasedTodayGlobal),
@@ -33,8 +32,9 @@ public final class MarketplaceOfferRuntimeState {
             Codec.INT.fieldOf("lifetime_purchases").orElse(0).forGetter(MarketplaceOfferRuntimeState::lifetimePurchases),
             PLAYER_DAILY_PURCHASE_CODEC.listOf().optionalFieldOf("player_purchases", Collections.emptyList()).forGetter(MarketplaceOfferRuntimeState::playerPurchasesForCodec),
             Codec.DOUBLE.optionalFieldOf("sale_percent").forGetter(MarketplaceOfferRuntimeState::salePercent),
-            Codec.LONG.optionalFieldOf("sale_end_timestamp", 0L).forGetter(MarketplaceOfferRuntimeState::saleEndTimestamp)
-    ).apply(instance, (stockRemaining, purchasedToday, lastDailyResetDay, lastRestockGameTime, temperature, lastTemperatureUpdateGameTime, lifetimePurchases, playerPurchases, salePercent, saleEndTimestamp) ->
+            Codec.LONG.optionalFieldOf("sale_end_timestamp", 0L).forGetter(MarketplaceOfferRuntimeState::saleEndTimestamp),
+            Codec.DOUBLE.optionalFieldOf("locked_multiplier").forGetter(MarketplaceOfferRuntimeState::lockedMultiplier)
+    ).apply(instance, (stockRemaining, purchasedToday, lastDailyResetDay, lastRestockGameTime, temperature, lastTemperatureUpdateGameTime, lifetimePurchases, playerPurchases, salePercent, saleEndTimestamp, lockedMultiplier) ->
             new MarketplaceOfferRuntimeState(
                     stockRemaining.orElse(null),
                     purchasedToday,
@@ -46,6 +46,7 @@ public final class MarketplaceOfferRuntimeState {
                     toPlayerPurchaseMap(playerPurchases),
                     salePercent.orElse(null),
                     saleEndTimestamp,
+                    lockedMultiplier.orElse(null),
                     true)));
 
     private final Optional<Integer> stockRemaining;
@@ -58,18 +59,29 @@ public final class MarketplaceOfferRuntimeState {
     private final Map<UUID, Integer> purchasedTodayByPlayer;
     private final Optional<Double> salePercent;
     private final long saleEndTimestamp;
+    private final Optional<Double> lockedMultiplier;
 
     public MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
                                         double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases,
                                         Map<UUID, Integer> purchasedTodayByPlayer, Double salePercent, long saleEndTimestamp) {
         this(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime, temperature,
+                lastTemperatureUpdateGameTime, lifetimePurchases, purchasedTodayByPlayer,
+                salePercent, saleEndTimestamp, null);
+    }
+
+    public MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
+                                        double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases,
+                                        Map<UUID, Integer> purchasedTodayByPlayer, Double salePercent, long saleEndTimestamp,
+                                        Double lockedMultiplier) {
+        this(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime, temperature,
                 lastTemperatureUpdateGameTime, lifetimePurchases, sanitizePlayerPurchases(purchasedTodayByPlayer),
-                salePercent, saleEndTimestamp, true);
+                salePercent, saleEndTimestamp, lockedMultiplier, true);
     }
 
     private MarketplaceOfferRuntimeState(Integer stockRemaining, int purchasedTodayGlobal, long lastDailyResetDay, long lastRestockGameTime,
                                          double temperature, long lastTemperatureUpdateGameTime, int lifetimePurchases,
-                                         Map<UUID, Integer> sanitizedPurchases, Double salePercent, long saleEndTimestamp, boolean preSanitized) {
+                                         Map<UUID, Integer> sanitizedPurchases, Double salePercent, long saleEndTimestamp,
+                                         Double lockedMultiplier, boolean preSanitized) {
         this.stockRemaining = Optional.ofNullable(stockRemaining).filter(value -> value >= 0);
         this.purchasedTodayGlobal = Math.max(0, purchasedTodayGlobal);
         this.lastDailyResetDay = Math.max(0L, lastDailyResetDay);
@@ -80,10 +92,11 @@ public final class MarketplaceOfferRuntimeState {
         this.purchasedTodayByPlayer = sanitizedPurchases;
         this.salePercent = Optional.ofNullable(salePercent).filter(Double::isFinite);
         this.saleEndTimestamp = Math.max(0L, saleEndTimestamp);
+        this.lockedMultiplier = Optional.ofNullable(lockedMultiplier).filter(v -> Double.isFinite(v) && v >= 0.0d);
     }
 
     public static MarketplaceOfferRuntimeState empty() {
-        return new MarketplaceOfferRuntimeState(null, 0, 0L, 0L, 0.0, 0L, 0, Collections.emptyMap(), null, 0L, true);
+        return new MarketplaceOfferRuntimeState(null, 0, 0L, 0L, 0.0, 0L, 0, Collections.emptyMap(), null, 0L, null, true);
     }
 
     public Optional<Integer> stockRemaining() {
@@ -133,6 +146,10 @@ public final class MarketplaceOfferRuntimeState {
         return saleEndTimestamp;
     }
 
+    public Optional<Double> lockedMultiplier() {
+        return lockedMultiplier;
+    }
+
     public boolean isSaleActive() {
         if (salePercent.isEmpty()) {
             return false;
@@ -174,6 +191,7 @@ public final class MarketplaceOfferRuntimeState {
         private Map<UUID, Integer> purchasedTodayByPlayer;
         private Double salePercent;
         private long saleEndTimestamp;
+        private Double lockedMultiplier;
 
         private Builder(MarketplaceOfferRuntimeState source) {
             this.stockRemaining = source.stockRemaining.orElse(null);
@@ -186,6 +204,7 @@ public final class MarketplaceOfferRuntimeState {
             this.purchasedTodayByPlayer = source.purchasedTodayByPlayer;
             this.salePercent = source.salePercent.orElse(null);
             this.saleEndTimestamp = source.saleEndTimestamp;
+            this.lockedMultiplier = source.lockedMultiplier.orElse(null);
         }
 
         public Builder stockRemaining(Integer stockRemaining) { this.stockRemaining = stockRemaining; return this; }
@@ -198,11 +217,12 @@ public final class MarketplaceOfferRuntimeState {
         public Builder purchasedTodayByPlayer(Map<UUID, Integer> v) { this.purchasedTodayByPlayer = v; return this; }
         public Builder salePercent(Double v) { this.salePercent = v; return this; }
         public Builder saleEndTimestamp(long v) { this.saleEndTimestamp = v; return this; }
+        public Builder lockedMultiplier(Double v) { this.lockedMultiplier = v; return this; }
 
         public MarketplaceOfferRuntimeState build() {
             return new MarketplaceOfferRuntimeState(stockRemaining, purchasedTodayGlobal, lastDailyResetDay,
                     lastRestockGameTime, temperature, lastTemperatureUpdateGameTime, lifetimePurchases,
-                    purchasedTodayByPlayer, salePercent, saleEndTimestamp);
+                    purchasedTodayByPlayer, salePercent, saleEndTimestamp, lockedMultiplier);
         }
     }
 
@@ -254,13 +274,15 @@ public final class MarketplaceOfferRuntimeState {
                 && saleEndTimestamp == other.saleEndTimestamp
                 && Objects.equals(stockRemaining, other.stockRemaining)
                 && Objects.equals(purchasedTodayByPlayer, other.purchasedTodayByPlayer)
-                && Objects.equals(salePercent, other.salePercent);
+                && Objects.equals(salePercent, other.salePercent)
+                && Objects.equals(lockedMultiplier, other.lockedMultiplier);
     }
 
     @Override
     public int hashCode() {
         return Objects.hash(stockRemaining, purchasedTodayGlobal, lastDailyResetDay, lastRestockGameTime,
-                temperature, lastTemperatureUpdateGameTime, lifetimePurchases, purchasedTodayByPlayer, salePercent, saleEndTimestamp);
+                temperature, lastTemperatureUpdateGameTime, lifetimePurchases, purchasedTodayByPlayer, salePercent,
+                saleEndTimestamp, lockedMultiplier);
     }
 
     private record PlayerDailyPurchase(UUID playerId, int purchasedToday) {

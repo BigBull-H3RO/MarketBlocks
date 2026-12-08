@@ -29,9 +29,12 @@ public final class MarketplaceOverlayRenderer {
     private static final int STATUS_ICON_WIDTH = 28;
     private static final int STATUS_ICON_HEIGHT = 21;
 
-    private static final int ECONOMY_START_X_OFFSET = 243;
-    private static final int ECONOMY_PRICE_Y_OFFSET = 65;
-    private static final int ECONOMY_BARS_Y_OFFSET = 77;
+    private static final int ECONOMY_PRICE_CENTER_X_OFFSET = 122;
+    private static final int ECONOMY_PRICE_Y_OFFSET = 48;
+    private static final int ECONOMY_PRICE_EDIT_CENTER_X_OFFSET = 118;
+    private static final int ECONOMY_PRICE_EDIT_Y_OFFSET = 81;
+    private static final int ECONOMY_BARS_START_X_OFFSET = 243;
+    private static final int ECONOMY_BARS_Y_OFFSET = 74;
 
     private final OfferTemplateButton rowRenderButton = new OfferTemplateButton(0, 0, ignored -> {
     });
@@ -100,9 +103,15 @@ public final class MarketplaceOverlayRenderer {
                     STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT);
         }
 
+        int priceCenterX = context.leftPos()
+                + (context.isLocalEditMode() ? ECONOMY_PRICE_EDIT_CENTER_X_OFFSET : ECONOMY_PRICE_CENTER_X_OFFSET);
+        int priceY = context.topPos()
+                + (context.isLocalEditMode() ? ECONOMY_PRICE_EDIT_Y_OFFSET : ECONOMY_PRICE_Y_OFFSET);
+
         OfferEconomyOverlayRenderer.RenderInput input = new OfferEconomyOverlayRenderer.RenderInput(
-                context.leftPos() + ECONOMY_START_X_OFFSET,
-                context.topPos() + ECONOMY_PRICE_Y_OFFSET,
+                priceCenterX,
+                priceY,
+                context.leftPos() + ECONOMY_BARS_START_X_OFFSET,
                 context.topPos() + ECONOMY_BARS_Y_OFFSET,
                 ClientConfig.SHOW_MARKETPLACE_PRICE_FACTOR.get(),
                 ClientConfig.SHOW_MARKETPLACE_LIMIT_BARS.get(),
@@ -260,6 +269,7 @@ public final class MarketplaceOverlayRenderer {
             int leftPos,
             int topPos,
             boolean hasPages,
+            boolean isLocalEditMode,
             int listXOffset,
             int listYOffset,
             int listWidth,

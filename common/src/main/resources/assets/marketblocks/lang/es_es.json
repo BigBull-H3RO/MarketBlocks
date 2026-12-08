@@ -102,6 +102,7 @@
   "gui.marketblocks.access.edit_access_list": "ACCESO",
   "gui.marketblocks.access.edit_access_list.tooltip": "Administrar lista de acceso de clientes",
   "gui.marketblocks.access.edit_owners": "PROPIETARIOS",
+  "gui.marketblocks.access.edit_owners.disabled_admin.tooltip": "Los copropietarios están desactivados en Tiendas Admin",
   "gui.marketblocks.access.edit_owners.tooltip": "Administrar copropietarios de la tienda",
   "gui.marketblocks.access.filter_blacklist": "MODO: BLACKLIST",
   "gui.marketblocks.access.filter_blacklist.tooltip": "Modo Blacklist: Los jugadores listados no pueden comprar",

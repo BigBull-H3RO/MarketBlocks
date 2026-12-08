@@ -326,6 +326,7 @@ public class SingleOfferOwnerListPanel {
         ownerOrder.clear();
         ownerSelected.clear();
 
+        boolean isAdminShop = accessDraft.adminShopEnabled();
         Map<UUID, String> current = new HashMap<>(
                 listMode == ListMode.OWNERS ? accessDraft.additionalOwners() : accessDraft.accessList());
 
@@ -336,7 +337,7 @@ public class SingleOfferOwnerListPanel {
                 if (id.equals(accessDraft.ownerId())) {
                     continue;
                 }
-                if (listMode == ListMode.ACCESS_LIST && accessDraft.additionalOwners().containsKey(id)) {
+                if (!isAdminShop && listMode == ListMode.ACCESS_LIST && accessDraft.additionalOwners().containsKey(id)) {
                     continue;
                 }
                 ownerOrder.add(id);
@@ -347,7 +348,7 @@ public class SingleOfferOwnerListPanel {
 
         for (Map.Entry<UUID, String> entry : current.entrySet()) {
             UUID id = entry.getKey();
-            if (listMode == ListMode.ACCESS_LIST && accessDraft.additionalOwners().containsKey(id)) {
+            if (!isAdminShop && listMode == ListMode.ACCESS_LIST && accessDraft.additionalOwners().containsKey(id)) {
                 continue;
             }
             ownerOrder.add(id);

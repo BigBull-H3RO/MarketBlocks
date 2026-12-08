@@ -245,6 +245,14 @@ public class MarketplaceMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+        if (slot.container == tradeContainer) {
+            return false;
+        }
+        return super.canTakeItemForPickAll(stack, slot);
+    }
+
+    @Override
     public void slotsChanged(Container container) {
         if (isEditMode || updatingResultSlot) {
             return;

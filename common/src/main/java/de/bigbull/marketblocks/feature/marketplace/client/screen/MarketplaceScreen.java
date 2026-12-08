@@ -477,6 +477,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
                 this.leftPos,
                 this.topPos,
                 !this.cachedData.pages().isEmpty(),
+                this.isLocalEditMode,
                 LIST_X_OFFSET,
                 LIST_Y_OFFSET,
                 LIST_WIDTH,

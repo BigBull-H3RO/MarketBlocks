@@ -3,6 +3,7 @@ package de.bigbull.marketblocks.core.config;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigBuilder;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigSpec;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigValue;
+import de.bigbull.marketblocks.feature.marketplace.data.Volatility;
 
 /**
  * Configuration settings for SingleOffer shops.
@@ -25,6 +26,13 @@ public class SingleOfferConfig {
     public static final TomlConfigValue.BooleanValue SHOP_TAB_VILLAGER_ENABLED;
     public static final TomlConfigValue.BooleanValue SHOP_TAB_VISUALS_ENABLED;
     public static final TomlConfigValue.BooleanValue SHOP_TAB_NOTIFICATIONS_ENABLED;
+
+    public static final TomlConfigValue.IntValue PRICING_SLOW_TRADES_TO_MAX;
+    public static final TomlConfigValue.IntValue PRICING_NORMAL_TRADES_TO_MAX;
+    public static final TomlConfigValue.IntValue PRICING_FAST_TRADES_TO_MAX;
+    public static final TomlConfigValue.DoubleValue PRICING_SLOW_DAYS_TO_MIN;
+    public static final TomlConfigValue.DoubleValue PRICING_NORMAL_DAYS_TO_MIN;
+    public static final TomlConfigValue.DoubleValue PRICING_FAST_DAYS_TO_MIN;
 
     static {
         TomlConfigBuilder builder = new TomlConfigBuilder();
@@ -80,6 +88,45 @@ public class SingleOfferConfig {
                 .define("notifications", true);
         builder.pop();
 
+        builder.push("DemandPricing");
+        PRICING_SLOW_TRADES_TO_MAX = builder
+                .comment("Number of purchases required to heat an offer from neutral to maximum price on SLOW volatility (Default: 400).")
+                .defineInRange("slowTradesToMax", 400, 1, 100000);
+        PRICING_NORMAL_TRADES_TO_MAX = builder
+                .comment("Number of purchases required to heat an offer from neutral to maximum price on NORMAL volatility (Default: 160).")
+                .defineInRange("normalTradesToMax", 160, 1, 100000);
+        PRICING_FAST_TRADES_TO_MAX = builder
+                .comment("Number of purchases required to heat an offer from neutral to maximum price on FAST volatility (Default: 60).")
+                .defineInRange("fastTradesToMax", 60, 1, 100000);
+        PRICING_SLOW_DAYS_TO_MIN = builder
+                .comment("Minecraft days (24000 ticks = 20 min) without purchases to cool an offer from neutral to minimum price on SLOW volatility (Default: 48.0).")
+                .defineInRange("slowDaysToMin", 48.0, 0.1, 10000.0);
+        PRICING_NORMAL_DAYS_TO_MIN = builder
+                .comment("Minecraft days (24000 ticks = 20 min) without purchases to cool an offer from neutral to minimum price on NORMAL volatility (Default: 24.0).")
+                .defineInRange("normalDaysToMin", 24.0, 0.1, 10000.0);
+        PRICING_FAST_DAYS_TO_MIN = builder
+                .comment("Minecraft days (24000 ticks = 20 min) without purchases to cool an offer from neutral to minimum price on FAST volatility (Default: 12.0).")
+                .defineInRange("fastDaysToMin", 12.0, 0.1, 10000.0);
+        builder.pop();
+
         SPEC = builder.build();
+    }
+
+    public static int getTradesToMax(Volatility volatility) {
+        Volatility safe = volatility == null ? Volatility.NORMAL : volatility;
+        return switch (safe) {
+            case SLOW -> PRICING_SLOW_TRADES_TO_MAX.get();
+            case NORMAL -> PRICING_NORMAL_TRADES_TO_MAX.get();
+            case FAST -> PRICING_FAST_TRADES_TO_MAX.get();
+        };
+    }
+
+    public static double getDaysToMin(Volatility volatility) {
+        Volatility safe = volatility == null ? Volatility.NORMAL : volatility;
+        return switch (safe) {
+            case SLOW -> PRICING_SLOW_DAYS_TO_MIN.get();
+            case NORMAL -> PRICING_NORMAL_DAYS_TO_MIN.get();
+            case FAST -> PRICING_FAST_DAYS_TO_MIN.get();
+        };
     }
 }
