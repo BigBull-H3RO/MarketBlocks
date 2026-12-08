@@ -118,7 +118,7 @@ public record UpdateSettingsPacket(
                 newOwnerName = "";
                 newAdditionalOwners = Map.of();
                 newAccessMode = incomingAccess.accessMode();
-                newAccessList = Map.of();
+                newAccessList = incomingAccess.accessList();
             } else if (existingAccess.adminShopEnabled()) {
                 newOwnerId = player.getUUID();
                 newOwnerName = player.getName().getString();

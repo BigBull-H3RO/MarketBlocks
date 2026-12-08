@@ -517,6 +517,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
             }
 
             AccessSettings access = accessDraft.toSettings();
+            if (access.adminShopEnabled()) {
+                access = new AccessSettings(true, null, "", Map.of(), access.accessMode(), access.accessList());
+                accessDraft = new AccessSettings.Draft(access);
+            }
             NotificationSettings notifications = notificationDraft.toSettings();
 
             be.setGeneralSettings(general, false);
@@ -984,9 +988,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         int restockSeconds = menu.getRestockSeconds();
 
         OfferEconomyOverlayRenderer.RenderInput input = new OfferEconomyOverlayRenderer.RenderInput(
+                leftPos + 23,
+                topPos + 22,
                 leftPos + 143,
-                topPos + 39,
-                topPos + 51,
+                topPos + 48,
                 ClientConfig.SHOW_SHOP_PRICE_FACTOR.get(),
                 ClientConfig.SHOW_SHOP_LIMIT_BARS.get(),
                 be.getDemandPricing().enabled(),

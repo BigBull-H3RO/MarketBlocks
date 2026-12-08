@@ -9,6 +9,7 @@
 - Add Marketplace-style purchase limits (per-player or global daily limit, stock limit, restock timer) and dynamic demand pricing to Admin Shops (Trade Stand & Market Crate)
 - Add per-offer Per Player / Global daily limit mode selection and clearer status tooltips in Marketplace and Admin Shops
 - Add separate client config toggles (`showShopLimitBars`, `showShopPriceFactor`, `showMarketplaceLimitBars`, `showMarketplacePriceFactor`) for shop and marketplace economy overlays
+- Add separate `[DemandPricing]` configuration options (`tradesToMax` and `daysToMin` per volatility preset) to Marketplace and Single-Offer shop configs
 
 ### Changed
 - Overhaul Trader NPC spawning to use Vanilla-inspired distance spheres and scaling shop-cluster caps
@@ -20,10 +21,12 @@
 - Match vanilla villager price-change display with white old and new counts, `#BA370F` strikethrough, and matching price badge color
 - Prevent Wandering Shop Traders from purchasing from Admin Shops by default (`allowAdminShops = false`)
 - Rename `Wandering Shop Buyer` display name and spawn egg to `Wandering Shop Trader`
+- Rework dynamic demand pricing to cool down linearly over Minecraft game days (`gameTime`) with stepped `10%` hysteresis, rebalanced `SLOW`/`NORMAL`/`FAST` presets, and `Math.round` price scaling
+- Switch daily purchase limit resets in Marketplace and Single-Offer admin shops from real-time UTC days to in-game Minecraft days (`dayTime`)
+- Move the price multiplier badge (`x1.00`) centered to the left of the offer preview and match limit/restock bar height to the result slot
 
 ### Fixed
 - Fix SingleOfferShop clerk NPC names floating permanently instead of only appearing when looked at
-- Fix dynamic pricing saturation decaying per tick instead of per hour
 - Fix Trader NPCs purchasing items for free when payment items have no economy value
 - Fix Trader NPCs getting stuck in rage mode when disabling rage mode in config
 - Fix the admin shop advancement not triggering when enabling admin mode in shop settings
@@ -44,6 +47,8 @@
 - Truncate long localized labels on sliders and group boxes to prevent UI overlap
 - Fix JourneyMap shop and marketplace markers colliding across dimensions, retaining old names after edits, and persisting after disconnecting
 - Fix disabled Inventory tab tooltip wrapping and placement in the single-offer shop screen
+- Prevent double-clicking items in the player inventory (`PICKUP_ALL`) from triggering unintended purchases from shop result slots
+- Disable the Co-Owners management mode in the Access tab for Admin Shops and preserve customer whitelist/blacklist entries when saving
 
 ## [1.1.0] - 2026-10-11 - "The Living Economy & Quality of Life Update"
 

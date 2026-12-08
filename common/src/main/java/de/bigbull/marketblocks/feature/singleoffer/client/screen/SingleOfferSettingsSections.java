@@ -986,19 +986,26 @@ public final class SingleOfferSettingsSections {
             Runnable onDirty) {
         int leftPos = host.getGuiLeft();
         int topPos = host.getGuiTop();
-        boolean isOwnersMode = ownerListPanel.getListMode() == SingleOfferOwnerListPanel.ListMode.OWNERS;
+        boolean isAdminShop = accessDraft != null && accessDraft.adminShopEnabled();
+        if (isAdminShop) {
+            ownerListPanel.setListMode(SingleOfferOwnerListPanel.ListMode.ACCESS_LIST);
+        }
+        boolean isOwnersMode = !isAdminShop
+                && ownerListPanel.getListMode() == SingleOfferOwnerListPanel.ListMode.OWNERS;
 
         Button ownersBtn = host.addSettingsWidget(Button.builder(
                 SingleOfferOwnerListPanel.ListMode.OWNERS.title(),
                 b -> {
-                    if (!isOwnersMode) {
+                    if (!isAdminShop && !isOwnersMode) {
                         saveListPanelToDraft.run();
                         ownerListPanel.setListMode(SingleOfferOwnerListPanel.ListMode.OWNERS);
                         rebuildUI.run();
                     }
                 }).bounds(leftPos + 11, topPos + 30, 76, 14).build());
-        ownersBtn.active = isPrimaryOwner && !isOwnersMode;
-        ownersBtn.setTooltip(Tooltip.create(Component.translatable("gui.marketblocks.access.edit_owners.tooltip")));
+        ownersBtn.active = isPrimaryOwner && !isAdminShop && !isOwnersMode;
+        ownersBtn.setTooltip(Tooltip.create(Component.translatable(isAdminShop
+                ? "gui.marketblocks.access.edit_owners.disabled_admin.tooltip"
+                : "gui.marketblocks.access.edit_owners.tooltip")));
 
         Button accessBtn = host.addSettingsWidget(Button.builder(
                 SingleOfferOwnerListPanel.ListMode.ACCESS_LIST.title(),

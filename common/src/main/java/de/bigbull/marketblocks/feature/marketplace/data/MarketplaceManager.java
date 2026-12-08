@@ -312,19 +312,26 @@ public final class MarketplaceManager {
                         updated.put(player.getUUID(), state.purchasedTodayForPlayer(player.getUUID()) + amount);
                         stateBuilder.purchasedTodayByPlayer(updated);
                     }
-                    stateBuilder.lastDailyResetDay(day);
+                    if (day > 0L) {
+                        stateBuilder.lastDailyResetDay(day);
+                    }
                 }
             }
 
             if (offer.pricing().enabled()) {
-                long currentTimeMs = System.currentTimeMillis();
-                double currentTemp = state.lastTemperatureUpdateGameTime() > 0L
+                long lastUpdate = state.lastTemperatureUpdateGameTime();
+                double currentTemp = (lastUpdate > 0L && gameTime > lastUpdate)
                         ? MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                                state.temperature(), offer.pricing().volatility(),
-                                state.lastTemperatureUpdateGameTime(), currentTimeMs)
+                                state.temperature(), lastUpdate, gameTime,
+                                MarketplaceConfig.getDaysToMin(offer.pricing().volatility()))
                         : state.temperature();
-                double heated = MarketplaceRuntimeMath.addPurchaseHeat(currentTemp, offer.pricing().volatility(), amount);
-                stateBuilder.temperature(heated).lastTemperatureUpdateGameTime(currentTimeMs);
+                double heated = MarketplaceRuntimeMath.addPurchaseHeat(
+                        currentTemp, amount, MarketplaceConfig.getTradesToMax(offer.pricing().volatility()));
+                double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
+                        offer.pricing(), heated, state.lockedMultiplier().orElse(null));
+                stateBuilder.temperature(heated)
+                        .lastTemperatureUpdateGameTime(gameTime)
+                        .lockedMultiplier(nextLocked);
             }
 
             stateBuilder.lifetimePurchases(state.lifetimePurchases() + amount);
@@ -608,6 +615,8 @@ public final class MarketplaceManager {
                 return false;
             }
             offer.setPricing(pricing);
+            offer.setRuntimeState(offer.runtimeState().toBuilder().lockedMultiplier(null).build());
+            applyRuntimeUpkeep(offer, currentGameTime(), currentDay());
             markDirty();
             return true;
         }
@@ -1147,7 +1156,11 @@ public final class MarketplaceManager {
     }
 
     private long currentDay() {
-        return System.currentTimeMillis() / 86400000L;
+        MinecraftServer currentServer = this.server;
+        if (currentServer == null) {
+            return 0L;
+        }
+        return MarketplaceRuntimeMath.computeMinecraftDay(currentServer.overworld().getDayTime());
     }
 
     private void resetRuntimeUpkeepMarkers() {
@@ -1213,7 +1226,7 @@ public final class MarketplaceManager {
         MarketplaceOfferRuntimeState.Builder b = state.toBuilder();
 
         if (!limit.isUnlimited() && limit.dailyLimit().isPresent()) {
-            if (state.lastDailyResetDay() != day) {
+            if (day > 0L && state.lastDailyResetDay() != day) {
                 b.purchasedTodayGlobal(0)
                         .purchasedTodayByPlayer(Collections.emptyMap())
                         .lastDailyResetDay(day);
@@ -1256,21 +1269,27 @@ public final class MarketplaceManager {
         }
 
         if (offer.pricing().enabled()) {
-            long currentTimeMs = System.currentTimeMillis();
-            if (state.lastTemperatureUpdateGameTime() <= 0L) {
-                b.lastTemperatureUpdateGameTime(currentTimeMs);
+            double effectiveTemp = state.temperature();
+            if (state.lastTemperatureUpdateGameTime() <= 0L || state.lastTemperatureUpdateGameTime() > gameTime) {
+                b.lastTemperatureUpdateGameTime(gameTime);
             } else {
                 double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
                         state.temperature(),
-                        offer.pricing().volatility(),
                         state.lastTemperatureUpdateGameTime(),
-                        currentTimeMs);
+                        gameTime,
+                        MarketplaceConfig.getDaysToMin(offer.pricing().volatility()));
                 // Only commit meaningful temperature decay to avoid rewriting state and syncing viewers every second.
                 boolean meaningfulDecay = Math.abs(decayedTemp - state.temperature()) >= MIN_DECAY_DELTA
                         || (decayedTemp == MarketplaceRuntimeMath.MIN_TEMPERATURE && state.temperature() > MarketplaceRuntimeMath.MIN_TEMPERATURE);
                 if (meaningfulDecay) {
-                    b.temperature(decayedTemp).lastTemperatureUpdateGameTime(currentTimeMs);
+                    b.temperature(decayedTemp).lastTemperatureUpdateGameTime(gameTime);
+                    effectiveTemp = decayedTemp;
                 }
+            }
+            double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
+                    offer.pricing(), effectiveTemp, state.lockedMultiplier().orElse(null));
+            if (state.lockedMultiplier().isEmpty() || Math.abs(nextLocked - state.lockedMultiplier().get()) >= 1e-6d) {
+                b.lockedMultiplier(nextLocked);
             }
         } else {
             if (Double.compare(state.temperature(), 0.0) != 0) {
@@ -1278,6 +1297,9 @@ public final class MarketplaceManager {
             }
             if (state.lastTemperatureUpdateGameTime() != 0L) {
                 b.lastTemperatureUpdateGameTime(0L);
+            }
+            if (state.lockedMultiplier().isPresent()) {
+                b.lockedMultiplier(null);
             }
         }
 
