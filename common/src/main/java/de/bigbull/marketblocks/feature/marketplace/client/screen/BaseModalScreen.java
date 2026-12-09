@@ -54,11 +54,12 @@ public abstract class BaseModalScreen extends Screen {
     }
 
     @Override
-    protected void renderBlurredBackground(GuiGraphics guiGraphics) {
-    }
-
-    @Override
     public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+        if (this.parent != null) {
+            this.parent.renderBackground(guiGraphics, BACKGROUND_MOUSE_OFFSCREEN, BACKGROUND_MOUSE_OFFSCREEN, partialTick);
+        } else {
+            this.renderTransparentBackground(guiGraphics);
+        }
     }
 
     @Override
@@ -91,8 +92,6 @@ public abstract class BaseModalScreen extends Screen {
             marketplaceScreen.renderModalBackdrop(guiGraphics, partialTick);
         } else if (this.parent != null) {
             this.parent.render(guiGraphics, BACKGROUND_MOUSE_OFFSCREEN, BACKGROUND_MOUSE_OFFSCREEN, partialTick);
-        } else {
-            this.renderTransparentBackground(guiGraphics);
         }
     }
 
