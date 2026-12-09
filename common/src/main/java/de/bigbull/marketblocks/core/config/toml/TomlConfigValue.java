@@ -8,7 +8,7 @@ public abstract class TomlConfigValue<T> implements Supplier<T> {
     private final String category;
     private final T defaultValue;
     private final List<String> comments;
-    protected T value;
+    protected volatile T value;
 
     public TomlConfigValue(String key, String category, T defaultValue, List<String> comments) {
         this.key = key;
@@ -26,6 +26,10 @@ public abstract class TomlConfigValue<T> implements Supplier<T> {
         return category;
     }
 
+    public String getFullKey() {
+        return category.isEmpty() ? key : category + "." + key;
+    }
+
     public T getDefaultValue() {
         return defaultValue;
     }
@@ -39,8 +43,8 @@ public abstract class TomlConfigValue<T> implements Supplier<T> {
         return value;
     }
 
-    public void set(T value) {
-        this.value = value;
+    void resetToDefault() {
+        this.value = defaultValue;
     }
 
     public abstract String serialize();
@@ -60,7 +64,14 @@ public abstract class TomlConfigValue<T> implements Supplier<T> {
         @Override
         public void deserialize(String raw) {
             if (raw != null) {
-                value = Boolean.parseBoolean(raw.trim());
+                String trimmed = raw.trim();
+                if ("true".equalsIgnoreCase(trimmed)) {
+                    value = true;
+                } else if ("false".equalsIgnoreCase(trimmed)) {
+                    value = false;
+                } else {
+                    value = getDefaultValue();
+                }
             }
         }
     }
@@ -129,32 +140,9 @@ public abstract class TomlConfigValue<T> implements Supplier<T> {
             if (raw != null) {
                 try {
                     double parsed = Double.parseDouble(raw.trim());
-                    value = Math.max(min, Math.min(max, parsed));
+                    value = Double.isFinite(parsed) ? Math.max(min, Math.min(max, parsed)) : getDefaultValue();
                 } catch (NumberFormatException ignored) {
                     value = getDefaultValue();
-                }
-            }
-        }
-    }
-
-    public static class StringValue extends TomlConfigValue<String> {
-        public StringValue(String key, String category, String defaultValue, List<String> comments) {
-            super(key, category, defaultValue, comments);
-        }
-
-        @Override
-        public String serialize() {
-            return "\"" + (value != null ? value.replace("\"", "\\\"") : "") + "\"";
-        }
-
-        @Override
-        public void deserialize(String raw) {
-            if (raw != null) {
-                String trimmed = raw.trim();
-                if (trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length() >= 2) {
-                    value = trimmed.substring(1, trimmed.length() - 1).replace("\\\"", "\"");
-                } else {
-                    value = trimmed;
                 }
             }
         }
@@ -163,10 +151,13 @@ public abstract class TomlConfigValue<T> implements Supplier<T> {
     public static class EnumValue<E extends Enum<E>> extends TomlConfigValue<E> {
         private final Class<E> enumClass;
 
-        @SuppressWarnings("unchecked")
         public EnumValue(String key, String category, E defaultValue, List<String> comments) {
             super(key, category, defaultValue, comments);
-            this.enumClass = (Class<E>) defaultValue.getClass();
+            this.enumClass = defaultValue.getDeclaringClass();
+        }
+
+        public E[] getAllowedValues() {
+            return enumClass.getEnumConstants();
         }
 
         @Override

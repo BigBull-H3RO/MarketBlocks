@@ -8,6 +8,8 @@ import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
 import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.entity.player.Player;
 
@@ -16,7 +18,7 @@ import java.util.function.BiConsumer;
 public class FabricNetwork {
 
     private static <T extends CustomPacketPayload> void registerServer(CustomPacketPayload.Type<T> type,
-                                                                       net.minecraft.network.codec.StreamCodec<? super net.minecraft.network.RegistryFriendlyByteBuf, T> codec,
+                                                                       StreamCodec<? super RegistryFriendlyByteBuf, T> codec,
                                                                        BiConsumer<T, PacketContext> handler) {
         PayloadTypeRegistry.serverboundPlay().register(type, codec);
         ServerPlayNetworking.registerGlobalReceiver(type, (payload, context) -> {
@@ -36,20 +38,19 @@ public class FabricNetwork {
     }
 
     private static <T extends CustomPacketPayload> void registerClient(CustomPacketPayload.Type<T> type,
-                                                                       net.minecraft.network.codec.StreamCodec<? super net.minecraft.network.RegistryFriendlyByteBuf, T> codec) {
+                                                                       StreamCodec<? super RegistryFriendlyByteBuf, T> codec) {
         PayloadTypeRegistry.clientboundPlay().register(type, codec);
     }
 
     public static void init() {
-        // Server packets
         registerServer(CreateOfferPacket.TYPE, CreateOfferPacket.CODEC, CreateOfferPacket::handle);
         registerServer(DeleteOfferPacket.TYPE, DeleteOfferPacket.CODEC, DeleteOfferPacket::handle);
         registerServer(SwitchTabPacket.TYPE, SwitchTabPacket.CODEC, SwitchTabPacket::handle);
         registerServer(AutoFillPaymentPacket.TYPE, AutoFillPaymentPacket.CODEC, AutoFillPaymentPacket::handle);
-        registerServer(UpdateRedstoneSettingPacket.TYPE, UpdateRedstoneSettingPacket.CODEC, UpdateRedstoneSettingPacket::handle);
         registerServer(UpdateSettingsPacket.TYPE, UpdateSettingsPacket.CODEC, UpdateSettingsPacket::handle);
-        registerServer(ToggleAdminShopModePacket.TYPE, ToggleAdminShopModePacket.CODEC, ToggleAdminShopModePacket::handle);
         registerServer(ClearTransactionLogPacket.TYPE, ClearTransactionLogPacket.CODEC, ClearTransactionLogPacket::handle);
+        registerServer(UpdateShopLimitsPacket.TYPE, UpdateShopLimitsPacket.CODEC, UpdateShopLimitsPacket::handle);
+        registerServer(UpdateShopPricingPacket.TYPE, UpdateShopPricingPacket.CODEC, UpdateShopPricingPacket::handle);
 
         registerServer(MarketplaceOpenRequestPacket.TYPE, MarketplaceOpenRequestPacket.CODEC, MarketplaceOpenRequestPacket::handle);
         registerServer(MarketplaceToggleEditModePacket.TYPE, MarketplaceToggleEditModePacket.CODEC, MarketplaceToggleEditModePacket::handle);
@@ -68,7 +69,6 @@ public class FabricNetwork {
 
         registerServer(TeleportRequestPacket.TYPE, TeleportRequestPacket.CODEC, TeleportRequestPacket::handle);
 
-        // Client packets
         registerClient(OfferStatusPacket.TYPE, OfferStatusPacket.CODEC);
         registerClient(TransactionLogSyncPacket.TYPE, TransactionLogSyncPacket.CODEC);
         registerClient(MarketplaceSyncPacket.TYPE, MarketplaceSyncPacket.CODEC);

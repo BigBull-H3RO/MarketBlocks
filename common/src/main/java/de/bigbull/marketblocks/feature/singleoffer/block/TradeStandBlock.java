@@ -39,9 +39,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Represents the trade stand shop block variant.
- * Supports a togglable "showcase" mode which places an invisible secondary
- * block on top for interaction logic.
+ * Trade stand shop block variant with an optional glass showcase.
  */
 public class TradeStandBlock extends BaseShopBlock {
     public static final MapCodec<TradeStandBlock> CODEC = simpleCodec(TradeStandBlock::new);
@@ -59,18 +57,10 @@ public class TradeStandBlock extends BaseShopBlock {
     }
 
     @Override
-    public ShopBlockConfig getShopConfig() {
-        return ShopBlockConfig.TRADE_STAND_SHAPE;
-    }
-
-    @Override
     public ShopRenderConfig getRenderConfig(BlockState state) {
         return ShopRenderConfig.TRADE_STAND;
     }
 
-    /**
-     * Checks whether the given BlockState is this shop and has a showcase.
-     */
     public static boolean hasShowcase(BlockState state) {
         return state.is(RegistriesInit.TRADE_STAND_BLOCK.get()) && state.getValue(HAS_SHOWCASE);
     }
@@ -118,19 +108,16 @@ public class TradeStandBlock extends BaseShopBlock {
 
     public static boolean canPlayerModifyShowcase(Level level, BlockPos pos, Player player) {
         BlockEntity be = level.getBlockEntity(pos);
-        if (be instanceof SingleOfferShopBlockEntity shop && shop.getOwnerId() != null) {
-            return shop.isOwner(player);
+        if (be instanceof SingleOfferShopBlockEntity shop) {
+            if (shop.isAdminShopEnabled() || shop.getOwnerId() != null) {
+                return shop.isOwner(player);
+            }
         }
         return true;
     }
 
-    /**
-     * Checks whether the hit result on this base block specifically struck the showcase
-     * (box from 1/16 to 15/16 in X/Z and 11/16 to 16/16 in Y), rather than the 1-pixel
-     * counter margin or front/side table surface.
-     */
     public static boolean isHitOnShowcase(BlockPos pos, BlockHitResult hitResult) {
-        // If the hit face is UP, it's hitting the counter tabletop (Y=11/16) that surrounds the showcase
+        // UP face hits the surrounding 1px counter tabletop at Y=11/16, not the showcase
         if (hitResult.getDirection() == Direction.UP) {
             return false;
         }
@@ -156,7 +143,6 @@ public class TradeStandBlock extends BaseShopBlock {
             InteractionHand hand, BlockHitResult hitResult) {
         boolean hasShowcase = state.getValue(HAS_SHOWCASE);
 
-        // 1. Holding Glass and clicking top face of counter without showcase places the showcase (no shift needed)
         if (stack.is(Items.GLASS) && hitResult.getDirection() == Direction.UP && !hasShowcase) {
             if (canPlayerModifyShowcase(level, pos, player)) {
                 InteractionResult res = tryEnableShowcase(level, pos, state, player, stack);
@@ -164,13 +150,10 @@ public class TradeStandBlock extends BaseShopBlock {
                     return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
                 }
             }
-            // If the player is not an owner/co-owner, do NOT return FAIL.
-            // Delegate to super.useItemOn so it opens the shop GUI normally without placing a glass block in the world.
+            // Fall through to open the shop GUI instead of placing a glass block in the world
             return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
         }
 
-        // 2. Clicking the showcase with an axe knocks it down (no shift needed).
-        // The showcase extends from Y = 11/16 to 16/16 and X/Z = 1/16 to 15/16 in this base block.
         if (stack.getItem() instanceof net.minecraft.world.item.AxeItem && hasShowcase
                 && isHitOnShowcase(pos, hitResult)) {
             if (canPlayerModifyShowcase(level, pos, player)) {
@@ -179,14 +162,11 @@ public class TradeStandBlock extends BaseShopBlock {
                     return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
                 }
             }
-            // If the player is not authorized to knock down the showcase, let them open the shop GUI normally with their axe
             return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
         }
 
-        // 3. Side/front clicks, clicks on the counter (including surrounding 1-pixel margin), or other items open the shop menu normally
         return super.useItemOn(stack, state, level, pos, player, hand, hitResult);
     }
-
 
     public static InteractionResult tryEnableShowcase(Level level, BlockPos pos, BlockState state, Player player,
             ItemStack stack) {
@@ -204,8 +184,7 @@ public class TradeStandBlock extends BaseShopBlock {
         }
 
         if (!level.isClientSide()) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof SingleOfferShopBlockEntity shop && shop.getOwnerId() != null && !shop.isOwner(player)) {
+            if (!canPlayerModifyShowcase(level, pos, player)) {
                 return InteractionResult.FAIL;
             }
 
@@ -228,8 +207,7 @@ public class TradeStandBlock extends BaseShopBlock {
         }
 
         if (!level.isClientSide()) {
-            BlockEntity be = level.getBlockEntity(pos);
-            if (be instanceof SingleOfferShopBlockEntity shop && shop.getOwnerId() != null && !shop.isOwner(player)) {
+            if (!canPlayerModifyShowcase(level, pos, player)) {
                 return InteractionResult.FAIL;
             }
 
@@ -260,6 +238,8 @@ public class TradeStandBlock extends BaseShopBlock {
         return glassItem;
     }
 
+    public static final int MIRROR_BREAKER_ID_OFFSET = 500000;
+
     @Override
     public void onPlace(BlockState state, Level level, BlockPos pos, BlockState oldState, boolean movedByPiston) {
         super.onPlace(state, level, pos, oldState, movedByPiston);
@@ -274,7 +254,7 @@ public class TradeStandBlock extends BaseShopBlock {
         if (level.getBlockState(topPos).is(RegistriesInit.TRADE_STAND_BLOCK_TOP.get())) {
             level.setBlock(topPos, Blocks.AIR.defaultBlockState(), 3);
             level.destroyBlockProgress(0, topPos, -1);
-            level.destroyBlockProgress(500000, topPos, -1);
+            level.destroyBlockProgress(MIRROR_BREAKER_ID_OFFSET, topPos, -1);
         }
         super.affectNeighborsAfterRemoval(state, level, pos, movedByPiston);
     }
@@ -300,7 +280,7 @@ public class TradeStandBlock extends BaseShopBlock {
             if (topState.canBeReplaced()) {
                 level.setBlock(topPos, topBlock.defaultBlockState(), 3);
                 level.destroyBlockProgress(0, topPos, -1);
-                level.destroyBlockProgress(500000, topPos, -1);
+                level.destroyBlockProgress(MIRROR_BREAKER_ID_OFFSET, topPos, -1);
             }
         }
     }

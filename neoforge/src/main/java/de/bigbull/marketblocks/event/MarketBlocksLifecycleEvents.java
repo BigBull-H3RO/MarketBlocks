@@ -1,14 +1,15 @@
 package de.bigbull.marketblocks.event;
 
 import de.bigbull.marketblocks.Constants;
-
 import de.bigbull.marketblocks.core.data.MarketplaceLinkSavedData;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.notification.PendingNotificationsSavedData;
 import de.bigbull.marketblocks.feature.trader.ShopBuyerSpawner;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
+import de.bigbull.marketblocks.feature.trader.network.TeleportRequestPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -17,13 +18,13 @@ import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.Set;
 
 /**
- * Handles server lifecycle events like start, stop, tick, player login, and
- * data reloads.
+ * Handles server lifecycle, tick, reload, and login sync events on NeoForge.
  */
 @EventBusSubscriber(modid = Constants.MOD_ID)
 public final class MarketBlocksLifecycleEvents {
@@ -41,6 +42,8 @@ public final class MarketBlocksLifecycleEvents {
     public static void handleServerStop(ServerStoppingEvent event) {
         MarketplaceManager.get().shutdown();
         ShopBuyerSpawner.clearAll();
+        TraderEconomyManager.get().clearCache();
+        TeleportRequestPacket.clearCooldowns();
     }
 
     @SubscribeEvent
@@ -48,7 +51,7 @@ public final class MarketBlocksLifecycleEvents {
         event.addListener(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "trader_economy"),
                 (sharedState, backgroundExecutor, barrier,
                 gameExecutor) -> barrier.wait(null).thenRunAsync(() -> {
-                    MarketplaceManager.get().reload();
+                    MarketplaceManager.get().onDatapackReload();
                     TraderEconomyManager.get().load();
                 }, gameExecutor));
     }
@@ -59,9 +62,9 @@ public final class MarketBlocksLifecycleEvents {
     }
 
     @SubscribeEvent
-    public static void handleLevelTick(net.neoforged.neoforge.event.tick.LevelTickEvent.Post event) {
-        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-            de.bigbull.marketblocks.feature.trader.ShopBuyerSpawner.tick(serverLevel);
+    public static void handleLevelTick(LevelTickEvent.Post event) {
+        if (event.getLevel() instanceof ServerLevel serverLevel) {
+            ShopBuyerSpawner.tick(serverLevel);
         }
     }
 

@@ -55,15 +55,14 @@ public class NeoForgeNetwork {
     public static void register(RegisterPayloadHandlersEvent event) {
         final PayloadRegistrar registrar = event.registrar(Constants.MOD_ID).versioned(PROTOCOL_VERSION);
 
-        // Server packets (client -> server)
         registerServerPacket(registrar, CreateOfferPacket.TYPE, CreateOfferPacket.CODEC, CreateOfferPacket::handle);
         registerServerPacket(registrar, DeleteOfferPacket.TYPE, DeleteOfferPacket.CODEC, DeleteOfferPacket::handle);
         registerServerPacket(registrar, SwitchTabPacket.TYPE, SwitchTabPacket.CODEC, SwitchTabPacket::handle);
         registerServerPacket(registrar, AutoFillPaymentPacket.TYPE, AutoFillPaymentPacket.CODEC, AutoFillPaymentPacket::handle);
-        registerServerPacket(registrar, UpdateRedstoneSettingPacket.TYPE, UpdateRedstoneSettingPacket.CODEC, UpdateRedstoneSettingPacket::handle);
         registerServerPacket(registrar, UpdateSettingsPacket.TYPE, UpdateSettingsPacket.CODEC, UpdateSettingsPacket::handle);
-        registerServerPacket(registrar, ToggleAdminShopModePacket.TYPE, ToggleAdminShopModePacket.CODEC, ToggleAdminShopModePacket::handle);
         registerServerPacket(registrar, ClearTransactionLogPacket.TYPE, ClearTransactionLogPacket.CODEC, ClearTransactionLogPacket::handle);
+        registerServerPacket(registrar, UpdateShopLimitsPacket.TYPE, UpdateShopLimitsPacket.CODEC, UpdateShopLimitsPacket::handle);
+        registerServerPacket(registrar, UpdateShopPricingPacket.TYPE, UpdateShopPricingPacket.CODEC, UpdateShopPricingPacket::handle);
 
         registerServerPacket(registrar, MarketplaceOpenRequestPacket.TYPE, MarketplaceOpenRequestPacket.CODEC, MarketplaceOpenRequestPacket::handle);
         registerServerPacket(registrar, MarketplaceToggleEditModePacket.TYPE, MarketplaceToggleEditModePacket.CODEC, MarketplaceToggleEditModePacket::handle);
@@ -82,7 +81,6 @@ public class NeoForgeNetwork {
 
         registerServerPacket(registrar, TeleportRequestPacket.TYPE, TeleportRequestPacket.CODEC, TeleportRequestPacket::handle);
 
-        // Client packets (server -> client)
         registerClientPacket(registrar, OfferStatusPacket.TYPE, OfferStatusPacket.CODEC, OfferStatusPacket::handle);
         registerClientPacket(registrar, TransactionLogSyncPacket.TYPE, TransactionLogSyncPacket.CODEC, TransactionLogSyncPacket::handle);
         registerClientPacket(registrar, MarketplaceSyncPacket.TYPE, MarketplaceSyncPacket.CODEC, MarketplaceSyncPacket::handle);

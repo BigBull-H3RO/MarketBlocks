@@ -1,6 +1,6 @@
-# SingleOfferShop: Player Shops Guide
+# Player Shops Guide
 
-The **SingleOfferShop** is a player-owned trading block that showcases and sells one specific item offer with built-in grief protection, automated stock tracking, and customer access control.
+A **Player Shop** (Trade Stand or Market Crate) is a player-owned trading block that showcases and sells an item offer with built-in grief protection, automated stock tracking, and customer access control.
 
 ![Player Shops Overview](https://raw.githubusercontent.com/BigBull-H3RO/MarketBlocks/main/docs/assets/screenshots/player_shops.png)
 
@@ -95,5 +95,5 @@ Every trade is recorded in the shop's **Log** tab:
 ## ⚙️ Advanced Customization
 
 Ready to customize your shop with animated clerks, floating items, or hopper automation?  
-➡️ Check out the [SingleOfferShop Settings Guide](SingleOfferShop-Settings)!
+➡️ Check out the [Player Shop Settings Guide](SingleOfferShop-Settings)!
 

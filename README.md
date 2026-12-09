@@ -100,7 +100,7 @@ MarketBlocks integrates smoothly with popular modpack staples out of the box:
 | --- | --- | --- |
 | `/marketblocks marketplace` | `/mb marketplace` | Opens the central Marketplace GUI (Default Keybind: **`K`** / **`O`** in 1.21.x). |
 | `/marketblocks search <item> [page]` | `/mb search <item>` | Finds player shops and market offers with **[Waypoint]** and **[TP]** buttons. |
-| `/marketblocks stats` | `/mb stats` | Displays top 10 SingleOfferShops and top 10 Marketplace offers by sales. |
+| `/marketblocks stats` | `/mb stats` | Displays top 10 Player Shops and top 10 Marketplace offers by sales. |
 
 > 🔑 **Operator / Admin Commands**: Operators have access to extensive management commands (`/mb admin editmode`, `/mb admin marketplace link`, `/mb admin sale`, `/mb admin reload`, etc.). For the complete permission and command reference, visit the **[Commands & Permissions Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki/Commands-and-Permissions)**.
 
@@ -129,10 +129,10 @@ All configuration files are organized cleanly in `config/marketblocks/`:
 
 ## **⚖️ License**
 
-MarketBlocks utilizes a dual licensing model:
+MarketBlocks utilizes a dual licensing model documented in [`LICENSE`](LICENSE):
 
-- **Source Code**: The mod source code is licensed under the **MIT License**. See [`LICENSE`](LICENSE).
-- **Assets**: All textures, 3D models, and branding assets are **All Rights Reserved** by BigBull-H3RO. See [`LICENSE_ASSETS`](LICENSE_ASSETS).
+- **Assets**: All textures, 3D models, and branding assets are **All Rights Reserved** by BigBull-H3RO.
+- **Source Code**: The mod source code is licensed under the **MIT License**.
 
 ---
 

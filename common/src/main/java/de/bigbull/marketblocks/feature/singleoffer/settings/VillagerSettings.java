@@ -108,9 +108,6 @@ public record VillagerSettings(
         return sanitized;
     }
 
-    /**
-     * Mutable draft for the Villager settings tab in the GUI.
-     */
     public static final class Draft {
         private boolean npcEnabled;
         private String npcName;
@@ -134,14 +131,12 @@ public record VillagerSettings(
         }
 
         public boolean npcEnabled() { return npcEnabled; }
-        public Draft setNpcEnabled(boolean v) { this.npcEnabled = v; return this; }
         public Draft toggleNpcEnabled() { this.npcEnabled = !this.npcEnabled; return this; }
 
         public String npcName() { return npcName; }
         public Draft setNpcName(String name) { this.npcName = sanitizeNpcName(name); return this; }
 
         public VillagerVisualProfession profession() { return profession; }
-        public Draft setProfession(VillagerVisualProfession p) { this.profession = p == null ? VillagerVisualProfession.NONE : p; return this; }
         public Draft cycleProfession() {
             this.profession = (this.profession == null ? VillagerVisualProfession.NONE : this.profession).next();
             return this;

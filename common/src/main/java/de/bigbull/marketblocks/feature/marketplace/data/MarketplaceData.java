@@ -21,7 +21,10 @@ public final class MarketplaceData {
 
     public MarketplaceData(List<MarketplacePage> pages) {
         List<MarketplacePage> pageList = pages == null ? Collections.emptyList() : pages;
-        this.pages = new ArrayList<>(pageList.stream().map(MarketplacePage::copy).collect(Collectors.toList()));
+        this.pages = pageList.stream()
+                .filter(Objects::nonNull)
+                .map(MarketplacePage::copy)
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     public static MarketplaceData empty() {
@@ -29,7 +32,7 @@ public final class MarketplaceData {
     }
 
     public List<MarketplacePage> pages() {
-        return pages.stream().map(MarketplacePage::copy).collect(Collectors.toUnmodifiableList());
+        return pages.stream().map(MarketplacePage::copy).toList();
     }
 
     List<MarketplacePage> internalPages() {

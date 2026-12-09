@@ -1,4 +1,4 @@
-# SingleOfferShop: Examples & Common Setups
+# Player Shops: Examples & Common Setups
 
 Here are practical, step-by-step setup guides for the most common trading configurations in MarketBlocks.
 

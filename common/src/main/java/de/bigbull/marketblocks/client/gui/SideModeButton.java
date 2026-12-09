@@ -2,10 +2,13 @@ package de.bigbull.marketblocks.client.gui;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.singleoffer.SideMode;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -13,8 +16,7 @@ import net.minecraft.resources.Identifier;
 import java.util.function.Consumer;
 
 /**
- * A multi-state button used in the I/O configuration UI.
- * Toggles between Disabled, Input, and Output states for a specific block face.
+ * Button cycling a block face between Disabled, Input, and Output I/O modes.
  */
 public class SideModeButton extends Button {
     private static final Identifier BUTTON = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
@@ -29,54 +31,50 @@ public class SideModeButton extends Button {
             "sidemode/output_icon");
     public static final Identifier DISABLED_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
             "sidemode/disabled_icon");
+    private static final long PRESS_HIGHLIGHT_MS = 160L;
 
     private final Component sideName;
     private SideMode mode;
-    private final Consumer<SideMode> onModeChanged;
-    private boolean isPressing = false;
-    private int pressTicks = 0;
+    private final Consumer<SideMode> callback;
+    private long pressHighlightUntilMs;
+    private boolean isPressing;
 
-    public SideModeButton(int x, int y, int width, int height, Component sideName, SideMode initialMode, Consumer<SideMode> onModeChanged) {
+    public SideModeButton(int x, int y, int width, int height, Component sideName, SideMode initialMode,
+            Consumer<SideMode> callback) {
         super(x, y, width, height, Component.empty(), b -> {
         }, DEFAULT_NARRATION);
         this.sideName = sideName;
-        this.mode = initialMode;
-        this.onModeChanged = onModeChanged;
-        updateTooltip();
-    }
-
-    public SideModeButton(int x, int y, int width, int height, SideMode initialMode, Consumer<SideMode> onModeChanged) {
-        this(x, y, width, height, Component.empty(), initialMode, onModeChanged);
-    }
-
-    public SideMode getMode() {
-        return mode;
-    }
-
-    public void setMode(SideMode mode) {
-        this.mode = mode;
-        this.pressTicks = 0;
-        this.isPressing = false;
+        this.mode = initialMode != null ? initialMode : SideMode.DISABLED;
+        this.callback = callback;
         updateTooltip();
     }
 
     public void updateTooltip() {
-        if (!this.active) {
+        if (!this.active || sideName == null || sideName.getString().isEmpty()) {
             setTooltip(null);
+            setMessage(Component.empty());
             return;
         }
-        if (sideName != null && !sideName.getString().isEmpty()) {
-            setTooltip(net.minecraft.client.gui.components.Tooltip.create(
-                    Component.empty().append(sideName).append(": ").append(mode.getDisplayName())));
+        Component label = Component.empty().append(sideName).append(": ").append(mode.getDisplayName());
+        setMessage(label);
+        setTooltip(Tooltip.create(label));
+    }
+
+    private void cycleMode() {
+        this.mode = this.mode.next();
+        this.pressHighlightUntilMs = Util.getMillis() + PRESS_HIGHLIGHT_MS;
+        updateTooltip();
+        if (this.callback != null) {
+            this.callback.accept(this.mode);
         }
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 0 || event.button() == 1) {
-            isPressing = false;
+    public void onPress(InputWithModifiers input) {
+        if (!this.active || !this.visible) {
+            return;
         }
-        return super.mouseReleased(event);
+        cycleMode();
     }
 
     @Override
@@ -84,26 +82,20 @@ public class SideModeButton extends Button {
         if (!this.active || !this.visible) {
             return false;
         }
-
-        if (this.isMouseOver(event.x(), event.y())) {
+        if (event.button() == 0 && this.isMouseOver(event.x(), event.y())) {
+            this.isPressing = true;
             this.playDownSound(Minecraft.getInstance().getSoundManager());
-            isPressing = true;
-            pressTicks = 4;
+            return true;
+        }
+        return false;
+    }
 
-            if (event.button() == 0) { // Left click -> Next mode
-                mode = mode.next();
-                updateTooltip();
-                if (onModeChanged != null) {
-                    onModeChanged.accept(mode);
-                }
-                return true;
-            } else if (event.button() == 1) { // Right click -> Previous mode
-                mode = mode.previous();
-                updateTooltip();
-                if (onModeChanged != null) {
-                    onModeChanged.accept(mode);
-                }
-                return true;
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        if (this.isPressing && event.button() == 0) {
+            this.isPressing = false;
+            if (this.active && this.visible && this.isMouseOver(event.x(), event.y())) {
+                cycleMode();
             }
         }
         return false;
@@ -111,19 +103,16 @@ public class SideModeButton extends Button {
 
     @Override
     protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        boolean highlightActive = this.isPressing || Util.getMillis() < this.pressHighlightUntilMs;
         Identifier background;
         if (!this.active) {
             background = BUTTON;
-        } else if (isPressing || pressTicks > 0) {
+        } else if (highlightActive) {
             background = SELECTED;
-        } else if (isMouseOver(mouseX, mouseY)) {
+        } else if (isMouseOver(mouseX, mouseY) || isFocused()) {
             background = HIGHLIGHTED;
         } else {
             background = BUTTON;
-        }
-
-        if (!isPressing && pressTicks > 0) {
-            pressTicks--;
         }
 
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, background, getX(), getY(), getWidth(), getHeight());
@@ -136,6 +125,7 @@ public class SideModeButton extends Button {
 
         int iconX = getX() + (getWidth() - 16) / 2;
         int iconY = getY() + (getHeight() - 16) / 2;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, iconX, iconY, 16, 16);
+        int iconColor = this.active ? -1 : 0xB28C8C8C;
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, iconX, iconY, 16, 16, iconColor);
     }
 }

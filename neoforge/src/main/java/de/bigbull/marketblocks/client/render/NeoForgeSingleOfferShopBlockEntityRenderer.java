@@ -7,11 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.AABB;
 
 /**
- * NeoForge-specific BlockEntityRenderer extension that provides an expanded
- * render bounding box via IBlockEntityRendererExtension.
- *
- * This prevents NeoForge's frustum culling (ClientHooks.isBlockEntityRendererVisible)
- * from prematurely culling floating shop items or the visual NPC falling from Y=80.
+ * Expands the shop renderer bounding box to cover falling visual NPCs and floating items.
  */
 public class NeoForgeSingleOfferShopBlockEntityRenderer extends SingleOfferShopBlockEntityRenderer {
 
@@ -22,8 +18,6 @@ public class NeoForgeSingleOfferShopBlockEntityRenderer extends SingleOfferShopB
     @Override
     public AABB getRenderBoundingBox(SingleOfferShopBlockEntity blockEntity) {
         BlockPos pos = blockEntity.getBlockPos();
-        // Extends 16 blocks horizontally and up to 128 blocks into the sky
-        // to cover the entire drop trajectory of the visual NPC and floating items.
         return new AABB(
                 pos.getX() - 16, pos.getY() - 4,
                 pos.getZ() - 16,

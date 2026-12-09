@@ -47,7 +47,6 @@ public class ShopBuyerRenderer extends MobRenderer<ShopBuyerEntity, VillagerRend
 
     @Override
     public Identifier getTextureLocation(VillagerRenderState renderState) {
-        // Base texture is always the full Wandering Trader robe for all ranks
         return CITIZEN_TEXTURE;
     }
 
@@ -74,5 +73,10 @@ public class ShopBuyerRenderer extends MobRenderer<ShopBuyerEntity, VillagerRend
     @Override
     protected void scale(VillagerRenderState renderState, PoseStack poseStack) {
         poseStack.scale(0.9375F, 0.9375F, 0.9375F);
+    }
+
+    @Override
+    protected boolean shouldShowName(ShopBuyerEntity entity, double distanceToCameraSq) {
+        return super.shouldShowName(entity, distanceToCameraSq) && entity == this.entityRenderDispatcher.crosshairPickEntity;
     }
 }

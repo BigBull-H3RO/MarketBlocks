@@ -1,8 +1,7 @@
 package de.bigbull.marketblocks.feature.waypoint.client;
 
-import java.util.Locale;
-
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
 import de.bigbull.marketblocks.platform.Services;
 import net.minecraft.ChatFormatting;
@@ -10,34 +9,41 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 
-public class WaypointClientHandler {
+import java.util.Locale;
+
+/**
+ * Creates or prints client-side waypoints for JourneyMap, Xaero's maps, or chat fallback.
+ */
+public final class WaypointClientHandler {
+    private WaypointClientHandler() {
+    }
 
     public static void handle(CreateWaypointPacket packet, Player player) {
         String name = packet.name().replace("_", " ");
         BlockPos pos = new BlockPos(packet.x(), packet.y(), packet.z());
 
         boolean hasJourneyMap = Services.PLATFORM.isModLoaded("journeymap");
-        boolean hasXaero = Services.PLATFORM.isModLoaded("xaerominimap") || Services.PLATFORM.isModLoaded("xaeroworldmap");
-
+        boolean hasXaero = Config.ENABLE_XAEROS_COMPAT.get()
+                && (Services.PLATFORM.isModLoaded("xaerominimap") || Services.PLATFORM.isModLoaded("xaeroworldmap"));
         boolean handled = false;
 
-        if (hasJourneyMap) {
-            boolean created = JourneyMapCompat.createWaypoint(name, pos, packet.dim());
-            if (created) {
-                player.sendSystemMessage(
-                        Component.translatable("command.marketblocks.internal.waypoint.journeymap.success", name)
-                                .withStyle(ChatFormatting.GREEN));
-                handled = true;
-            }
+        if (hasJourneyMap && JourneyMapCompat.createWaypoint(name, pos, packet.dim())) {
+            player.sendSystemMessage(
+                    Component.translatable("command.marketblocks.internal.waypoint.journeymap.success", name)
+                            .withStyle(ChatFormatting.GREEN));
+            handled = true;
         }
 
         if (hasXaero) {
-            String cleanName = name.replace(":", "");
-            String label = cleanName.isEmpty() ? "S" : cleanName.substring(0, 1).toUpperCase();
-            String xaeroDim = packet.dim().replace("minecraft:", "Internal-") + "-waypoints";
+            String cleanName = name.replace(":", "").trim();
+            if (cleanName.isEmpty()) {
+                cleanName = "Shop";
+            }
+            String label = cleanName.substring(0, 1).toUpperCase(Locale.ROOT);
+            String xaeroDim = formatXaeroDimension(packet.dim());
             String xaeroWaypoint = String.format(Locale.US,
-                    "xaero_waypoint:%s:%s:%d:%d:%d:1:false:0:Internal-dim%s",
-                    name, label, packet.x(), packet.y(), packet.z(), xaeroDim);
+                    "xaero-waypoint:%s:%s:%d:%d:%d:1:false:0:%s",
+                    cleanName, label, packet.x(), packet.y(), packet.z(), xaeroDim);
 
             player.sendSystemMessage(
                     Component.translatable("command.marketblocks.internal.waypoint.xaero")
@@ -53,5 +59,14 @@ public class WaypointClientHandler {
                             name, packet.x(), packet.y(), packet.z(), packet.dim())
                             .withStyle(ChatFormatting.GOLD));
         }
+    }
+
+    private static String formatXaeroDimension(String dim) {
+        return switch (dim) {
+            case "minecraft:overworld" -> "Internal-overworld-waypoints";
+            case "minecraft:the_nether" -> "Internal-the-nether-waypoints";
+            case "minecraft:the_end" -> "Internal-the-end-waypoints";
+            default -> "Internal-dim%" + dim.replace(":", "$") + "-waypoints";
+        };
     }
 }
