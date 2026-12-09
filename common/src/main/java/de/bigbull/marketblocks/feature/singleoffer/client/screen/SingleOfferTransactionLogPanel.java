@@ -132,7 +132,7 @@ public class SingleOfferTransactionLogPanel {
             int lw = font.width(line);
             int textX = containerX + 1 + Math.max(0, (contentW - lw) / 2);
             int textY = startY + i * (lineHeight + lineSpacing);
-            graphics.drawString(font, line, textX, textY, 0x808080, false);
+            graphics.drawString(font, line, textX, textY, 0xFF808080, false);
         }
     }
 

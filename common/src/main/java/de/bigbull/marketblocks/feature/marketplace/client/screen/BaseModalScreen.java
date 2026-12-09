@@ -150,10 +150,10 @@ public abstract class BaseModalScreen extends Screen {
         int textWidth;
         if (this.font.width(comp) > maxWidth) {
             String truncated = this.font.plainSubstrByWidth(comp.getString(), Math.max(0, maxWidth - this.font.width("..."))) + "...";
-            guiGraphics.drawString(this.font, truncated, x, y, 0xCFCFCF, false);
+            guiGraphics.drawString(this.font, truncated, x, y, 0xFFCFCFCF, false);
             textWidth = this.font.width(truncated);
         } else {
-            guiGraphics.drawString(this.font, comp, x, y, 0xCFCFCF, false);
+            guiGraphics.drawString(this.font, comp, x, y, 0xFFCFCFCF, false);
             textWidth = this.font.width(comp);
         }
 
