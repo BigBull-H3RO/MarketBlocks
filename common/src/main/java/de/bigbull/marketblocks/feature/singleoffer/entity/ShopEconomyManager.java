@@ -1,11 +1,16 @@
 package de.bigbull.marketblocks.feature.singleoffer.entity;
 
+import de.bigbull.marketblocks.core.config.SingleOfferConfig;
+import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
+import de.bigbull.marketblocks.feature.marketplace.data.DailyResetMode;
 import de.bigbull.marketblocks.feature.marketplace.data.DemandPricing;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOfferRuntimeState;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
 import de.bigbull.marketblocks.feature.marketplace.data.Volatility;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import org.jetbrains.annotations.Nullable;
@@ -25,6 +30,8 @@ public class ShopEconomyManager {
     private static final String KEY_DAILY_LIMIT = "DailyLimit";
     private static final String KEY_STOCK_LIMIT = "StockLimit";
     private static final String KEY_RESTOCK_SECONDS = "RestockSeconds";
+    private static final String KEY_RESTOCK_AMOUNT = "RestockAmount";
+    private static final String KEY_RESTOCK_FULL = "RestockFull";
     private static final String KEY_GLOBAL_DAILY = "GlobalDailyLimit";
     private static final String KEY_PRICING = "DemandPricing";
     private static final String KEY_PRICING_ENABLED = "Enabled";
@@ -37,11 +44,17 @@ public class ShopEconomyManager {
     private static final String KEY_PURCHASED_GLOBAL = "PurchasedTodayGlobal";
     private static final String KEY_LAST_RESET_DAY = "LastDailyResetDay";
     private static final String KEY_LAST_RESTOCK_TIME = "LastRestockGameTime";
+    private static final String KEY_DEMAND_LEVEL = "DemandLevel";
+    private static final String KEY_LAST_DEMAND_GAME_TIME = "LastDemandUpdateGameTime";
     private static final String KEY_TEMPERATURE = "Temperature";
-    private static final String KEY_LAST_TEMP_TIME = "LastTempUpdateMs";
+    private static final String KEY_LAST_TEMP_GAME_TIME = "LastTempUpdateGameTime";
     private static final String KEY_LIFETIME_PURCHASES = "LifetimePurchases";
     private static final String KEY_PLAYER_PURCHASES = "PurchasedTodayByPlayer";
     private static final String KEY_SYNCED_DEMAND_MULT = "SyncedDemandMultiplier";
+    private static final String KEY_LOCKED_MULTIPLIER = "LockedMultiplier";
+    private static final String KEY_APPLIED_DAILY_RESET_SEQ = "AppliedDailyResetSeq";
+    private static final String KEY_APPLIED_STOCK_RESET_SEQ = "AppliedStockResetSeq";
+    private static final String KEY_APPLIED_PLAYER_RESET_SEQ = "AppliedPlayerResetSeq";
 
     private static final double MIN_DECAY_DELTA = 1e-4;
 
@@ -54,13 +67,26 @@ public class ShopEconomyManager {
     private double syncedDemandMultiplier = 1.0d;
     private long lastUpkeepGameTime = Long.MIN_VALUE;
     private long lastUpkeepDay = Long.MIN_VALUE;
+    private long appliedDailyResetSeq = 0L;
+    private long appliedStockResetSeq = 0L;
+    private long appliedPlayerDailyResetSeq = 0L;
 
     public ShopEconomyManager(SingleOfferShopBlockEntity shopEntity) {
         this.shopEntity = shopEntity;
     }
 
-    public static long currentDay() {
-        return System.currentTimeMillis() / 86400000L;
+    public static long currentDay(@Nullable Level level) {
+        if (SingleOfferConfig.DAILY_RESET_MODE.get() == DailyResetMode.REAL_DAY) {
+            return MarketplaceRuntimeMath.computeRealDay();
+        }
+        if (level == null) {
+            return 0L;
+        }
+        return MarketplaceRuntimeMath.computeMinecraftDay(level.getDayTime());
+    }
+
+    public long getLastDailyResetDay() {
+        return runtimeState.lastDailyResetDay();
     }
 
     public OfferLimit getOfferLimit() {
@@ -98,7 +124,7 @@ public class ShopEconomyManager {
         MarketplaceOfferRuntimeState.Builder builder = state.toBuilder();
 
         if (!offerLimit.isUnlimited() && offerLimit.dailyLimit().isPresent()) {
-            if (state.lastDailyResetDay() != day) {
+            if (day > 0L && state.lastDailyResetDay() != day) {
                 builder.purchasedTodayGlobal(0)
                         .purchasedTodayByPlayer(Collections.emptyMap())
                         .lastDailyResetDay(day);
@@ -123,7 +149,9 @@ public class ShopEconomyManager {
             if (offerLimit.restockSeconds().isPresent() && currentStock < maxStock) {
                 MarketplaceRuntimeMath.RestockResult restockResult = MarketplaceRuntimeMath.applyRestock(
                         currentStock, maxStock, state.lastRestockGameTime(), gameTime,
-                        offerLimit.restockSeconds().get());
+                        offerLimit.restockSeconds().get(),
+                        offerLimit.effectiveRestockAmount(),
+                        offerLimit.isRestockFull());
                 if (restockResult.changed()) {
                     builder.stockRemaining(restockResult.stockRemaining())
                             .lastRestockGameTime(restockResult.lastRestockGameTime());
@@ -139,26 +167,61 @@ public class ShopEconomyManager {
         }
 
         if (demandPricing.enabled()) {
-            long currentTimeMs = System.currentTimeMillis();
-            if (state.lastTemperatureUpdateGameTime() <= 0L) {
-                builder.lastTemperatureUpdateGameTime(currentTimeMs);
+            double effectiveDemand = state.demandLevel();
+            if (state.lastDemandUpdateGameTime() <= 0L || state.lastDemandUpdateGameTime() > gameTime) {
+                builder.lastDemandUpdateGameTime(gameTime);
             } else {
-                double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                        state.temperature(), demandPricing.volatility(),
-                        state.lastTemperatureUpdateGameTime(), currentTimeMs);
-                boolean meaningfulDecay = Math.abs(decayedTemp - state.temperature()) >= MIN_DECAY_DELTA
-                        || (decayedTemp == MarketplaceRuntimeMath.MIN_TEMPERATURE
-                                && state.temperature() > MarketplaceRuntimeMath.MIN_TEMPERATURE);
+                double decayedDemand = MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
+                        state.demandLevel(),
+                        state.lastDemandUpdateGameTime(),
+                        gameTime,
+                        SingleOfferConfig.getDaysToMin(demandPricing.volatility()));
+                boolean meaningfulDecay = Math.abs(decayedDemand - state.demandLevel()) >= MIN_DECAY_DELTA
+                        || (decayedDemand == MarketplaceRuntimeMath.MIN_DEMAND_LEVEL
+                                && state.demandLevel() > MarketplaceRuntimeMath.MIN_DEMAND_LEVEL);
                 if (meaningfulDecay) {
-                    builder.temperature(decayedTemp).lastTemperatureUpdateGameTime(currentTimeMs);
+                    builder.demandLevel(decayedDemand).lastDemandUpdateGameTime(gameTime);
+                    effectiveDemand = decayedDemand;
                 }
             }
+
+            if (state.temperature() > 0.0) {
+                if (state.lastTemperatureUpdateGameTime() <= 0L || state.lastTemperatureUpdateGameTime() > gameTime) {
+                    builder.lastTemperatureUpdateGameTime(gameTime);
+                } else {
+                    double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
+                            state.temperature(),
+                            state.lastTemperatureUpdateGameTime(),
+                            gameTime,
+                            SingleOfferConfig.getTemperatureCooldownSeconds());
+                    if (decayedTemp <= MarketplaceRuntimeMath.MIN_TEMPERATURE) {
+                        builder.temperature(0.0).lastTemperatureUpdateGameTime(0L);
+                    }
+                }
+            } else if (state.lastTemperatureUpdateGameTime() != 0L) {
+                builder.lastTemperatureUpdateGameTime(0L);
+            }
+
+            double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
+                    demandPricing, effectiveDemand, state.lockedMultiplier().orElse(null));
+            if (state.lockedMultiplier().isEmpty() || Math.abs(nextLocked - state.lockedMultiplier().get()) >= 1e-6d) {
+                builder.lockedMultiplier(nextLocked);
+            }
         } else {
+            if (Double.compare(state.demandLevel(), 0.0) != 0) {
+                builder.demandLevel(0.0);
+            }
+            if (state.lastDemandUpdateGameTime() != 0L) {
+                builder.lastDemandUpdateGameTime(0L);
+            }
             if (Double.compare(state.temperature(), 0.0) != 0) {
                 builder.temperature(0.0);
             }
             if (state.lastTemperatureUpdateGameTime() != 0L) {
                 builder.lastTemperatureUpdateGameTime(0L);
+            }
+            if (state.lockedMultiplier().isPresent()) {
+                builder.lockedMultiplier(null);
             }
         }
 
@@ -168,6 +231,14 @@ public class ShopEconomyManager {
             return true;
         }
         return false;
+    }
+
+    public double getSyncedDemandMultiplier() {
+        return syncedDemandMultiplier;
+    }
+
+    public void markDemandMultiplierSynced() {
+        this.syncedDemandMultiplier = getDemandMultiplier();
     }
 
     public double getDemandMultiplier() {
@@ -184,12 +255,15 @@ public class ShopEconomyManager {
         if (!demandPricing.enabled()) {
             return 1.0d;
         }
-        double currentTemp = runtimeState.lastTemperatureUpdateGameTime() > 0L
-                ? MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                        runtimeState.temperature(), demandPricing.volatility(),
-                        runtimeState.lastTemperatureUpdateGameTime(), System.currentTimeMillis())
-                : runtimeState.temperature();
-        return MarketplaceRuntimeMath.computeDemandMultiplier(demandPricing, currentTemp);
+        long gameTime = shopEntity.getLevel() != null ? shopEntity.getLevel().getGameTime() : 0L;
+        long lastUpdate = runtimeState.lastDemandUpdateGameTime();
+        double currentDemand = (lastUpdate > 0L && gameTime > lastUpdate)
+                ? MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
+                        runtimeState.demandLevel(), lastUpdate, gameTime,
+                        SingleOfferConfig.getDaysToMin(demandPricing.volatility()))
+                : runtimeState.demandLevel();
+        return MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
+                demandPricing, currentDemand, runtimeState.lockedMultiplier().orElse(null));
     }
 
     public double getEffectivePriceMultiplier() {
@@ -274,19 +348,42 @@ public class ShopEconomyManager {
                     updated.put(buyerId, state.purchasedTodayForPlayer(buyerId) + amount);
                     builder.purchasedTodayByPlayer(updated);
                 }
-                builder.lastDailyResetDay(day);
+                if (day > 0L) {
+                    builder.lastDailyResetDay(day);
+                }
             }
         }
 
         if (demandPricing.enabled()) {
-            long currentTimeMs = System.currentTimeMillis();
-            double currentTemp = state.lastTemperatureUpdateGameTime() > 0L
+            Volatility volatility = demandPricing.volatility();
+            long lastDemandUpdate = state.lastDemandUpdateGameTime();
+            double currentDemand = (lastDemandUpdate > 0L && gameTime > lastDemandUpdate)
+                    ? MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
+                            state.demandLevel(), lastDemandUpdate, gameTime,
+                            SingleOfferConfig.getDaysToMin(volatility))
+                    : state.demandLevel();
+
+            long lastTempUpdate = state.lastTemperatureUpdateGameTime();
+            double currentTemp = (lastTempUpdate > 0L && gameTime > lastTempUpdate)
                     ? MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                            state.temperature(), demandPricing.volatility(),
-                            state.lastTemperatureUpdateGameTime(), currentTimeMs)
+                            state.temperature(), lastTempUpdate, gameTime,
+                            SingleOfferConfig.getTemperatureCooldownSeconds())
                     : state.temperature();
-            double heated = MarketplaceRuntimeMath.addPurchaseHeat(currentTemp, demandPricing.volatility(), amount);
-            builder.temperature(heated).lastTemperatureUpdateGameTime(currentTimeMs);
+
+            MarketplaceRuntimeMath.PurchasePricingResult pricingResult = MarketplaceRuntimeMath.applyPurchasePricing(
+                    currentDemand,
+                    currentTemp,
+                    amount,
+                    SingleOfferConfig.getTradesToMax(volatility),
+                    SingleOfferConfig.getTemperatureTradesToMax(volatility),
+                    SingleOfferConfig.getTemperatureMaxBoost());
+            double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
+                    demandPricing, pricingResult.demandLevel(), state.lockedMultiplier().orElse(null));
+            builder.demandLevel(pricingResult.demandLevel())
+                    .lastDemandUpdateGameTime(gameTime)
+                    .temperature(pricingResult.temperature())
+                    .lastTemperatureUpdateGameTime(pricingResult.temperature() > 0.0 ? gameTime : 0L)
+                    .lockedMultiplier(nextLocked);
         }
 
         builder.lifetimePurchases(state.lifetimePurchases() + amount);
@@ -303,6 +400,7 @@ public class ShopEconomyManager {
 
     public void updatePricing(DemandPricing newPricing, long gameTime, long day) {
         this.demandPricing = newPricing != null ? newPricing : DemandPricing.disabled();
+        this.runtimeState = this.runtimeState.toBuilder().lockedMultiplier(null).build();
         applyRuntimeUpkeep(gameTime, day, true);
     }
 
@@ -313,6 +411,104 @@ public class ShopEconomyManager {
         this.lastUpkeepDay = Long.MIN_VALUE;
     }
 
+    public boolean resetDailyLimits(long dailySeq, long currentDay) {
+        boolean changed = false;
+        if (runtimeState.purchasedTodayGlobal() > 0 || !runtimeState.purchasedTodayByPlayer().isEmpty()) {
+            MarketplaceOfferRuntimeState.Builder builder = runtimeState.toBuilder()
+                    .purchasedTodayGlobal(0)
+                    .purchasedTodayByPlayer(Collections.emptyMap());
+            if (currentDay > 0L && !offerLimit.isUnlimited() && offerLimit.dailyLimit().isPresent()) {
+                builder.lastDailyResetDay(currentDay);
+            }
+            runtimeState = builder.build();
+            lastUpkeepGameTime = Long.MIN_VALUE;
+            lastUpkeepDay = Long.MIN_VALUE;
+            changed = true;
+        }
+        if (dailySeq > appliedDailyResetSeq) {
+            appliedDailyResetSeq = dailySeq;
+        }
+        if (dailySeq > appliedPlayerDailyResetSeq) {
+            appliedPlayerDailyResetSeq = dailySeq;
+        }
+        return changed;
+    }
+
+    public boolean resetDailyLimitsForPlayer(@Nullable UUID playerId, long playerSeq) {
+        boolean changed = false;
+        if (playerId != null && runtimeState.purchasedTodayForPlayer(playerId) > 0) {
+            runtimeState = runtimeState.withPurchasedTodayForPlayer(playerId, 0);
+            lastUpkeepGameTime = Long.MIN_VALUE;
+            lastUpkeepDay = Long.MIN_VALUE;
+            changed = true;
+        }
+        if (playerSeq > appliedPlayerDailyResetSeq) {
+            appliedPlayerDailyResetSeq = playerSeq;
+        }
+        return changed;
+    }
+
+    public boolean resetStockLimits(long stockSeq) {
+        boolean changed = false;
+        if (!offerLimit.isUnlimited() && offerLimit.stockLimit().isPresent()) {
+            int maxStock = offerLimit.stockLimit().get();
+            if (runtimeState.stockRemaining().isEmpty()
+                    || runtimeState.stockRemaining().get() != maxStock
+                    || runtimeState.lastRestockGameTime() != 0L) {
+                runtimeState = runtimeState.toBuilder()
+                        .stockRemaining(maxStock)
+                        .lastRestockGameTime(0L)
+                        .build();
+                lastUpkeepGameTime = Long.MIN_VALUE;
+                lastUpkeepDay = Long.MIN_VALUE;
+                changed = true;
+            }
+        }
+        if (stockSeq > appliedStockResetSeq) {
+            appliedStockResetSeq = stockSeq;
+        }
+        return changed;
+    }
+
+    public boolean applyPendingResets(ShopDirectorySavedData directory, long currentDay, GlobalPos pos) {
+        boolean stateChanged = false;
+        boolean seqChanged = false;
+
+        long dailySeq = directory.getEffectiveDailyResetSeq(pos);
+        if (appliedDailyResetSeq < dailySeq) {
+            stateChanged |= resetDailyLimits(dailySeq, currentDay);
+            seqChanged = true;
+        }
+
+        long maxPlayerSeq = appliedPlayerDailyResetSeq;
+        for (Map.Entry<UUID, Long> entry : directory.getPlayerDailyResetSeq().entrySet()) {
+            long seq = entry.getValue();
+            if (seq > appliedPlayerDailyResetSeq) {
+                if (runtimeState.purchasedTodayForPlayer(entry.getKey()) > 0) {
+                    runtimeState = runtimeState.withPurchasedTodayForPlayer(entry.getKey(), 0);
+                    lastUpkeepGameTime = Long.MIN_VALUE;
+                    lastUpkeepDay = Long.MIN_VALUE;
+                    stateChanged = true;
+                }
+                if (seq > maxPlayerSeq) {
+                    maxPlayerSeq = seq;
+                }
+            }
+        }
+        if (maxPlayerSeq > appliedPlayerDailyResetSeq) {
+            appliedPlayerDailyResetSeq = maxPlayerSeq;
+            seqChanged = true;
+        }
+
+        long stockSeq = directory.getEffectiveStockResetSeq(pos);
+        if (appliedStockResetSeq < stockSeq) {
+            stateChanged |= resetStockLimits(stockSeq);
+            seqChanged = true;
+        }
+
+        return stateChanged || seqChanged;
+    }
+
     public static OfferLimit sanitizeOfferLimit(@Nullable OfferLimit limit) {
         if (limit == null || limit.isUnlimited()) {
             return OfferLimit.unlimited();
@@ -321,7 +517,8 @@ public class ShopEconomyManager {
             return OfferLimit.unlimited();
         }
         return new OfferLimit(false, limit.dailyLimit().orElse(null), limit.stockLimit().orElse(null),
-                limit.restockSeconds().orElse(null));
+                limit.restockSeconds().orElse(null), null,
+                limit.restockAmount().orElse(null), limit.restockFull().orElse(null));
     }
 
     private boolean isDefaultConfigAndState() {
@@ -360,9 +557,21 @@ public class ShopEconomyManager {
         runtimeTag.putInt(KEY_PURCHASED_GLOBAL, runtimeState.purchasedTodayGlobal());
         runtimeTag.putLong(KEY_LAST_RESET_DAY, runtimeState.lastDailyResetDay());
         runtimeTag.putLong(KEY_LAST_RESTOCK_TIME, runtimeState.lastRestockGameTime());
+        runtimeTag.putDouble(KEY_DEMAND_LEVEL, runtimeState.demandLevel());
+        runtimeTag.putLong(KEY_LAST_DEMAND_GAME_TIME, runtimeState.lastDemandUpdateGameTime());
         runtimeTag.putDouble(KEY_TEMPERATURE, runtimeState.temperature());
-        runtimeTag.putLong(KEY_LAST_TEMP_TIME, runtimeState.lastTemperatureUpdateGameTime());
+        runtimeTag.putLong(KEY_LAST_TEMP_GAME_TIME, runtimeState.lastTemperatureUpdateGameTime());
         runtimeTag.putInt(KEY_LIFETIME_PURCHASES, runtimeState.lifetimePurchases());
+        runtimeState.lockedMultiplier().ifPresent(v -> runtimeTag.putDouble(KEY_LOCKED_MULTIPLIER, v));
+        if (appliedDailyResetSeq > 0L) {
+            runtimeTag.putLong(KEY_APPLIED_DAILY_RESET_SEQ, appliedDailyResetSeq);
+        }
+        if (appliedStockResetSeq > 0L) {
+            runtimeTag.putLong(KEY_APPLIED_STOCK_RESET_SEQ, appliedStockResetSeq);
+        }
+        if (appliedPlayerDailyResetSeq > 0L) {
+            runtimeTag.putLong(KEY_APPLIED_PLAYER_RESET_SEQ, appliedPlayerDailyResetSeq);
+        }
 
         if (!runtimeState.purchasedTodayByPlayer().isEmpty()) {
             CompoundTag playersTag = new CompoundTag();
@@ -383,7 +592,9 @@ public class ShopEconomyManager {
             return;
         }
         CompoundTag root = saveConfigTag();
-        root.putDouble(KEY_SYNCED_DEMAND_MULT, getDemandMultiplier());
+        double currentMult = getDemandMultiplier();
+        syncedDemandMultiplier = currentMult;
+        root.putDouble(KEY_SYNCED_DEMAND_MULT, currentMult);
         runtimeState.stockRemaining().ifPresent(stock -> root.putInt(KEY_STOCK_REMAINING, stock));
         parentTag.put(KEY_ROOT, root);
     }
@@ -396,6 +607,10 @@ public class ShopEconomyManager {
         offerLimit.dailyLimit().ifPresent(v -> limitTag.putInt(KEY_DAILY_LIMIT, v));
         offerLimit.stockLimit().ifPresent(v -> limitTag.putInt(KEY_STOCK_LIMIT, v));
         offerLimit.restockSeconds().ifPresent(v -> limitTag.putInt(KEY_RESTOCK_SECONDS, v));
+        offerLimit.restockAmount().ifPresent(v -> limitTag.putInt(KEY_RESTOCK_AMOUNT, v));
+        if (offerLimit.isRestockFull()) {
+            limitTag.putBoolean(KEY_RESTOCK_FULL, true);
+        }
         root.put(KEY_LIMIT, limitTag);
         root.putBoolean(KEY_GLOBAL_DAILY, globalDailyLimit);
 
@@ -428,6 +643,9 @@ public class ShopEconomyManager {
             demandPricing = DemandPricing.disabled();
             runtimeState = MarketplaceOfferRuntimeState.empty();
             syncedDemandMultiplier = 1.0d;
+            appliedDailyResetSeq = 0L;
+            appliedStockResetSeq = 0L;
+            appliedPlayerDailyResetSeq = 0L;
             return;
         }
 
@@ -437,7 +655,9 @@ public class ShopEconomyManager {
             Integer daily = limitTag.getInt(KEY_DAILY_LIMIT).orElse(null);
             Integer stock = limitTag.getInt(KEY_STOCK_LIMIT).orElse(null);
             Integer restock = limitTag.getInt(KEY_RESTOCK_SECONDS).orElse(null);
-            offerLimit = sanitizeOfferLimit(new OfferLimit(unlimited, daily, stock, restock));
+            Integer restockAmount = limitTag.getInt(KEY_RESTOCK_AMOUNT).orElse(null);
+            Boolean restockFull = limitTag.getBoolean(KEY_RESTOCK_FULL).orElse(null);
+            offerLimit = sanitizeOfferLimit(new OfferLimit(unlimited, daily, stock, restock, null, restockAmount, restockFull));
         } else {
             offerLimit = OfferLimit.unlimited();
         }
@@ -470,9 +690,12 @@ public class ShopEconomyManager {
             int purchasedGlobal = runtimeTag.getIntOr(KEY_PURCHASED_GLOBAL, 0);
             long lastResetDay = runtimeTag.getLongOr(KEY_LAST_RESET_DAY, 0L);
             long lastRestockTime = runtimeTag.getLongOr(KEY_LAST_RESTOCK_TIME, 0L);
+            double demandLevel = runtimeTag.getDoubleOr(KEY_DEMAND_LEVEL, 0.0d);
+            long lastDemandTime = runtimeTag.getLongOr(KEY_LAST_DEMAND_GAME_TIME, 0L);
             double temp = runtimeTag.getDoubleOr(KEY_TEMPERATURE, 0.0d);
-            long lastTempTime = runtimeTag.getLongOr(KEY_LAST_TEMP_TIME, 0L);
+            long lastTempTime = runtimeTag.getLongOr(KEY_LAST_TEMP_GAME_TIME, 0L);
             int lifetime = runtimeTag.getIntOr(KEY_LIFETIME_PURCHASES, 0);
+            Double lockedMultiplier = runtimeTag.getDouble(KEY_LOCKED_MULTIPLIER).orElse(null);
 
             Map<UUID, Integer> playerPurchases = new HashMap<>();
             CompoundTag playersTag = runtimeTag.getCompound(KEY_PLAYER_PURCHASES).orElse(null);
@@ -491,7 +714,10 @@ public class ShopEconomyManager {
 
             runtimeState = new MarketplaceOfferRuntimeState(
                     stockRemaining, purchasedGlobal, lastResetDay, lastRestockTime,
-                    temp, lastTempTime, lifetime, playerPurchases, null, 0L);
+                    demandLevel, lastDemandTime, temp, lastTempTime, lifetime, playerPurchases, null, 0L, lockedMultiplier);
+            appliedDailyResetSeq = runtimeTag.getLongOr(KEY_APPLIED_DAILY_RESET_SEQ, 0L);
+            appliedStockResetSeq = runtimeTag.getLongOr(KEY_APPLIED_STOCK_RESET_SEQ, 0L);
+            appliedPlayerDailyResetSeq = runtimeTag.getLongOr(KEY_APPLIED_PLAYER_RESET_SEQ, 0L);
             syncedDemandMultiplier = computeServerDemandMultiplier();
         } else {
             Integer stockRemaining = root.getInt(KEY_STOCK_REMAINING).orElse(null);

@@ -248,6 +248,14 @@ public class MarketplaceMenu extends AbstractContainerMenu {
     }
 
     @Override
+    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
+        if (slot.container == tradeContainer) {
+            return false;
+        }
+        return super.canTakeItemForPickAll(stack, slot);
+    }
+
+    @Override
     public void slotsChanged(Container container) {
         if (isEditMode || updatingResultSlot) {
             return;
@@ -568,14 +576,6 @@ public class MarketplaceMenu extends AbstractContainerMenu {
         }
         playFailFeedback(serverPlayer);
         return ItemStack.EMPTY;
-    }
-
-    @Override
-    public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        if (slot != null && slot.index < TEMPLATE_SLOTS) {
-            return false;
-        }
-        return super.canTakeItemForPickAll(stack, slot);
     }
 
     @Override

@@ -53,6 +53,5 @@ public final class RegistriesInit {
     public static Supplier<SimpleShopTrigger> SHOP_NPC_CUSTOMIZE_TRIGGER;
     public static Supplier<SimpleShopTrigger> SHOP_REDSTONE_TRIGGER;
     public static Supplier<SimpleShopTrigger> SHOP_AUTO_IO_TRIGGER;
-    public static Supplier<SimpleShopTrigger> SHOP_ADMIN_MODE_TRIGGER;
     public static Supplier<MarketplaceBuyTrigger> MARKETPLACE_BUY_TRIGGER;
 }

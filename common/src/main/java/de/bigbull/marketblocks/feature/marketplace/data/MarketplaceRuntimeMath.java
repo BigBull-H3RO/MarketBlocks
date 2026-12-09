@@ -1,5 +1,7 @@
 package de.bigbull.marketblocks.feature.marketplace.data;
 
+import org.jetbrains.annotations.Nullable;
+
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -9,12 +11,23 @@ import java.util.UUID;
  */
 public final class MarketplaceRuntimeMath {
     private static final long TICKS_PER_SECOND = 20L;
-    public static final double MIN_TEMPERATURE = -1.0;
+    public static final long TICKS_PER_MINECRAFT_DAY = 24000L;
+    public static final double MIN_DEMAND_LEVEL = -1.0;
+    public static final double MAX_DEMAND_LEVEL = 1.0;
+    public static final double MIN_TEMPERATURE = 0.0;
     public static final double MAX_TEMPERATURE = 1.0;
-    private static final double NEUTRAL_ZONE_MAX = 0.2;
-    private static final double NEUTRAL_ZONE_MIN = -0.2;
+    public static final double DEMAND_PRICE_STEP = 0.10d;
+    private static final double DEMAND_PRICE_HYSTERESIS_THRESHOLD = 0.09d;
 
     private MarketplaceRuntimeMath() {
+    }
+
+    public static long computeMinecraftDay(long dayTime) {
+        return (Math.max(0L, dayTime) / TICKS_PER_MINECRAFT_DAY) + 1L;
+    }
+
+    public static long computeRealDay() {
+        return Math.max(1L, System.currentTimeMillis() / 86_400_000L);
     }
 
     // Negative percentages discount the price (-20 -> 0.8x), positive percentages increase it (+50 -> 1.5x).
@@ -25,25 +38,52 @@ public final class MarketplaceRuntimeMath {
         return Math.max(0.0, 1.0 + (salePercent / 100.0));
     }
 
-    public static double computeDemandMultiplier(DemandPricing pricing, double temperature) {
+    public static double computeDemandMultiplier(DemandPricing pricing, double demandLevel) {
         if (pricing == null || !pricing.enabled()) {
             return 1.0d;
         }
 
-        double clampedTemp = clampTemperature(temperature);
-        double rawMultiplier;
-        if (clampedTemp > NEUTRAL_ZONE_MAX) {
-            double ratio = (clampedTemp - NEUTRAL_ZONE_MAX) / (MAX_TEMPERATURE - NEUTRAL_ZONE_MAX);
-            rawMultiplier = 1.0 + ratio * (pricing.maxMultiplier() - 1.0);
-        } else if (clampedTemp < NEUTRAL_ZONE_MIN) {
-            double ratio = (NEUTRAL_ZONE_MIN - clampedTemp) / (NEUTRAL_ZONE_MIN - MIN_TEMPERATURE);
-            rawMultiplier = 1.0 - ratio * (1.0 - pricing.minMultiplier());
-        } else {
-            rawMultiplier = 1.0d;
-        }
+        double clamped = clampDemandLevel(demandLevel);
+        double rawMultiplier = clamped >= 0.0
+                ? 1.0 + clamped * (pricing.maxMultiplier() - 1.0)
+                : 1.0 + clamped * (1.0 - pricing.minMultiplier());
 
         double scaled = rawMultiplier * pricing.baseMultiplier();
         return Math.max(pricing.minMultiplier(), Math.min(pricing.maxMultiplier(), scaled));
+    }
+
+    public static double resolveSteppedDemandMultiplier(
+            DemandPricing pricing, double demandLevel, @Nullable Double currentLockedMultiplier) {
+        if (pricing == null || !pricing.enabled()) {
+            return 1.0d;
+        }
+        double raw = computeDemandMultiplier(pricing, demandLevel);
+        double min = pricing.minMultiplier();
+        double max = pricing.maxMultiplier();
+
+        if (raw <= min + 1e-9d) {
+            return min;
+        }
+        if (raw >= max - 1e-9d) {
+            return max;
+        }
+
+        if (currentLockedMultiplier == null || !Double.isFinite(currentLockedMultiplier)) {
+            return snapMultiplierToStep(raw, min, max);
+        }
+
+        double locked = Math.max(min, Math.min(max, currentLockedMultiplier));
+        if (raw >= locked + DEMAND_PRICE_HYSTERESIS_THRESHOLD
+                || raw <= locked - DEMAND_PRICE_HYSTERESIS_THRESHOLD) {
+            return snapMultiplierToStep(raw, min, max);
+        }
+        return locked;
+    }
+
+    private static double snapMultiplierToStep(double raw, double min, double max) {
+        double snapped = Math.round(raw / DEMAND_PRICE_STEP) * DEMAND_PRICE_STEP;
+        snapped = Math.round(snapped * 100.0d) / 100.0d;
+        return Math.max(min, Math.min(max, snapped));
     }
 
     public static int scalePaymentCount(int baseCount, double multiplier) {
@@ -53,51 +93,80 @@ public final class MarketplaceRuntimeMath {
         if (!Double.isFinite(multiplier)) {
             return baseCount;
         }
-        double scaled = Math.ceil(baseCount * Math.max(0.0d, multiplier));
-        if (scaled >= Integer.MAX_VALUE) {
+        double raw = baseCount * Math.max(0.0d, multiplier);
+        if (raw >= Integer.MAX_VALUE) {
             return Integer.MAX_VALUE;
         }
-        return Math.max(1, (int) scaled);
+        long rounded = Math.round(raw);
+        if (rounded >= Integer.MAX_VALUE) {
+            return Integer.MAX_VALUE;
+        }
+        return Math.max(1, (int) rounded);
     }
 
-    public static double computeTemperatureAfterTimeDecay(double currentTemperature, Volatility volatility, long lastUpdateMs, long currentTimeMs) {
-        double safeTemp = clampTemperature(currentTemperature);
-        if (volatility == null) {
-            volatility = Volatility.NORMAL;
+    public static double computeDemandLevelAfterTimeDecay(
+            double currentDemandLevel, long lastUpdateGameTime, long currentGameTime, double daysToMin) {
+        double safeDemand = clampDemandLevel(currentDemandLevel);
+        if (lastUpdateGameTime <= 0L || currentGameTime <= lastUpdateGameTime) {
+            return safeDemand;
+        }
+        if (!Double.isFinite(daysToMin) || daysToMin <= 0.0d) {
+            return safeDemand;
         }
 
-        long elapsedMs = Math.max(0L, currentTimeMs - lastUpdateMs);
-        if (elapsedMs == 0L) {
-            return safeTemp;
-        }
-
-        double elapsedHours = elapsedMs / (1000.0 * 60.0 * 60.0);
-        double k = switch (volatility) {
-            case SLOW -> 0.0041; // Half-life ~7 days
-            case NORMAL -> 0.0096; // Half-life ~3 days
-            case FAST -> 0.0289; // Half-life ~1 day
-        };
-
-        double newTemp = MIN_TEMPERATURE + (safeTemp - MIN_TEMPERATURE) * Math.exp(-k * elapsedHours);
-        return clampTemperature(newTemp);
+        double elapsedDays = (currentGameTime - lastUpdateGameTime) / (double) TICKS_PER_MINECRAFT_DAY;
+        double decay = elapsedDays / daysToMin;
+        return clampDemandLevel(safeDemand - decay);
     }
 
-    public static double addPurchaseHeat(double currentTemperature, Volatility volatility, int amount) {
+    public static double computeTemperatureAfterTimeDecay(
+            double currentTemperature, long lastUpdateGameTime, long currentGameTime, int cooldownSeconds) {
         double safeTemp = clampTemperature(currentTemperature);
-        if (amount <= 0) {
+        if (safeTemp <= MIN_TEMPERATURE || lastUpdateGameTime <= 0L || currentGameTime <= lastUpdateGameTime) {
             return safeTemp;
         }
-        if (volatility == null) {
-            volatility = Volatility.NORMAL;
+        if (cooldownSeconds <= 0) {
+            return MIN_TEMPERATURE;
         }
 
-        double heatPerPurchase = switch (volatility) {
-            case SLOW -> 0.02;
-            case NORMAL -> 0.05;
-            case FAST -> 0.10;
-        };
+        double elapsedSeconds = (currentGameTime - lastUpdateGameTime) / (double) TICKS_PER_SECOND;
+        double decay = elapsedSeconds / cooldownSeconds;
+        return clampTemperature(safeTemp - decay);
+    }
 
-        return clampTemperature(safeTemp + (heatPerPurchase * amount));
+    public static PurchasePricingResult applyPurchasePricing(
+            double currentDemandLevel,
+            double currentTemperature,
+            int amount,
+            int tradesToMax,
+            int temperatureTradesToMax,
+            double temperatureMaxBoost) {
+        double demand = clampDemandLevel(currentDemandLevel);
+        double temp = clampTemperature(currentTemperature);
+        if (amount <= 0 || tradesToMax <= 0) {
+            return new PurchasePricingResult(demand, temp);
+        }
+
+        double baseDemandStep = 1.0d / tradesToMax;
+        double tempStep = temperatureTradesToMax > 0 ? 1.0d / temperatureTradesToMax : 0.0d;
+        double maxBoost = Double.isFinite(temperatureMaxBoost) ? Math.max(1.0d, temperatureMaxBoost) : 1.0d;
+
+        for (int i = 0; i < amount; i++) {
+            if (demand >= MAX_DEMAND_LEVEL && temp >= MAX_TEMPERATURE) {
+                break;
+            }
+            temp = clampTemperature(temp + tempStep);
+            double boost = 1.0d + (temp * temp * (maxBoost - 1.0d));
+            demand = clampDemandLevel(demand + (baseDemandStep * boost));
+        }
+        return new PurchasePricingResult(demand, temp);
+    }
+
+    public static double clampDemandLevel(double demandLevel) {
+        if (!Double.isFinite(demandLevel)) {
+            return 0.0;
+        }
+        return Math.max(MIN_DEMAND_LEVEL, Math.min(MAX_DEMAND_LEVEL, demandLevel));
     }
 
     public static double clampTemperature(double temperature) {
@@ -158,6 +227,11 @@ public final class MarketplaceRuntimeMath {
     }
 
     public static RestockResult applyRestock(int currentStock, int maxStock, long lastRestockGameTime, long currentGameTime, int restockSeconds) {
+        return applyRestock(currentStock, maxStock, lastRestockGameTime, currentGameTime, restockSeconds, 1, false);
+    }
+
+    public static RestockResult applyRestock(int currentStock, int maxStock, long lastRestockGameTime,
+            long currentGameTime, int restockSeconds, int restockAmount, boolean restockFull) {
         int normalizedCurrent = Math.max(0, Math.min(currentStock, maxStock));
         long normalizedCurrentTime = Math.max(0L, currentGameTime);
         long normalizedLastRestock = lastRestockGameTime <= 0L ? normalizedCurrentTime : Math.min(lastRestockGameTime, normalizedCurrentTime);
@@ -173,9 +247,23 @@ public final class MarketplaceRuntimeMath {
             return new RestockResult(normalizedCurrent, normalizedLastRestock, normalizedLastRestock != lastRestockGameTime);
         }
 
-        int replenishedStock = (int) Math.min(maxStock, normalizedCurrent + refillSteps);
-        long newLastRestock = normalizedLastRestock + (refillSteps * intervalTicks);
+        int replenishedStock;
+        long newLastRestock;
+        if (restockFull) {
+            replenishedStock = maxStock;
+            newLastRestock = normalizedCurrentTime;
+        } else {
+            long stepAmount = Math.max(1, restockAmount);
+            long added = refillSteps > (maxStock / stepAmount) + 1L
+                    ? maxStock
+                    : refillSteps * stepAmount;
+            replenishedStock = (int) Math.min(maxStock, normalizedCurrent + added);
+            newLastRestock = normalizedLastRestock + (refillSteps * intervalTicks);
+        }
         return new RestockResult(replenishedStock, newLastRestock, replenishedStock != currentStock || newLastRestock != lastRestockGameTime);
+    }
+
+    public record PurchasePricingResult(double demandLevel, double temperature) {
     }
 
     public record RestockResult(int stockRemaining, long lastRestockGameTime, boolean changed) {

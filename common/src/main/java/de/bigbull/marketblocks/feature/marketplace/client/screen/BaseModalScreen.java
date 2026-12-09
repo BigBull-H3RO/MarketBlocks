@@ -28,7 +28,7 @@ public abstract class BaseModalScreen extends Screen {
 
     protected final Screen parent;
     protected final int panelWidth;
-    protected final int panelHeight;
+    protected int panelHeight;
 
     protected int panelLeft;
     protected int panelTop;
@@ -110,7 +110,22 @@ public abstract class BaseModalScreen extends Screen {
     protected abstract void renderPanelForeground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick);
 
     protected EditBox createFilteredInput(int x, int y, String value, Predicate<String> filter) {
-        EditBox input = new EditBox(this.font, x, y, INPUT_WIDTH, INPUT_HEIGHT, Component.empty());
+        EditBox input = new EditBox(this.font, x, y, INPUT_WIDTH, INPUT_HEIGHT, Component.empty()) {
+            @Override
+            public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+                if (!this.isActive()) {
+                    graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xFF3A3A3A);
+                    graphics.fill(getX() + 1, getY() + 1, getX() + getWidth() - 1, getY() + getHeight() - 1,
+                            0xFF1A1A1A);
+                    if (!this.getValue().isEmpty()) {
+                        graphics.drawString(font, this.getValue(), getX() + 4, getY() + (getHeight() - 8) / 2,
+                                0xFF555555, false);
+                    }
+                    return;
+                }
+                super.renderWidget(graphics, mouseX, mouseY, partialTick);
+            }
+        };
         input.setFilter(filter);
         input.setValue(value);
         this.addRenderableWidget(input);

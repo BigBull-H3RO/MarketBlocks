@@ -75,8 +75,8 @@ public class TraderConfig {
                 .comment("Maximum budget (currency points) for Noble rank traders. Default: 8192")
                 .defineInRange("nobleMaxBudget", 8192, 1, 65536);
         ALLOW_ADMIN_SHOPS = builder
-                .comment("Whether traders are allowed to buy from Admin Shops (infinite supply). Default: true")
-                .define("allowAdminShops", true);
+                .comment("Whether traders are allowed to buy from Admin Shops (infinite supply). Default: false")
+                .define("allowAdminShops", false);
         NAMES_ENABLED = builder
                 .comment("Give traders randomized medieval trader names with custom nametags. Default: true")
                 .define("namesEnabled", true);

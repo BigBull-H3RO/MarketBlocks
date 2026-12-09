@@ -512,7 +512,10 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
 
     @Override
     public boolean canTakeItemForPickAll(ItemStack stack, Slot slot) {
-        if (slot != null && slot.index < TOTAL_SLOTS) {
+        if (slot instanceof OfferSlot || slot instanceof GatedSlot) {
+            return false;
+        }
+        if (slot == null || !slot.isActive()) {
             return false;
         }
         return super.canTakeItemForPickAll(stack, slot);
@@ -770,6 +773,11 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
         @Override
         public boolean mayPlace(ItemStack stack) {
             return false;
+        }
+
+        @Override
+        public boolean mayPickup(Player player) {
+            return isOwner();
         }
     }
 

@@ -171,10 +171,8 @@ public final class FabricRegistries {
         RegistriesInit.SHOP_REDSTONE_TRIGGER = () -> t8;
         SimpleShopTrigger t9 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_auto_io"), new SimpleShopTrigger());
         RegistriesInit.SHOP_AUTO_IO_TRIGGER = () -> t9;
-        SimpleShopTrigger t10 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "shop_admin_mode"), new SimpleShopTrigger());
-        RegistriesInit.SHOP_ADMIN_MODE_TRIGGER = () -> t10;
-        MarketplaceBuyTrigger t11 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketplace_buy"), new MarketplaceBuyTrigger());
-        RegistriesInit.MARKETPLACE_BUY_TRIGGER = () -> t11;
+        MarketplaceBuyTrigger t10 = Registry.register(BuiltInRegistries.TRIGGER_TYPES, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketplace_buy"), new MarketplaceBuyTrigger());
+        RegistriesInit.MARKETPLACE_BUY_TRIGGER = () -> t10;
 
         // Creative Tab
         Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,

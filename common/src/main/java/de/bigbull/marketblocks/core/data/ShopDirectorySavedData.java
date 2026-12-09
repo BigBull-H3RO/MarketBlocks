@@ -31,6 +31,12 @@ public class ShopDirectorySavedData extends SavedData {
     private static final Random RANDOM = new Random();
 
     private final Map<GlobalPos, ShopEntry> shopsByPos = new LinkedHashMap<>();
+    private long resetSequence = 0L;
+    private long globalDailyResetSeq = 0L;
+    private long stockResetSeq = 0L;
+    private final Map<UUID, Long> playerDailyResetSeq = new LinkedHashMap<>();
+    private final Map<GlobalPos, Long> shopDailyResetSeq = new LinkedHashMap<>();
+    private final Map<GlobalPos, Long> shopStockResetSeq = new LinkedHashMap<>();
 
     public record ShopEntry(
             GlobalPos pos,
@@ -68,13 +74,62 @@ public class ShopDirectorySavedData extends SavedData {
             new ShopEntry(pos, ownerUuid.orElse(null), ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, outOfStock, outputFull)
     ));
 
+    public record PlayerResetEntry(UUID playerId, long seq) {
+    }
+
+    public record ShopResetEntry(GlobalPos pos, long seq) {
+    }
+
+    private static final Codec<PlayerResetEntry> PLAYER_RESET_CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            UUIDUtil.CODEC.fieldOf("PlayerId").forGetter(PlayerResetEntry::playerId),
+            Codec.LONG.fieldOf("Seq").forGetter(PlayerResetEntry::seq)
+    ).apply(instance, PlayerResetEntry::new));
+
+    private static final Codec<ShopResetEntry> SHOP_RESET_CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            GlobalPos.CODEC.fieldOf("Pos").forGetter(ShopResetEntry::pos),
+            Codec.LONG.fieldOf("Seq").forGetter(ShopResetEntry::seq)
+    ).apply(instance, ShopResetEntry::new));
+
     public static final Codec<ShopDirectorySavedData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             SHOP_ENTRY_CODEC.listOf().optionalFieldOf("Shops", List.of())
-                    .forGetter(data -> new ArrayList<>(data.shopsByPos.values()))
-    ).apply(instance, list -> {
+                    .forGetter(data -> new ArrayList<>(data.shopsByPos.values())),
+            Codec.LONG.optionalFieldOf("ResetSequence", 0L).forGetter(data -> data.resetSequence),
+            Codec.LONG.optionalFieldOf("GlobalDailyResetSeq", 0L).forGetter(data -> data.globalDailyResetSeq),
+            Codec.LONG.optionalFieldOf("StockResetSeq", 0L).forGetter(data -> data.stockResetSeq),
+            PLAYER_RESET_CODEC.listOf().optionalFieldOf("PlayerDailyResetSeq", List.of())
+                    .forGetter(data -> data.playerDailyResetSeq.entrySet().stream()
+                            .map(e -> new PlayerResetEntry(e.getKey(), e.getValue()))
+                            .toList()),
+            SHOP_RESET_CODEC.listOf().optionalFieldOf("ShopDailyResetSeq", List.of())
+                    .forGetter(data -> data.shopDailyResetSeq.entrySet().stream()
+                            .map(e -> new ShopResetEntry(e.getKey(), e.getValue()))
+                            .toList()),
+            SHOP_RESET_CODEC.listOf().optionalFieldOf("ShopStockResetSeq", List.of())
+                    .forGetter(data -> data.shopStockResetSeq.entrySet().stream()
+                            .map(e -> new ShopResetEntry(e.getKey(), e.getValue()))
+                            .toList())
+    ).apply(instance, (list, resetSeq, globalDailySeq, stockSeq, playerResets, shopDailyResets, shopStockResets) -> {
         ShopDirectorySavedData data = new ShopDirectorySavedData();
         for (ShopEntry entry : list) {
             data.shopsByPos.put(entry.pos(), entry);
+        }
+        data.resetSequence = Math.max(0L, resetSeq);
+        data.globalDailyResetSeq = Math.max(0L, globalDailySeq);
+        data.stockResetSeq = Math.max(0L, stockSeq);
+        for (PlayerResetEntry entry : playerResets) {
+            if (entry.playerId() != null && entry.seq() > 0L) {
+                data.playerDailyResetSeq.put(entry.playerId(), entry.seq());
+            }
+        }
+        for (ShopResetEntry entry : shopDailyResets) {
+            if (entry.pos() != null && entry.seq() > 0L) {
+                data.shopDailyResetSeq.put(entry.pos(), entry.seq());
+            }
+        }
+        for (ShopResetEntry entry : shopStockResets) {
+            if (entry.pos() != null && entry.seq() > 0L) {
+                data.shopStockResetSeq.put(entry.pos(), entry.seq());
+            }
         }
         return data;
     }));
@@ -186,9 +241,114 @@ public class ShopDirectorySavedData extends SavedData {
     }
 
     public void unregisterShop(GlobalPos pos) {
-        if (shopsByPos.remove(pos) != null) {
+        boolean removed = shopsByPos.remove(pos) != null;
+        removed |= shopDailyResetSeq.remove(pos) != null;
+        removed |= shopStockResetSeq.remove(pos) != null;
+        if (removed) {
             setDirty();
         }
+    }
+
+    public ShopEntry getAdminShopById(String shopId) {
+        if (shopId == null || shopId.isBlank()) {
+            return null;
+        }
+        String normalized = shopId.startsWith("#") ? shopId.substring(1).trim() : shopId.trim();
+        for (ShopEntry entry : shopsByPos.values()) {
+            if (entry.isAdminShop() && entry.shopId() != null && entry.shopId().equalsIgnoreCase(normalized)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    public long getEffectiveDailyResetSeq(GlobalPos pos) {
+        long shopSeq = pos != null ? shopDailyResetSeq.getOrDefault(pos, 0L) : 0L;
+        return Math.max(globalDailyResetSeq, shopSeq);
+    }
+
+    public long getEffectiveStockResetSeq(GlobalPos pos) {
+        long shopSeq = pos != null ? shopStockResetSeq.getOrDefault(pos, 0L) : 0L;
+        return Math.max(stockResetSeq, shopSeq);
+    }
+
+    public long getResetSequence() {
+        return resetSequence;
+    }
+
+    public long getGlobalDailyResetSeq() {
+        return globalDailyResetSeq;
+    }
+
+    public long getStockResetSeq() {
+        return stockResetSeq;
+    }
+
+    public Map<UUID, Long> getPlayerDailyResetSeq() {
+        return Map.copyOf(playerDailyResetSeq);
+    }
+
+    public long recordGlobalDailyReset() {
+        globalDailyResetSeq = ++resetSequence;
+        playerDailyResetSeq.clear();
+        shopDailyResetSeq.clear();
+        setDirty();
+        return globalDailyResetSeq;
+    }
+
+    public long recordStockReset() {
+        stockResetSeq = ++resetSequence;
+        shopStockResetSeq.clear();
+        setDirty();
+        return stockResetSeq;
+    }
+
+    public long recordPlayerDailyReset(UUID playerId) {
+        long seq = ++resetSequence;
+        if (playerId != null) {
+            playerDailyResetSeq.put(playerId, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordShopDailyReset(GlobalPos pos) {
+        long seq = ++resetSequence;
+        if (pos != null) {
+            shopDailyResetSeq.put(pos, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordShopStockReset(GlobalPos pos) {
+        long seq = ++resetSequence;
+        if (pos != null) {
+            shopStockResetSeq.put(pos, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordShopAllLimitsReset(GlobalPos pos) {
+        long seq = ++resetSequence;
+        if (pos != null) {
+            shopDailyResetSeq.put(pos, seq);
+            shopStockResetSeq.put(pos, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordAllLimitsReset() {
+        long seq = ++resetSequence;
+        globalDailyResetSeq = seq;
+        stockResetSeq = seq;
+        playerDailyResetSeq.clear();
+        shopDailyResetSeq.clear();
+        shopStockResetSeq.clear();
+        setDirty();
+        return seq;
     }
 
     public static String formatShopName(String customName, String shopId) {

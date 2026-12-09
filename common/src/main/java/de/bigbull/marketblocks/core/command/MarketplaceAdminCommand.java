@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -16,6 +17,7 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.data.MarketplaceLinkSavedData;
@@ -118,6 +120,42 @@ public final class MarketplaceAdminCommand {
         return builder.buildFuture();
     };
 
+    private static final SuggestionProvider<CommandSourceStack> ADMIN_SHOP_ID_SUGGESTIONS = (context, builder) -> {
+        suggestAdminShopIds(context.getSource(), builder);
+        return builder.buildFuture();
+    };
+
+    private static final SuggestionProvider<CommandSourceStack> PLAYER_AND_ADMIN_SHOP_SUGGESTIONS = (context, builder) -> {
+        String input = builder.getRemainingLowerCase();
+        for (ServerPlayer player : context.getSource().getServer().getPlayerList().getPlayers()) {
+            String playerName = player.getGameProfile().name();
+            if (matchesSuggestion(playerName, input)) {
+                builder.suggest(playerName);
+            }
+        }
+        suggestAdminShopIds(context.getSource(), builder);
+        return builder.buildFuture();
+    };
+
+    private static void suggestAdminShopIds(CommandSourceStack source, SuggestionsBuilder builder) {
+        String input = builder.getRemainingLowerCase();
+        String cleanInput = input.startsWith("#") ? input.substring(1) : input;
+        ShopDirectorySavedData data = ShopDirectorySavedData.get(source.getLevel());
+        for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
+            if (!entry.isAdminShop() || entry.shopId() == null || entry.shopId().isEmpty()) {
+                continue;
+            }
+            if (!matchesSuggestion(entry.shopId(), cleanInput)) {
+                continue;
+            }
+            String shopLabel = entry.shopName() != null && !entry.shopName().isEmpty() ? entry.shopName() : "AdminShop";
+            String offerText = entry.result() != null && !entry.result().isEmpty()
+                    ? " (" + formatItemLabel(entry.result()) + ")"
+                    : "";
+            builder.suggest(entry.shopId(), new LiteralMessage("#" + entry.shopId() + " | " + shopLabel + offerText));
+        }
+    }
+
     private MarketplaceAdminCommand() {
     }
 
@@ -177,16 +215,23 @@ public final class MarketplaceAdminCommand {
                         }))
                 .then(TraderDebugCommand.build())
                 .then(Commands.literal("resetlimits")
-                        .then(Commands.argument("player", EntityArgument.player())
-                                .executes(context -> {
-                                    ServerPlayer target = EntityArgument.getPlayer(context, "player");
-                                    MarketplaceManager.get().resetLimitsForPlayer(target.getUUID());
-                                    context.getSource().sendSuccess(
-                                            () -> Component.translatable("command.marketblocks.resetlimits.success",
-                                                    target.getName()),
-                                            true);
-                                    return 1;
-                                })))
+                        .executes(MarketplaceAdminCommand::executeResetAllLimits)
+                        .then(Commands.literal("daily")
+                                .executes(MarketplaceAdminCommand::executeResetAllDailyLimits)
+                                .then(Commands.argument("target", StringArgumentType.string())
+                                        .suggests(PLAYER_AND_ADMIN_SHOP_SUGGESTIONS)
+                                        .executes(context -> executeResetDailyTarget(
+                                                context, StringArgumentType.getString(context, "target")))))
+                        .then(Commands.literal("stock")
+                                .executes(MarketplaceAdminCommand::executeResetAllStockLimits)
+                                .then(Commands.argument("shop", StringArgumentType.string())
+                                        .suggests(ADMIN_SHOP_ID_SUGGESTIONS)
+                                        .executes(context -> executeResetStockForShop(
+                                                context, StringArgumentType.getString(context, "shop")))))
+                        .then(Commands.argument("target", StringArgumentType.string())
+                                .suggests(PLAYER_AND_ADMIN_SHOP_SUGGESTIONS)
+                                .executes(context -> executeResetTarget(
+                                        context, StringArgumentType.getString(context, "target")))))
                 .then(Commands.literal("marketplace")
                         .then(Commands.literal("link")
                                 .executes(context -> linkBlock(context, null, null))
@@ -233,6 +278,162 @@ public final class MarketplaceAdminCommand {
                                         .then(Commands.argument("shop", StringArgumentType.string())
                                                 .suggests(SHOPSALE_SUGGESTIONS)
                                                 .executes(MarketplaceAdminCommand::executeShopSaleRemove)))));
+    }
+
+    private static int executeResetAllLimits(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        MarketplaceManager.get().resetAllLimits();
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        long seq = directory.recordAllLimitsReset();
+        forEachLoadedAdminShop(source, directory, be -> be.resetAllAdminLimits(seq, seq));
+        source.sendSuccess(() -> Component.translatable("command.marketblocks.resetlimits.all.success"), true);
+        return 1;
+    }
+
+    private static int executeResetAllDailyLimits(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        MarketplaceManager.get().resetAllDailyLimits();
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        long seq = directory.recordGlobalDailyReset();
+        forEachLoadedAdminShop(source, directory, be -> be.resetAdminDailyLimits(seq));
+        source.sendSuccess(() -> Component.translatable("command.marketblocks.resetlimits.daily.all.success"), true);
+        return 1;
+    }
+
+    private static int executeResetTarget(CommandContext<CommandSourceStack> context, String rawTarget) {
+        CommandSourceStack source = context.getSource();
+        if (!rawTarget.startsWith("#")) {
+            ServerPlayer onlinePlayer = source.getServer().getPlayerList().getPlayerByName(rawTarget);
+            if (onlinePlayer != null) {
+                return executeResetDailyLimitsForPlayer(context, onlinePlayer);
+            }
+        }
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        ShopDirectorySavedData.ShopEntry shop = directory.getAdminShopById(rawTarget);
+        if (shop != null) {
+            long seq = directory.recordShopAllLimitsReset(shop.pos());
+            withLoadedAdminShop(source, shop, be -> be.resetAllAdminLimits(seq, seq));
+            source.sendSuccess(
+                    () -> Component.translatable("command.marketblocks.resetlimits.shop.all.success",
+                            formatAdminShopLabel(shop)),
+                    true);
+            return 1;
+        }
+        UUID offlineUuid = tryParseUuid(rawTarget);
+        if (offlineUuid != null) {
+            return executeResetDailyLimitsForPlayerId(source, offlineUuid, Component.literal(rawTarget));
+        }
+        source.sendFailure(Component.translatable("command.marketblocks.resetlimits.target_not_found", rawTarget));
+        return 0;
+    }
+
+    private static int executeResetDailyTarget(CommandContext<CommandSourceStack> context, String rawTarget) {
+        CommandSourceStack source = context.getSource();
+        if (!rawTarget.startsWith("#")) {
+            ServerPlayer onlinePlayer = source.getServer().getPlayerList().getPlayerByName(rawTarget);
+            if (onlinePlayer != null) {
+                return executeResetDailyLimitsForPlayer(context, onlinePlayer);
+            }
+        }
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        ShopDirectorySavedData.ShopEntry shop = directory.getAdminShopById(rawTarget);
+        if (shop != null) {
+            long seq = directory.recordShopDailyReset(shop.pos());
+            withLoadedAdminShop(source, shop, be -> be.resetAdminDailyLimits(seq));
+            source.sendSuccess(
+                    () -> Component.translatable("command.marketblocks.resetlimits.shop.daily.success",
+                            formatAdminShopLabel(shop)),
+                    true);
+            return 1;
+        }
+        UUID offlineUuid = tryParseUuid(rawTarget);
+        if (offlineUuid != null) {
+            return executeResetDailyLimitsForPlayerId(source, offlineUuid, Component.literal(rawTarget));
+        }
+        source.sendFailure(Component.translatable("command.marketblocks.resetlimits.target_not_found", rawTarget));
+        return 0;
+    }
+
+    private static int executeResetStockForShop(CommandContext<CommandSourceStack> context, String rawShopId) {
+        CommandSourceStack source = context.getSource();
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        ShopDirectorySavedData.ShopEntry shop = directory.getAdminShopById(rawShopId);
+        if (shop == null) {
+            source.sendFailure(Component.translatable("command.marketblocks.resetlimits.shop_not_found", rawShopId));
+            return 0;
+        }
+        long seq = directory.recordShopStockReset(shop.pos());
+        withLoadedAdminShop(source, shop, be -> be.resetAdminStockLimits(seq));
+        source.sendSuccess(
+                () -> Component.translatable("command.marketblocks.resetlimits.shop.stock.success",
+                        formatAdminShopLabel(shop)),
+                true);
+        return 1;
+    }
+
+    private static int executeResetDailyLimitsForPlayer(CommandContext<CommandSourceStack> context,
+            ServerPlayer target) {
+        return executeResetDailyLimitsForPlayerId(context.getSource(), target.getUUID(), target.getDisplayName());
+    }
+
+    private static int executeResetDailyLimitsForPlayerId(CommandSourceStack source, UUID playerId,
+            Component playerLabel) {
+        MarketplaceManager.get().resetLimitsForPlayer(playerId);
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        long seq = directory.recordPlayerDailyReset(playerId);
+        forEachLoadedAdminShop(source, directory, be -> be.resetAdminDailyLimitsForPlayer(playerId, seq));
+        source.sendSuccess(
+                () -> Component.translatable("command.marketblocks.resetlimits.daily.player.success", playerLabel),
+                true);
+        return 1;
+    }
+
+    private static int executeResetAllStockLimits(CommandContext<CommandSourceStack> context) {
+        CommandSourceStack source = context.getSource();
+        MarketplaceManager.get().resetAllStockLimits();
+        ShopDirectorySavedData directory = ShopDirectorySavedData.get(source.getLevel());
+        long seq = directory.recordStockReset();
+        forEachLoadedAdminShop(source, directory, be -> be.resetAdminStockLimits(seq));
+        source.sendSuccess(() -> Component.translatable("command.marketblocks.resetlimits.stock.success"), true);
+        return 1;
+    }
+
+    private static void withLoadedAdminShop(CommandSourceStack source, ShopDirectorySavedData.ShopEntry entry,
+            Consumer<SingleOfferShopBlockEntity> action) {
+        ServerLevel shopLevel = source.getServer().getLevel(entry.pos().dimension());
+        if (shopLevel != null && shopLevel.isLoaded(entry.pos().pos())
+                && shopLevel.getBlockEntity(entry.pos().pos()) instanceof SingleOfferShopBlockEntity be) {
+            action.accept(be);
+        }
+    }
+
+    private static String formatAdminShopLabel(ShopDirectorySavedData.ShopEntry entry) {
+        if (entry.shopName() != null && !entry.shopName().isBlank()) {
+            return entry.shopName() + " (#" + entry.shopId() + ")";
+        }
+        return "#" + entry.shopId();
+    }
+
+    private static UUID tryParseUuid(String raw) {
+        try {
+            return UUID.fromString(raw);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private static void forEachLoadedAdminShop(CommandSourceStack source, ShopDirectorySavedData directory,
+            Consumer<SingleOfferShopBlockEntity> action) {
+        for (ShopDirectorySavedData.ShopEntry entry : directory.getShops()) {
+            if (!entry.isAdminShop()) {
+                continue;
+            }
+            ServerLevel shopLevel = source.getServer().getLevel(entry.pos().dimension());
+            if (shopLevel != null && shopLevel.isLoaded(entry.pos().pos())
+                    && shopLevel.getBlockEntity(entry.pos().pos()) instanceof SingleOfferShopBlockEntity be) {
+                action.accept(be);
+            }
+        }
     }
 
     private static int executeMarketplaceSaleRemove(CommandContext<CommandSourceStack> context) {
