@@ -41,7 +41,10 @@ All administrative commands require **Operator Permission Level 2** (`hasPermiss
 | `/marketblocks admin editmode` | Toggles edit mode on or off for the executing operator. |
 | `/marketblocks admin editmode <true\|false> [targets]` | Explicitly sets edit mode for yourself or for specified target players (e.g. `@a` or player names). |
 | `/marketblocks admin reload` | Hot-reloads all TOML configurations (`main.toml`, `trader.toml`) and syncs them to connected clients, plus `marketplace.json` and Trader economy files (`trader_item_values.json`, etc.). |
-| `/marketblocks admin resetlimits <player>` | Clears the rolling 24-hour purchase limits for the specified player, allowing them to purchase daily-capped items again immediately. |
+| `/marketblocks admin resetlimits` | Resets all daily (per-player & global) and stock limits (including restock timers) across the Marketplace and all Admin Shops. |
+| `/marketblocks admin resetlimits daily [player\|shop_id]` | Resets daily purchase limits across the Marketplace and Admin Shops, for a specific player's per-player limits, or for a single Admin Shop by ID. |
+| `/marketblocks admin resetlimits stock [shop_id]` | Refills stock limits to maximum and clears active restock timers across all offers and Admin Shops, or for a single Admin Shop by ID. |
+| `/marketblocks admin resetlimits <player\|shop_id>` | Resets daily limits for the specified player, or resets both daily and stock limits for the specified Admin Shop ID. |
 | `/marketblocks admin marketplace link [name] [tp_pos]` | Links the targeted block (within 5 blocks raycast) to the Marketplace as an in-world hub. Supports an optional display name and custom teleport landing coordinates (`tp_pos`). |
 | `/marketblocks admin marketplace unlink [name]` | Unlinks the block you are currently looking at, or unlinks a registered hub by name (with tab-completion of registered names and coordinates). |
 | `/marketblocks admin sale marketplace set <offer> <percent> <duration_minutes>` | Starts a timed discount (or surcharge if positive) on a Marketplace offer. Auto-completion displays offer name, page, and current price. |

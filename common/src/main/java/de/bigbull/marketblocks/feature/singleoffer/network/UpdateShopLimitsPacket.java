@@ -24,32 +24,9 @@ public record UpdateShopLimitsPacket(BlockPos pos, OfferLimit limit, boolean glo
     public static final Type<UpdateShopLimitsPacket> TYPE = new Type<>(
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "update_shop_limits"));
 
-    private static final StreamCodec<RegistryFriendlyByteBuf, OfferLimit> LIMIT_STREAM_CODEC = new StreamCodec<>() {
-        @Override
-        public OfferLimit decode(RegistryFriendlyByteBuf buf) {
-            boolean unlimited = buf.readBoolean();
-            Integer daily = buf.readBoolean() ? buf.readInt() : null;
-            Integer stock = buf.readBoolean() ? buf.readInt() : null;
-            Integer restock = buf.readBoolean() ? buf.readInt() : null;
-            return ShopEconomyManager.sanitizeOfferLimit(new OfferLimit(unlimited, daily, stock, restock));
-        }
-
-        @Override
-        public void encode(RegistryFriendlyByteBuf buf, OfferLimit value) {
-            OfferLimit safe = ShopEconomyManager.sanitizeOfferLimit(value);
-            buf.writeBoolean(safe.isUnlimited());
-            buf.writeBoolean(safe.dailyLimit().isPresent());
-            safe.dailyLimit().ifPresent(buf::writeInt);
-            buf.writeBoolean(safe.stockLimit().isPresent());
-            safe.stockLimit().ifPresent(buf::writeInt);
-            buf.writeBoolean(safe.restockSeconds().isPresent());
-            safe.restockSeconds().ifPresent(buf::writeInt);
-        }
-    };
-
     public static final StreamCodec<RegistryFriendlyByteBuf, UpdateShopLimitsPacket> CODEC = StreamCodec.composite(
             BlockPos.STREAM_CODEC, UpdateShopLimitsPacket::pos,
-            LIMIT_STREAM_CODEC, UpdateShopLimitsPacket::limit,
+            OfferLimit.STREAM_CODEC, UpdateShopLimitsPacket::limit,
             ByteBufCodecs.BOOL, UpdateShopLimitsPacket::globalDailyLimit,
             UpdateShopLimitsPacket::new);
 

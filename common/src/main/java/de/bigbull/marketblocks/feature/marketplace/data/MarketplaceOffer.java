@@ -111,7 +111,7 @@ public final class MarketplaceOffer {
             double locked = runtimeState.lockedMultiplier().get();
             return Math.max(pricing.minMultiplier(), Math.min(pricing.maxMultiplier(), locked));
         }
-        return MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(pricing, runtimeState.temperature(), null);
+        return MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(pricing, runtimeState.demandLevel(), null);
     }
 
     public OfferLimit limits() {

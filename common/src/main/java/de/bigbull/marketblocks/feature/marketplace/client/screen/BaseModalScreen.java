@@ -29,7 +29,7 @@ public abstract class BaseModalScreen extends Screen {
 
     protected final Screen parent;
     protected final int panelWidth;
-    protected final int panelHeight;
+    protected int panelHeight;
 
     protected int panelLeft;
     protected int panelTop;

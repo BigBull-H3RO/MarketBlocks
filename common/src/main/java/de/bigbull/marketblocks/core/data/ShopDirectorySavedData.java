@@ -31,6 +31,12 @@ public class ShopDirectorySavedData extends SavedData {
     private static final Random RANDOM = new Random();
 
     private final Map<GlobalPos, ShopEntry> shopsByPos = new LinkedHashMap<>();
+    private long resetSequence = 0L;
+    private long globalDailyResetSeq = 0L;
+    private long stockResetSeq = 0L;
+    private final Map<UUID, Long> playerDailyResetSeq = new LinkedHashMap<>();
+    private final Map<GlobalPos, Long> shopDailyResetSeq = new LinkedHashMap<>();
+    private final Map<GlobalPos, Long> shopStockResetSeq = new LinkedHashMap<>();
 
     public record ShopEntry(
             GlobalPos pos,
@@ -146,9 +152,114 @@ public class ShopDirectorySavedData extends SavedData {
     }
 
     public void unregisterShop(GlobalPos pos) {
-        if (shopsByPos.remove(pos) != null) {
+        boolean removed = shopsByPos.remove(pos) != null;
+        removed |= shopDailyResetSeq.remove(pos) != null;
+        removed |= shopStockResetSeq.remove(pos) != null;
+        if (removed) {
             setDirty();
         }
+    }
+
+    public ShopEntry getAdminShopById(String shopId) {
+        if (shopId == null || shopId.isBlank()) {
+            return null;
+        }
+        String normalized = shopId.startsWith("#") ? shopId.substring(1).trim() : shopId.trim();
+        for (ShopEntry entry : shopsByPos.values()) {
+            if (entry.isAdminShop() && entry.shopId() != null && entry.shopId().equalsIgnoreCase(normalized)) {
+                return entry;
+            }
+        }
+        return null;
+    }
+
+    public long getEffectiveDailyResetSeq(GlobalPos pos) {
+        long shopSeq = pos != null ? shopDailyResetSeq.getOrDefault(pos, 0L) : 0L;
+        return Math.max(globalDailyResetSeq, shopSeq);
+    }
+
+    public long getEffectiveStockResetSeq(GlobalPos pos) {
+        long shopSeq = pos != null ? shopStockResetSeq.getOrDefault(pos, 0L) : 0L;
+        return Math.max(stockResetSeq, shopSeq);
+    }
+
+    public long getResetSequence() {
+        return resetSequence;
+    }
+
+    public long getGlobalDailyResetSeq() {
+        return globalDailyResetSeq;
+    }
+
+    public long getStockResetSeq() {
+        return stockResetSeq;
+    }
+
+    public Map<UUID, Long> getPlayerDailyResetSeq() {
+        return Map.copyOf(playerDailyResetSeq);
+    }
+
+    public long recordGlobalDailyReset() {
+        globalDailyResetSeq = ++resetSequence;
+        playerDailyResetSeq.clear();
+        shopDailyResetSeq.clear();
+        setDirty();
+        return globalDailyResetSeq;
+    }
+
+    public long recordStockReset() {
+        stockResetSeq = ++resetSequence;
+        shopStockResetSeq.clear();
+        setDirty();
+        return stockResetSeq;
+    }
+
+    public long recordPlayerDailyReset(UUID playerId) {
+        long seq = ++resetSequence;
+        if (playerId != null) {
+            playerDailyResetSeq.put(playerId, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordShopDailyReset(GlobalPos pos) {
+        long seq = ++resetSequence;
+        if (pos != null) {
+            shopDailyResetSeq.put(pos, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordShopStockReset(GlobalPos pos) {
+        long seq = ++resetSequence;
+        if (pos != null) {
+            shopStockResetSeq.put(pos, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordShopAllLimitsReset(GlobalPos pos) {
+        long seq = ++resetSequence;
+        if (pos != null) {
+            shopDailyResetSeq.put(pos, seq);
+            shopStockResetSeq.put(pos, seq);
+        }
+        setDirty();
+        return seq;
+    }
+
+    public long recordAllLimitsReset() {
+        long seq = ++resetSequence;
+        globalDailyResetSeq = seq;
+        stockResetSeq = seq;
+        playerDailyResetSeq.clear();
+        shopDailyResetSeq.clear();
+        shopStockResetSeq.clear();
+        setDirty();
+        return seq;
     }
 
     public static String formatShopName(String customName, String shopId) {
@@ -194,7 +305,58 @@ public class ShopDirectorySavedData extends SavedData {
             list.add(shopTag);
         }
         tag.put("Shops", list);
+        if (resetSequence > 0L) {
+            tag.putLong("ResetSequence", resetSequence);
+            tag.putLong("GlobalDailyResetSeq", globalDailyResetSeq);
+            tag.putLong("StockResetSeq", stockResetSeq);
+            if (!playerDailyResetSeq.isEmpty()) {
+                CompoundTag playerResetsTag = new CompoundTag();
+                playerDailyResetSeq.forEach((uuid, seq) -> {
+                    if (uuid != null && seq != null && seq > 0L) {
+                        playerResetsTag.putLong(uuid.toString(), seq);
+                    }
+                });
+                tag.put("PlayerDailyResetSeq", playerResetsTag);
+            }
+            saveShopResetList(tag, "ShopDailyResetSeq", shopDailyResetSeq);
+            saveShopResetList(tag, "ShopStockResetSeq", shopStockResetSeq);
+        }
         return tag;
+    }
+
+    private static void saveShopResetList(CompoundTag tag, String key, Map<GlobalPos, Long> map) {
+        if (map.isEmpty()) {
+            return;
+        }
+        ListTag list = new ListTag();
+        map.forEach((pos, seq) -> {
+            if (pos != null && seq != null && seq > 0L) {
+                GlobalPos.CODEC.encodeStart(NbtOps.INSTANCE, pos).result().ifPresent(posTag -> {
+                    CompoundTag entry = new CompoundTag();
+                    entry.put("Pos", posTag);
+                    entry.putLong("Seq", seq);
+                    list.add(entry);
+                });
+            }
+        });
+        if (!list.isEmpty()) {
+            tag.put(key, list);
+        }
+    }
+
+    private static void loadShopResetList(CompoundTag tag, String key, Map<GlobalPos, Long> target) {
+        if (!tag.contains(key, Tag.TAG_LIST)) {
+            return;
+        }
+        ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            long seq = entry.getLong("Seq");
+            if (seq > 0L && entry.contains("Pos")) {
+                GlobalPos.CODEC.parse(NbtOps.INSTANCE, entry.get("Pos")).result()
+                        .ifPresent(pos -> target.put(pos, seq));
+            }
+        }
     }
 
     public static ShopDirectorySavedData load(CompoundTag tag, HolderLookup.Provider registries) {
@@ -243,6 +405,26 @@ public class ShopDirectorySavedData extends SavedData {
                             isOutputFull));
                 });
             }
+        }
+        if (tag.contains("ResetSequence", Tag.TAG_LONG)) {
+            data.resetSequence = Math.max(0L, tag.getLong("ResetSequence"));
+            data.globalDailyResetSeq = Math.max(0L, tag.getLong("GlobalDailyResetSeq"));
+            data.stockResetSeq = Math.max(0L, tag.getLong("StockResetSeq"));
+            if (tag.contains("PlayerDailyResetSeq", Tag.TAG_COMPOUND)) {
+                CompoundTag playerResetsTag = tag.getCompound("PlayerDailyResetSeq");
+                for (String key : playerResetsTag.getAllKeys()) {
+                    try {
+                        UUID playerId = UUID.fromString(key);
+                        long seq = playerResetsTag.getLong(key);
+                        if (seq > 0L) {
+                            data.playerDailyResetSeq.put(playerId, seq);
+                        }
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+            }
+            loadShopResetList(tag, "ShopDailyResetSeq", data.shopDailyResetSeq);
+            loadShopResetList(tag, "ShopStockResetSeq", data.shopStockResetSeq);
         }
         return data;
     }
