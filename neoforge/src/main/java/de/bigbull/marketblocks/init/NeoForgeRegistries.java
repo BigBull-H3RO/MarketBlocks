@@ -133,7 +133,6 @@ public final class NeoForgeRegistries {
         RegistriesInit.SHOP_NPC_CUSTOMIZE_TRIGGER = TRIGGER_TYPES.register("shop_npc_customize", SimpleShopTrigger::new);
         RegistriesInit.SHOP_REDSTONE_TRIGGER = TRIGGER_TYPES.register("shop_redstone", SimpleShopTrigger::new);
         RegistriesInit.SHOP_AUTO_IO_TRIGGER = TRIGGER_TYPES.register("shop_auto_io", SimpleShopTrigger::new);
-        RegistriesInit.SHOP_ADMIN_MODE_TRIGGER = TRIGGER_TYPES.register("shop_admin_mode", SimpleShopTrigger::new);
         RegistriesInit.MARKETPLACE_BUY_TRIGGER = TRIGGER_TYPES.register("marketplace_buy", MarketplaceBuyTrigger::new);
 
         // Creative Tab

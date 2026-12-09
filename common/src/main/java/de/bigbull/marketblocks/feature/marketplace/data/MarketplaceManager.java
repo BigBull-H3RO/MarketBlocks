@@ -319,18 +319,34 @@ public final class MarketplaceManager {
             }
 
             if (offer.pricing().enabled()) {
-                long lastUpdate = state.lastTemperatureUpdateGameTime();
-                double currentTemp = (lastUpdate > 0L && gameTime > lastUpdate)
+                Volatility volatility = offer.pricing().volatility();
+                long lastDemandUpdate = state.lastDemandUpdateGameTime();
+                double currentDemand = (lastDemandUpdate > 0L && gameTime > lastDemandUpdate)
+                        ? MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
+                                state.demandLevel(), lastDemandUpdate, gameTime,
+                                MarketplaceConfig.getDaysToMin(volatility))
+                        : state.demandLevel();
+
+                long lastTempUpdate = state.lastTemperatureUpdateGameTime();
+                double currentTemp = (lastTempUpdate > 0L && gameTime > lastTempUpdate)
                         ? MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                                state.temperature(), lastUpdate, gameTime,
-                                MarketplaceConfig.getDaysToMin(offer.pricing().volatility()))
+                                state.temperature(), lastTempUpdate, gameTime,
+                                MarketplaceConfig.getTemperatureCooldownSeconds())
                         : state.temperature();
-                double heated = MarketplaceRuntimeMath.addPurchaseHeat(
-                        currentTemp, amount, MarketplaceConfig.getTradesToMax(offer.pricing().volatility()));
+
+                MarketplaceRuntimeMath.PurchasePricingResult pricingResult = MarketplaceRuntimeMath.applyPurchasePricing(
+                        currentDemand,
+                        currentTemp,
+                        amount,
+                        MarketplaceConfig.getTradesToMax(volatility),
+                        MarketplaceConfig.getTemperatureTradesToMax(volatility),
+                        MarketplaceConfig.getTemperatureMaxBoost());
                 double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
-                        offer.pricing(), heated, state.lockedMultiplier().orElse(null));
-                stateBuilder.temperature(heated)
-                        .lastTemperatureUpdateGameTime(gameTime)
+                        offer.pricing(), pricingResult.demandLevel(), state.lockedMultiplier().orElse(null));
+                stateBuilder.demandLevel(pricingResult.demandLevel())
+                        .lastDemandUpdateGameTime(gameTime)
+                        .temperature(pricingResult.temperature())
+                        .lastTemperatureUpdateGameTime(pricingResult.temperature() > 0.0 ? gameTime : 0L)
                         .lockedMultiplier(nextLocked);
             }
 
@@ -644,6 +660,9 @@ public final class MarketplaceManager {
     }
 
     public boolean resetLimitsForPlayer(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
         ViewerSyncBatch viewerSyncBatch = ViewerSyncBatch.empty();
         boolean changed = false;
         synchronized (lock) {
@@ -653,6 +672,66 @@ public final class MarketplaceManager {
                     MarketplaceOfferRuntimeState state = offer.runtimeState();
                     if (state.purchasedTodayForPlayer(playerId) > 0) {
                         offer.setRuntimeState(state.withPurchasedTodayForPlayer(playerId, 0));
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) {
+                markDirty();
+                viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
+            }
+        }
+        dispatchViewerSyncBatch(viewerSyncBatch);
+        return changed;
+    }
+
+    public boolean resetAllDailyLimits() {
+        return resetLimitsInternal(true, false);
+    }
+
+    public boolean resetAllStockLimits() {
+        return resetLimitsInternal(false, true);
+    }
+
+    public boolean resetAllLimits() {
+        return resetLimitsInternal(true, true);
+    }
+
+    private boolean resetLimitsInternal(boolean resetDaily, boolean resetStock) {
+        ViewerSyncBatch viewerSyncBatch = ViewerSyncBatch.empty();
+        boolean changed = false;
+        synchronized (lock) {
+            ensureInitialized();
+            long day = currentDay();
+            for (MarketplacePage page : data.internalPages()) {
+                for (MarketplaceOffer offer : page.internalOffers()) {
+                    MarketplaceOfferRuntimeState state = offer.runtimeState();
+                    MarketplaceOfferRuntimeState.Builder builder = state.toBuilder();
+                    boolean offerChanged = false;
+
+                    OfferLimit limit = offer.limits();
+                    if (resetDaily && (state.purchasedTodayGlobal() > 0 || !state.purchasedTodayByPlayer().isEmpty())) {
+                        builder.purchasedTodayGlobal(0)
+                                .purchasedTodayByPlayer(Collections.emptyMap());
+                        if (day > 0L && !limit.isUnlimited() && limit.dailyLimit().isPresent()) {
+                            builder.lastDailyResetDay(day);
+                        }
+                        offerChanged = true;
+                    }
+
+                    if (resetStock && !limit.isUnlimited() && limit.stockLimit().isPresent()) {
+                        int maxStock = limit.stockLimit().get();
+                        if (state.stockRemaining().isEmpty()
+                                || state.stockRemaining().get() != maxStock
+                                || state.lastRestockGameTime() != 0L) {
+                            builder.stockRemaining(maxStock)
+                                    .lastRestockGameTime(0L);
+                            offerChanged = true;
+                        }
+                    }
+
+                    if (offerChanged) {
+                        offer.setRuntimeState(builder.build());
                         changed = true;
                     }
                 }
@@ -1156,6 +1235,9 @@ public final class MarketplaceManager {
     }
 
     private long currentDay() {
+        if (MarketplaceConfig.DAILY_RESET_MODE.get() == DailyResetMode.REAL_DAY) {
+            return MarketplaceRuntimeMath.computeRealDay();
+        }
         MinecraftServer currentServer = this.server;
         if (currentServer == null) {
             return 0L;
@@ -1253,7 +1335,9 @@ public final class MarketplaceManager {
                         maxStock,
                         state.lastRestockGameTime(),
                         gameTime,
-                        limit.restockSeconds().get());
+                        limit.restockSeconds().get(),
+                        limit.effectiveRestockAmount(),
+                        limit.isRestockFull());
                 if (restockResult.changed()) {
                     b.stockRemaining(restockResult.stockRemaining())
                             .lastRestockGameTime(restockResult.lastRestockGameTime());
@@ -1269,29 +1353,54 @@ public final class MarketplaceManager {
         }
 
         if (offer.pricing().enabled()) {
-            double effectiveTemp = state.temperature();
-            if (state.lastTemperatureUpdateGameTime() <= 0L || state.lastTemperatureUpdateGameTime() > gameTime) {
-                b.lastTemperatureUpdateGameTime(gameTime);
+            double effectiveDemand = state.demandLevel();
+            if (state.lastDemandUpdateGameTime() <= 0L || state.lastDemandUpdateGameTime() > gameTime) {
+                b.lastDemandUpdateGameTime(gameTime);
             } else {
-                double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                        state.temperature(),
-                        state.lastTemperatureUpdateGameTime(),
+                double decayedDemand = MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
+                        state.demandLevel(),
+                        state.lastDemandUpdateGameTime(),
                         gameTime,
                         MarketplaceConfig.getDaysToMin(offer.pricing().volatility()));
-                // Only commit meaningful temperature decay to avoid rewriting state and syncing viewers every second.
-                boolean meaningfulDecay = Math.abs(decayedTemp - state.temperature()) >= MIN_DECAY_DELTA
-                        || (decayedTemp == MarketplaceRuntimeMath.MIN_TEMPERATURE && state.temperature() > MarketplaceRuntimeMath.MIN_TEMPERATURE);
+                // Only commit meaningful demand decay to avoid rewriting state and syncing viewers every second.
+                boolean meaningfulDecay = Math.abs(decayedDemand - state.demandLevel()) >= MIN_DECAY_DELTA
+                        || (decayedDemand == MarketplaceRuntimeMath.MIN_DEMAND_LEVEL
+                                && state.demandLevel() > MarketplaceRuntimeMath.MIN_DEMAND_LEVEL);
                 if (meaningfulDecay) {
-                    b.temperature(decayedTemp).lastTemperatureUpdateGameTime(gameTime);
-                    effectiveTemp = decayedTemp;
+                    b.demandLevel(decayedDemand).lastDemandUpdateGameTime(gameTime);
+                    effectiveDemand = decayedDemand;
                 }
             }
+
+            if (state.temperature() > 0.0) {
+                if (state.lastTemperatureUpdateGameTime() <= 0L || state.lastTemperatureUpdateGameTime() > gameTime) {
+                    b.lastTemperatureUpdateGameTime(gameTime);
+                } else {
+                    double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
+                            state.temperature(),
+                            state.lastTemperatureUpdateGameTime(),
+                            gameTime,
+                            MarketplaceConfig.getTemperatureCooldownSeconds());
+                    if (decayedTemp <= MarketplaceRuntimeMath.MIN_TEMPERATURE) {
+                        b.temperature(0.0).lastTemperatureUpdateGameTime(0L);
+                    }
+                }
+            } else if (state.lastTemperatureUpdateGameTime() != 0L) {
+                b.lastTemperatureUpdateGameTime(0L);
+            }
+
             double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
-                    offer.pricing(), effectiveTemp, state.lockedMultiplier().orElse(null));
+                    offer.pricing(), effectiveDemand, state.lockedMultiplier().orElse(null));
             if (state.lockedMultiplier().isEmpty() || Math.abs(nextLocked - state.lockedMultiplier().get()) >= 1e-6d) {
                 b.lockedMultiplier(nextLocked);
             }
         } else {
+            if (Double.compare(state.demandLevel(), 0.0) != 0) {
+                b.demandLevel(0.0);
+            }
+            if (state.lastDemandUpdateGameTime() != 0L) {
+                b.lastDemandUpdateGameTime(0L);
+            }
             if (Double.compare(state.temperature(), 0.0) != 0) {
                 b.temperature(0.0);
             }
