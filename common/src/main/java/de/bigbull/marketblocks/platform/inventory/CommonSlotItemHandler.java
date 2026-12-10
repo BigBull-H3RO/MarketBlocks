@@ -19,7 +19,9 @@ public class CommonSlotItemHandler extends Slot {
 
     @Override
     public boolean mayPlace(ItemStack stack) {
-        if (stack.isEmpty()) return false;
+        if (stack.isEmpty()) {
+            return false;
+        }
         return itemHandler.isItemValid(index, stack);
     }
 
@@ -31,11 +33,11 @@ public class CommonSlotItemHandler extends Slot {
     @Override
     public void set(ItemStack stack) {
         itemHandler.setStackInSlot(index, stack);
-        setChanged();
     }
 
     @Override
     public void setChanged() {
+        itemHandler.setStackInSlot(index, getItem());
     }
 
     @Override
@@ -58,7 +60,7 @@ public class CommonSlotItemHandler extends Slot {
         return itemHandler.extractItem(index, amount, false);
     }
 
-        public int getSlotIndex() {
+    public int getSlotIndex() {
         return index;
     }
 

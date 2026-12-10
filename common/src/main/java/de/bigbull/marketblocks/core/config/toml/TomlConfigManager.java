@@ -8,43 +8,16 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Central manager for registering, loading, and synchronizing TOML configurations.
- * 
- * Supports server-to-client configuration synchronization:
- * - Server configurations are sent to clients upon joining or when reloaded.
- * - On clients, received server values are applied strictly in-memory (zero disk overwriting).
- * - When disconnected from a server, local disk configurations are automatically restored.
+ * Registers, loads, and synchronizes TOML configuration specs.
  */
 public class TomlConfigManager {
 
-    public static class ConfigEntry {
-        private final TomlConfigSpec spec;
-        private final String relativePath;
-        private final TomlConfigType type;
-
-        public ConfigEntry(TomlConfigSpec spec, String relativePath, TomlConfigType type) {
-            this.spec = spec;
-            this.relativePath = relativePath;
-            this.type = type;
-        }
-
-        public TomlConfigSpec getSpec() {
-            return spec;
-        }
-
-        public String getRelativePath() {
-            return relativePath;
-        }
-
-        public TomlConfigType getType() {
-            return type;
-        }
+    private record ConfigEntry(TomlConfigSpec spec, String relativePath, TomlConfigType type) {
     }
 
     private static final Map<String, ConfigEntry> REGISTERED_CONFIGS = new LinkedHashMap<>();
@@ -53,43 +26,37 @@ public class TomlConfigManager {
         REGISTERED_CONFIGS.put(relativePath, new ConfigEntry(spec, relativePath, type));
     }
 
-    public static void register(TomlConfigSpec spec, String relativePath) {
-        register(spec, relativePath, TomlConfigType.SERVER);
-    }
-
-    public static Map<String, ConfigEntry> getRegisteredConfigs() {
-        return Collections.unmodifiableMap(REGISTERED_CONFIGS);
-    }
-
     /**
-     * Loads all registered configurations from the local disk config directory.
+     * Loads all applicable configs from disk and writes updated comments/defaults.
      */
     public static void loadAll() {
         Path configDir = Services.PLATFORM.getConfigDirectory();
+        boolean isClient = Services.PLATFORM.isPhysicalClient();
         for (ConfigEntry entry : REGISTERED_CONFIGS.values()) {
-            Path filePath = configDir.resolve(entry.getRelativePath());
+            if (entry.type() == TomlConfigType.CLIENT && !isClient) {
+                continue;
+            }
+            Path filePath = configDir.resolve(entry.relativePath());
             Constants.LOG.info("Loading configuration file: {}", filePath);
-            entry.getSpec().load(filePath);
+            entry.spec().load(filePath, true);
         }
     }
 
     /**
-     * Constructs a synchronization packet containing all SERVER configuration values.
+     * Builds a sync packet containing all server-authoritative configuration values.
      */
     public static ConfigSyncPacket createSyncPacket() {
         Map<String, Map<String, String>> data = new HashMap<>();
         for (ConfigEntry entry : REGISTERED_CONFIGS.values()) {
-            if (entry.getType() == TomlConfigType.SERVER) {
-                data.put(entry.getRelativePath(), entry.getSpec().exportValues());
+            if (entry.type() == TomlConfigType.SERVER) {
+                data.put(entry.relativePath(), entry.spec().exportValues());
             }
         }
         return new ConfigSyncPacket(data);
     }
 
     /**
-     * Applies server-synchronized configuration values to active in-memory specs.
-     * 
-     * NOTE: Disk files are NOT modified.
+     * Applies server-synchronized configuration values strictly in memory.
      */
     public static void applySyncedConfigs(Map<String, Map<String, String>> configs) {
         if (configs == null || configs.isEmpty()) {
@@ -98,15 +65,15 @@ public class TomlConfigManager {
         for (Map.Entry<String, Map<String, String>> entry : configs.entrySet()) {
             String path = entry.getKey();
             ConfigEntry registered = REGISTERED_CONFIGS.get(path);
-            if (registered != null && registered.getType() == TomlConfigType.SERVER) {
-                registered.getSpec().applyValues(entry.getValue());
+            if (registered != null && registered.type() == TomlConfigType.SERVER) {
+                registered.spec().applyValues(entry.getValue());
                 Constants.LOG.info("Applied synchronized server config for {}", path);
             }
         }
     }
 
     /**
-     * Sends the current server configuration to a specific connected player.
+     * Sends the current server configuration to a player.
      */
     public static void syncToPlayer(ServerPlayer player) {
         if (player != null) {
@@ -116,7 +83,7 @@ public class TomlConfigManager {
     }
 
     /**
-     * Broadcasts the current server configuration to all connected players on the server.
+     * Broadcasts the current server configuration to all connected players.
      */
     public static void syncToAll(MinecraftServer server) {
         if (server == null) {
@@ -130,10 +97,15 @@ public class TomlConfigManager {
     }
 
     /**
-     * Called on the client when disconnecting from a server to restore the local disk configurations.
+     * Restores local server-config values from disk on client disconnect without rewriting files.
      */
     public static void onClientDisconnect() {
-        Constants.LOG.info("Disconnected from server. Restoring local configuration files from disk...");
-        loadAll();
+        Constants.LOG.info("Disconnected from server. Restoring local configuration values from disk...");
+        Path configDir = Services.PLATFORM.getConfigDirectory();
+        for (ConfigEntry entry : REGISTERED_CONFIGS.values()) {
+            if (entry.type() == TomlConfigType.SERVER) {
+                entry.spec().load(configDir.resolve(entry.relativePath()), false);
+            }
+        }
     }
 }

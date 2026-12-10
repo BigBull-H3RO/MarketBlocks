@@ -43,7 +43,7 @@ Every Trader NPC rolls a social rank upon spawning. This determines their coin b
 
 ## 🎯 Trader Interests & Shop Categories
 
-When configuring a [SingleOfferShop](SingleOfferShop-Settings), you can assign a **Shop Category**. This setting directly controls which Trader NPCs spend their full budget at your shop!
+When configuring a [Player Shop](SingleOfferShop-Settings), you can assign a **Shop Category**. This setting directly controls which Trader NPCs spend their full budget at your shop!
 
 Each visiting trader rolls one of 5 **Interest Categories**:
 

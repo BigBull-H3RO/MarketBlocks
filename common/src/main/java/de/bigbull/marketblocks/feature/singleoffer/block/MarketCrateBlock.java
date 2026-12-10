@@ -12,8 +12,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * Represents the market crate shop variant block.
- * Uses a unique, slightly slanted VoxelShape to match its 3D model.
+ * Market crate shop block variant.
  */
 public class MarketCrateBlock extends BaseShopBlock {
     public static final MapCodec<MarketCrateBlock> CODEC = simpleCodec(MarketCrateBlock::new);
@@ -78,11 +77,6 @@ public class MarketCrateBlock extends BaseShopBlock {
     @Override
     protected float getShadeBrightness(BlockState state, BlockGetter level, BlockPos pos) {
         return 1.0F;
-    }
-
-    @Override
-    public ShopBlockConfig getShopConfig() {
-        return ShopBlockConfig.MARKET_CRATE_SHAPE;
     }
 
     @Override

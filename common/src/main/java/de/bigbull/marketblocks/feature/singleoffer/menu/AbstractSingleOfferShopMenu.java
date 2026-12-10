@@ -1,7 +1,6 @@
 package de.bigbull.marketblocks.feature.singleoffer.menu;
 
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
-import de.bigbull.marketblocks.client.gui.GuiConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.player.Inventory;
@@ -11,10 +10,10 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Base class for single-offer shop menus.
- * Provides shared functionality for initializing player and custom inventory slots.
+ * Base container menu for single-offer shops with shared player inventory slot layout.
  */
 public abstract class AbstractSingleOfferShopMenu extends AbstractContainerMenu {
+    public static final int PLAYER_INV_Y_START = 84;
     protected static final int PLAYER_INV_SLOTS = 27;
     protected static final int HOTBAR_SLOTS = 9;
 
@@ -38,7 +37,7 @@ public abstract class AbstractSingleOfferShopMenu extends AbstractContainerMenu 
     protected final void initSlots(Inventory playerInventory) {
         addCustomSlots(playerInventory);
         if (showPlayerInventory()) {
-            addPlayerInventory(playerInventory, GuiConstants.PLAYER_INV_Y_START);
+            addPlayerInventory(playerInventory, PLAYER_INV_Y_START);
         }
     }
 
@@ -48,4 +47,3 @@ public abstract class AbstractSingleOfferShopMenu extends AbstractContainerMenu 
 
     protected abstract void addCustomSlots(Inventory playerInventory);
 }
-

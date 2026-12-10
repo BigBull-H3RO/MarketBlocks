@@ -1,72 +1,111 @@
 package de.bigbull.marketblocks.compat.journeymap;
 
-import java.util.List;
-import net.minecraft.core.GlobalPos;
-
+import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
-import net.minecraft.core.BlockPos;
-import net.minecraft.resources.Identifier;
 import de.bigbull.marketblocks.platform.Services;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.resources.Identifier;
 
+import java.util.List;
+
+/**
+ * Client-safe bridge for optional JourneyMap integration.
+ */
 public class JourneyMapCompat {
-    public static boolean createWaypoint(String name, BlockPos pos, String dimensionStr) {
-        if (Config.ENABLE_JOURNEYMAP_COMPAT.get() && Services.PLATFORM.isModLoaded("journeymap")) {
-            try {
-                Class<?> pluginClass = Class.forName("de.bigbull.marketblocks.compat.journeymap.MarketBlocksJourneyMapPlugin");
-                Object instance = pluginClass.getMethod("getInstance").invoke(null);
-                if (instance != null) {
-                    Identifier dimLoc = Identifier.parse(dimensionStr);
-                    Object result = pluginClass.getMethod("createWaypoint", String.class, BlockPos.class, Identifier.class)
-                            .invoke(instance, name, pos, dimLoc);
-                    return Boolean.TRUE.equals(result);
-                }
-            } catch (Exception e) {
-                // ignore
-            }
+    private static final String PLUGIN_CLASS = "de.bigbull.marketblocks.compat.journeymap.MarketBlocksJourneyMapPlugin";
+
+    private record PluginHandle(Class<?> pluginClass, Object instance) {
+    }
+
+    private static PluginHandle resolvePlugin() {
+        if (!Services.PLATFORM.isPhysicalClient()
+                || !Config.ENABLE_JOURNEYMAP_COMPAT.get()
+                || !Services.PLATFORM.isModLoaded("journeymap")) {
+            return null;
         }
-        return false;
+        try {
+            Class<?> pluginClass = Class.forName(PLUGIN_CLASS);
+            Object instance = pluginClass.getMethod("getInstance").invoke(null);
+            return instance != null ? new PluginHandle(pluginClass, instance) : null;
+        } catch (ReflectiveOperationException e) {
+            Constants.LOG.debug("Failed to resolve JourneyMap plugin instance", e);
+            return null;
+        }
+    }
+
+    public static boolean createWaypoint(String name, BlockPos pos, String dimensionStr) {
+        PluginHandle handle = resolvePlugin();
+        if (handle == null) {
+            return false;
+        }
+        try {
+            Identifier dimLoc = Identifier.parse(dimensionStr);
+            Object result = handle.pluginClass()
+                    .getMethod("createWaypoint", String.class, BlockPos.class, Identifier.class)
+                    .invoke(handle.instance(), name, pos, dimLoc);
+            return Boolean.TRUE.equals(result);
+        } catch (Exception e) {
+            Constants.LOG.warn("Failed to create JourneyMap waypoint at {}", pos, e);
+            return false;
+        }
     }
 
     public static void addShopMarker(SingleOfferShopBlockEntity shop) {
-        if (Config.ENABLE_JOURNEYMAP_COMPAT.get() && Services.PLATFORM.isModLoaded("journeymap")) {
-            try {
-                Class<?> pluginClass = Class.forName("de.bigbull.marketblocks.compat.journeymap.MarketBlocksJourneyMapPlugin");
-                Object instance = pluginClass.getMethod("getInstance").invoke(null);
-                if (instance != null) {
-                    pluginClass.getMethod("addShopMarker", SingleOfferShopBlockEntity.class).invoke(instance, shop);
-                }
-            } catch (Exception e) {
-                // ignore
-            }
+        PluginHandle handle = resolvePlugin();
+        if (handle == null) {
+            return;
+        }
+        try {
+            handle.pluginClass()
+                    .getMethod("addShopMarker", SingleOfferShopBlockEntity.class)
+                    .invoke(handle.instance(), shop);
+        } catch (Exception e) {
+            Constants.LOG.debug("Failed to add JourneyMap shop marker", e);
         }
     }
 
-    public static void removeShopMarker(BlockPos pos) {
-        if (Config.ENABLE_JOURNEYMAP_COMPAT.get() && Services.PLATFORM.isModLoaded("journeymap")) {
-            try {
-                Class<?> pluginClass = Class.forName("de.bigbull.marketblocks.compat.journeymap.MarketBlocksJourneyMapPlugin");
-                Object instance = pluginClass.getMethod("getInstance").invoke(null);
-                if (instance != null) {
-                    pluginClass.getMethod("removeShopMarker", BlockPos.class).invoke(instance, pos);
-                }
-            } catch (Exception e) {
-                // ignore
-            }
+    public static void removeShopMarker(GlobalPos pos) {
+        PluginHandle handle = resolvePlugin();
+        if (handle == null) {
+            return;
+        }
+        try {
+            handle.pluginClass()
+                    .getMethod("removeShopMarker", GlobalPos.class)
+                    .invoke(handle.instance(), pos);
+        } catch (Exception e) {
+            Constants.LOG.debug("Failed to remove JourneyMap shop marker", e);
         }
     }
-    
+
     public static void updateMarketplaceMarkers(List<GlobalPos> linkedBlocks) {
-        if (Config.ENABLE_JOURNEYMAP_COMPAT.get() && Services.PLATFORM.isModLoaded("journeymap")) {
-            try {
-                Class<?> pluginClass = Class.forName("de.bigbull.marketblocks.compat.journeymap.MarketBlocksJourneyMapPlugin");
-                Object instance = pluginClass.getMethod("getInstance").invoke(null);
-                if (instance != null) {
-                    pluginClass.getMethod("updateMarketplaceMarkers", List.class).invoke(instance, linkedBlocks);
-                }
-            } catch (Exception e) {
-                // ignore
+        PluginHandle handle = resolvePlugin();
+        if (handle == null) {
+            return;
+        }
+        try {
+            handle.pluginClass()
+                    .getMethod("updateMarketplaceMarkers", List.class)
+                    .invoke(handle.instance(), linkedBlocks);
+        } catch (Exception e) {
+            Constants.LOG.debug("Failed to update JourneyMap marketplace markers", e);
+        }
+    }
+
+    public static void clearMarkers() {
+        if (!Services.PLATFORM.isPhysicalClient() || !Services.PLATFORM.isModLoaded("journeymap")) {
+            return;
+        }
+        try {
+            Class<?> pluginClass = Class.forName(PLUGIN_CLASS);
+            Object instance = pluginClass.getMethod("getInstance").invoke(null);
+            if (instance != null) {
+                pluginClass.getMethod("clearMarkers").invoke(instance);
             }
+        } catch (Exception e) {
+            Constants.LOG.debug("Failed to clear JourneyMap markers", e);
         }
     }
 }

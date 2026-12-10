@@ -1,23 +1,22 @@
 package de.bigbull.marketblocks.feature.marketplace.client.screen;
 
-import net.minecraft.sounds.SoundEvents;
-
 import de.bigbull.marketblocks.Constants;
-import de.bigbull.marketblocks.network.NetworkHandler;
+import de.bigbull.marketblocks.client.gui.GuiExtraAreaProvider;
+import de.bigbull.marketblocks.client.gui.IconButton;
+import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceData;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOfferViewState;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplacePage;
+import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceAutoFillPacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceClearTemplatePacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSelectPagePacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSetOfferPacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceToggleEditModePacket;
-import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
-import de.bigbull.marketblocks.client.gui.IconButton;
-import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
-import de.bigbull.marketblocks.client.gui.VanillaIconButton;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceData;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOfferViewState;
-import de.bigbull.marketblocks.feature.marketplace.data.MarketplacePage;
+import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -26,7 +25,6 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
@@ -34,36 +32,24 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Main shop UI orchestration.
- * Navigation guide:
- * - Lifecycle/Data sync: init(), containerTick(), rebuildUi()
- * - Selection/preview state: updatePreview(), findOfferOnSelectedPage(),
- * sanitizeSelectionState()
- * - Edit controls wiring: buildEditorControls(), createEditorControlsContext(),
- * ScreenEditorCallbacks
- * - Rendering pipeline: render(), renderModalBackdrop(), renderContent(),
- * renderStaticOverlay()
- * - Input handling: mouseClicked(), mouseScrolled(), mouseDragged(),
- * mouseReleased()
- * - Modal entry points: openOfferLimitsEditor(), openOfferPricingEditor(),
- * openTextInput()
- **/
-public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> {
-    private static final int BACKDROP_MOUSE_OFFSCREEN = -10000;
+/**
+ * Main container screen for the blockless marketplace.
+ */
+public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> implements GuiExtraAreaProvider {
     private static final Identifier BACKGROUND_TEXTURE = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
             "textures/gui/marketplace.png");
-    private static final int STATUS_LINE_HEIGHT = 12;
     private static final int RIGHT_SIDE_GAP = 2;
     private static final int RIGHT_BUTTON_SIZE = 20;
     private static final int RIGHT_BUTTON_GAP = 4;
@@ -86,7 +72,6 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
     private static final int PREVIEW_X_OFFSET = 144;
     private static final int PREVIEW_Y_OFFSET = 43;
-
 
     private static final WidgetSprites BUTTON_SPRITES = new WidgetSprites(
             Identifier.fromNamespaceAndPath(Constants.MOD_ID, "button"),
@@ -114,16 +99,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
             "textures/gui/icon/edit_limits.png");
     private static final Identifier PRICING_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
             "textures/gui/icon/edit_pricing.png");
-    private static final Identifier ARROW_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
-            "textures/gui/icon/trade_arrow.png");
-    private static final Identifier OUT_OF_STOCK_ICON = Identifier.fromNamespaceAndPath(Constants.MOD_ID,
-            "textures/gui/icon/out_of_stock.png");
-    private static final Identifier TRADE_ARROW_DISABLED_ICON = Identifier.fromNamespaceAndPath(
-            Constants.MOD_ID,
-            "textures/gui/icon/trade_arrow_disabled.png");
 
     private final List<AbstractWidget> dynamicWidgets = new ArrayList<>();
-    private final List<AbstractWidget> foregroundWidgets = new ArrayList<>();
     private final List<MarketplaceOffer> visibleOffers = new ArrayList<>();
 
     private int scrollOffset;
@@ -190,8 +167,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         }
 
         if (dataChanged) {
-            if (isLocalEditMode && cachedData != null && current.pages().size() > cachedData.pages().size()) {
-                int newPageIndex = current.pages().size() - 1;
+            if (isLocalEditMode && cachedData != null && current.size() > cachedData.size()) {
+                int newPageIndex = current.size() - 1;
                 menu.setSelectedPageClient(newPageIndex);
                 NetworkHandler.sendToServer(new MarketplaceSelectPagePacket(newPageIndex));
             }
@@ -199,13 +176,15 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         }
 
         boolean pageChanged = menu.selectedPage() != lastSelectedPage;
-        if (dataChanged || pageChanged) {
+        if (pageChanged) {
             scrollOffset = 0;
+        }
+        if (dataChanged || pageChanged) {
             rebuildUi();
         } else {
             sanitizeSelectionState();
+            updatePreview();
         }
-        updatePreview();
     }
 
     private void updatePreview() {
@@ -235,24 +214,19 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         boolean available = viewState.maxPurchasable() > 0;
         ItemStack[] payments = normalizePaymentPair(offer.effectivePayments());
         ItemStack[] originalPayments = normalizePaymentPair(offer.originalPayments());
-        ItemStack p1 = payments[0];
-        ItemStack p2 = payments[1];
-        ItemStack origP1 = originalPayments[0];
-        ItemStack origP2 = originalPayments[1];
 
         this.offerPreviewButton.visible = true;
-        this.offerPreviewButton.update(p1, p2, origP1, origP2, offer.result(), available, !available);
+        this.offerPreviewButton.update(payments[0], payments[1], originalPayments[0], originalPayments[1],
+                offer.result(), available, !available);
     }
 
     private void showTemplateSlotsInPreview() {
         ItemStack[] payments = normalizePaymentPair(menu.getTemplateStack(0), menu.getTemplateStack(1));
-        ItemStack p1 = payments[0];
-        ItemStack p2 = payments[1];
         ItemStack res = menu.getTemplateStack(2);
 
-        if (!p1.isEmpty() || !res.isEmpty()) {
+        if (!payments[0].isEmpty() || !res.isEmpty()) {
             this.offerPreviewButton.visible = true;
-            this.offerPreviewButton.update(p1, p2, res, true);
+            this.offerPreviewButton.update(payments[0], payments[1], res, true);
         } else {
             this.offerPreviewButton.visible = false;
         }
@@ -271,28 +245,23 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         return new ItemStack[] { p1, p2 };
     }
 
-    public boolean isPreviewMatchingSelectedOffer() {
-        if (selectedOfferId == null)
+    private boolean isPreviewMatchingSelectedOffer() {
+        if (selectedOfferId == null) {
             return false;
+        }
         MarketplaceOffer selectedOffer = findOfferOnSelectedPage(selectedOfferId);
-        if (selectedOffer == null)
+        if (selectedOffer == null) {
             return false;
+        }
 
-        List<ItemStack> payments = selectedOffer.effectivePayments();
-        ItemStack[] normPayments = normalizePaymentPair(payments);
-        ItemStack p0 = normPayments[0];
-        ItemStack p1 = normPayments[1];
-        ItemStack result = selectedOffer.result();
-
-        ItemStack menuP0 = menu.getTemplateStack(0);
-        ItemStack menuP1 = menu.getTemplateStack(1);
-        ItemStack menuResult = menu.getTemplateStack(2);
-
-        return ItemStack.matches(p0, menuP0) && ItemStack.matches(p1, menuP1) && ItemStack.matches(result, menuResult);
+        ItemStack[] normPayments = normalizePaymentPair(selectedOffer.effectivePayments());
+        return ItemStack.matches(normPayments[0], menu.getTemplateStack(0))
+                && ItemStack.matches(normPayments[1], menu.getTemplateStack(1))
+                && ItemStack.matches(selectedOffer.result(), menu.getTemplateStack(2));
     }
 
     private void sanitizeSelectionState() {
-        menu.clampSelectedPage(cachedData.pages().size());
+        menu.clampSelectedPage(cachedData.size());
 
         if (selectedOfferId != null && !hasOfferOnSelectedPage(selectedOfferId)) {
             clearSelectedOffer();
@@ -333,9 +302,6 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         return value == null ? "" : value.trim();
     }
 
-    /**
-     * Rebuilds all dynamic widgets for current mode/page/selection.
-     */
     private void setEditMode(boolean active) {
         if (active && !menu.canUseEditMode()) {
             return;
@@ -360,13 +326,13 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         }
 
         updateScrollLimits();
+        updatePreview();
         lastSelectedPage = menu.selectedPage();
     }
 
     private void resetDynamicUi() {
         dynamicWidgets.forEach(this::removeWidget);
         dynamicWidgets.clear();
-        foregroundWidgets.clear();
         visibleOffers.clear();
         pageSidebar.reset();
     }
@@ -409,9 +375,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     }
 
     private void buildEditorControls() {
-        editorControls.build(
-                createEditorControlsContext(),
-                editorCallbacks);
+        editorControls.build(createEditorControlsContext(), editorCallbacks);
     }
 
     private MarketplaceEditorControls.Context createEditorControlsContext() {
@@ -421,12 +385,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
                 menu.selectedPage(),
                 this.cachedData.pages(),
                 this.selectedOfferId,
-                LIST_X_OFFSET,
-                LIST_Y_OFFSET,
-                LIST_WIDTH,
                 ROW_HEIGHT,
-                this.scrollOffset,
-                this.maxVisibleRows,
                 PREVIEW_X_OFFSET,
                 PREVIEW_Y_OFFSET,
                 RIGHT_BUTTON_SIZE,
@@ -445,7 +404,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
     private void openOfferLimitsEditor(MarketplaceOffer offer) {
         if (minecraft != null) {
-            minecraft.gui.setScreen(new OfferLimitsEditor(this, offer.id(), offer.limits()));
+            boolean effectiveGlobal = offer.limits().isGlobalDailyLimit();
+            minecraft.gui.setScreen(new OfferLimitsEditor(this, offer.id(), offer.limits(), effectiveGlobal));
         }
     }
 
@@ -466,9 +426,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     }
 
     private void buildPageSidebar() {
-        pageSidebar.buildButtons(
-                createPageSidebarContext(),
-                pageSidebarCallbacks);
+        pageSidebar.buildButtons(createPageSidebarContext(), pageSidebarCallbacks);
     }
 
     private MarketplacePageSidebar.Context createPageSidebarContext() {
@@ -486,99 +444,55 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         }
 
         menu.setSelectedPageClient(index);
-        menu.setCurrentTradingOffer(null);
         clearSelectedOffer();
         scrollOffset = 0;
         rebuildUi();
         NetworkHandler.sendToServer(new MarketplaceSelectPagePacket(index));
     }
 
-    private void openTextInput(Component title, String initial, boolean allowEmpty, Consumer<String> onConfirm) {
+    private void openTextInput(Component title, String initial, Consumer<String> onConfirm) {
         if (minecraft != null) {
-            minecraft.gui.setScreen(new TextInputScreen(this, title, initial, allowEmpty, onConfirm));
+            minecraft.gui.setScreen(new TextInputScreen(this, title, initial, onConfirm));
         }
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
-        renderForegroundWidgets(guiGraphics, mouseX, mouseY, partialTick);
         this.extractTooltip(guiGraphics, mouseX, mouseY);
-        overlayRenderer.renderTooltips(guiGraphics, createOverlayContext(mouseX, mouseY, false));
+        overlayRenderer.renderTooltips(guiGraphics, createOverlayContext(mouseX, mouseY));
         pageSidebar.renderDelayedTooltip(createPageSidebarContext(), guiGraphics, mouseX, mouseY);
     }
 
-    /**
-     * Renders a static backdrop for modal overlays without using
-     * AbstractContainerScreen#extractRenderState.
-     */
     public void renderModalBackdrop(GuiGraphicsExtractor guiGraphics, float partialTick) {
-        this.extractBackground(guiGraphics, BACKDROP_MOUSE_OFFSCREEN, BACKDROP_MOUSE_OFFSCREEN, partialTick);
-        for (net.minecraft.client.gui.components.events.GuiEventListener child : this.children()) {
-            if (child instanceof Renderable renderable) {
-                renderable.extractRenderState(guiGraphics, BACKDROP_MOUSE_OFFSCREEN, BACKDROP_MOUSE_OFFSCREEN, partialTick);
-            }
-        }
-        renderForegroundWidgets(guiGraphics, BACKDROP_MOUSE_OFFSCREEN, BACKDROP_MOUSE_OFFSCREEN, partialTick);
+        super.extractRenderState(guiGraphics, BaseModalScreen.BACKGROUND_MOUSE_OFFSCREEN,
+                BaseModalScreen.BACKGROUND_MOUSE_OFFSCREEN, partialTick);
     }
 
-    private void renderForegroundWidgets(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        for (AbstractWidget widget : foregroundWidgets) {
-            if (widget.visible) {
-                widget.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
-            }
-        }
-    }
-
-    private void renderStaticOverlay(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, boolean suppressInteractions) {
-        overlayRenderer.render(guiGraphics, createOverlayContext(mouseX, mouseY, suppressInteractions));
-        renderScroller(guiGraphics);
-    }
-
-    private MarketplaceOverlayRenderer.Context createOverlayContext(int mouseX, int mouseY,
-            boolean suppressInteractions) {
+    private MarketplaceOverlayRenderer.Context createOverlayContext(int mouseX, int mouseY) {
         return new MarketplaceOverlayRenderer.Context(
                 this.font,
                 mouseX,
                 mouseY,
-                suppressInteractions,
                 this.leftPos,
                 this.topPos,
                 !this.cachedData.pages().isEmpty(),
+                this.isLocalEditMode,
                 LIST_X_OFFSET,
                 LIST_Y_OFFSET,
                 LIST_WIDTH,
                 LIST_HEIGHT,
                 ROW_HEIGHT,
-                MAX_VISIBLE_ROWS,
                 PREVIEW_X_OFFSET,
                 PREVIEW_Y_OFFSET,
-                STATUS_LINE_HEIGHT,
                 this.scrollOffset,
                 this.maxVisibleRows,
                 this.visibleOffers,
                 this.selectedOfferId,
-                BUTTON_SPRITES,
-                ARROW_ICON,
                 this::findOfferOnSelectedPage,
                 this::normalizePaymentPair,
-                this::getUnavailableStateIcon,
                 this::getDisplayRestockSeconds);
     }
-
-    private Identifier getUnavailableStateIcon(MarketplaceOfferViewState viewState) {
-        if (viewState.remainingDailyPurchases().isPresent() && viewState.remainingDailyPurchases().get() <= 0) {
-            return TRADE_ARROW_DISABLED_ICON;
-        }
-        if (viewState.remainingStock().isPresent() && viewState.remainingStock().get() <= 0) {
-            return OUT_OF_STOCK_ICON;
-        }
-        if (viewState.maxPurchasable() <= 0) {
-            return TRADE_ARROW_DISABLED_ICON;
-        }
-        return null;
-    }
-
     private Optional<Integer> getDisplayRestockSeconds(MarketplaceOfferViewState viewState) {
         if (viewState == null || viewState.restockSecondsRemaining().isEmpty()) {
             return Optional.empty();
@@ -596,10 +510,6 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         return topPos + LIST_Y_OFFSET;
     }
 
-    private int listVisibleHeight() {
-        return LIST_HEIGHT;
-    }
-
     private int listInteractiveHeight() {
         return maxVisibleRows * ROW_HEIGHT;
     }
@@ -613,7 +523,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     }
 
     private int scrollerHeight() {
-        return Math.max(SCROLLER_HEIGHT, listVisibleHeight() - SCROLLER_BOTTOM_INSET);
+        return Math.max(SCROLLER_HEIGHT, LIST_HEIGHT - SCROLLER_BOTTOM_INSET);
     }
 
     private boolean isWithinOfferList(double mouseX, double mouseY) {
@@ -657,7 +567,6 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
             }
         }
 
-        updatePreview();
         rebuildUi();
         return true;
     }
@@ -669,9 +578,10 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         int button = event.button();
         if (button == 0 && isScrollBarActive() && isWithinScroller(mouseX, mouseY)) {
             isDragging = true;
+            updateScrollFromMouseY(mouseY);
             return true;
         }
-        if (trySelectOfferAt(mouseX, mouseY)) {
+        if (button == 0 && trySelectOfferAt(mouseX, mouseY)) {
             return true;
         }
         return super.mouseClicked(event, doubleClick);
@@ -679,39 +589,45 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
     private void updateScrollLimits() {
         int totalRows = visibleOffers.size();
-        maxVisibleRows = Math.max(1, listVisibleHeight() / ROW_HEIGHT);
+        maxVisibleRows = Math.max(1, LIST_HEIGHT / ROW_HEIGHT);
         int maxScroll = Math.max(0, totalRows - maxVisibleRows);
         scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
     }
 
     private void updateScrollOffset(int newOffset) {
-        int totalRows = visibleOffers.size();
-        int maxScroll = Math.max(0, totalRows - maxVisibleRows);
+        int maxScroll = Math.max(0, visibleOffers.size() - maxVisibleRows);
         scrollOffset = Mth.clamp(newOffset, 0, maxScroll);
+    }
+
+    private void updateScrollFromMouseY(double mouseY) {
+        int handleTravel = scrollerHeight() - SCROLLER_HEIGHT;
+        if (handleTravel <= 0) {
+            return;
+        }
+        double relative = (mouseY - scrollerY() - (SCROLLER_HEIGHT / 2.0D)) / handleTravel;
+        relative = Mth.clamp(relative, 0.0D, 1.0D);
+        int maxScroll = visibleOffers.size() - maxVisibleRows;
+        updateScrollOffset(Mth.floor(relative * maxScroll + 0.5D));
     }
 
     private void addDynamic(AbstractWidget widget) {
         addRenderableWidget(widget);
         dynamicWidgets.add(widget);
-        if (widget instanceof VanillaIconButton) {
-            foregroundWidgets.add(widget);
-        }
     }
 
     @Override
     public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
         this.extractTransparentBackground(guiGraphics);
-
-        int i = (this.width - this.imageWidth) / 2;
-        int j = (this.height - this.imageHeight) / 2;
-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND_TEXTURE, i, j, 0.0F, 0.0F, this.imageWidth, this.imageHeight, 512, 256);
+        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND_TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F,
+                this.imageWidth, this.imageHeight, 512, 256);
 
         if (isLocalEditMode) {
             guiGraphics.text(font, Component.translatable("gui.marketblocks.mode.edit_active"), leftPos + 166,
                     topPos + 6, 0xFFFF5555, false);
         }
 
-        renderStaticOverlay(guiGraphics, mouseX, mouseY, false);
+        overlayRenderer.render(guiGraphics, createOverlayContext(mouseX, mouseY));
+        renderScroller(guiGraphics);
     }
 
     private void renderScroller(GuiGraphicsExtractor guiGraphics) {
@@ -740,10 +656,11 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         if (pageSidebar.handleMouseScrolled(mouseX, mouseY, scrollY, createPageSidebarContext(), pageSidebarCallbacks)) {
             return true;
         }
-        if (isScrollBarActive()) {
+        if (isScrollBarActive() && (isWithinOfferList(mouseX, mouseY) || isWithinScroller(mouseX, mouseY))) {
             int direction = (int) Math.signum(scrollY);
-            if (direction != 0)
+            if (direction != 0) {
                 updateScrollOffset(scrollOffset - direction);
+            }
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
@@ -753,16 +670,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         double mouseY = event.y();
         if (isDragging && isScrollBarActive()) {
-            int scrollerY = scrollerY();
-            int handleTravel = scrollerHeight() - SCROLLER_HEIGHT;
-            if (handleTravel <= 0) {
-                return true;
-            }
-            double relative = (mouseY - scrollerY - (SCROLLER_HEIGHT / 2.0D)) / handleTravel;
-            relative = Mth.clamp(relative, 0.0D, 1.0D);
-            int maxScroll = visibleOffers.size() - maxVisibleRows;
-            int newOffset = Mth.floor(relative * maxScroll + 0.5D);
-            updateScrollOffset(newOffset);
+            updateScrollFromMouseY(mouseY);
             return true;
         }
         return super.mouseDragged(event, dragX, dragY);
@@ -770,21 +678,17 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (event.button() == 0)
+        if (event.button() == 0) {
             isDragging = false;
+        }
         return super.mouseReleased(event);
     }
 
-    /**
-     * Returns extra areas occupied by side controls (Limits/Pricing editor buttons and page sidebar)
-     * for JEI / REI / EMI exclusions.
-     */
+    @Override
     public List<Rect2i> getExtraAreas() {
         List<Rect2i> areas = new ArrayList<>();
-        // 1. Page sidebar buttons on the left side (block the entire vertical column band from top to bottom)
         areas.addAll(this.pageSidebar.getExtraAreas(this.leftPos, this.height));
 
-        // 2. Right editor buttons (Limits & Pricing) - only visible in Edit Mode!
         if (isLocalEditMode && selectedOfferId != null && findOfferOnSelectedPage(selectedOfferId) != null) {
             int controlsX = rightEditorButtonsX();
             int controlsY = rightEditorButtonsY();
@@ -792,10 +696,9 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
             areas.add(new Rect2i(controlsX, controlsY, RIGHT_BUTTON_SIZE, totalHeight));
         }
 
-        // 3. Header editor buttons (Add, Rename, Delete page) - only visible in Edit Mode!
         if (isLocalEditMode && menu.canUseEditMode()) {
-            int headerX = this.leftPos + 4;
-            int headerY = this.topPos - 22;
+            int headerX = this.leftPos + MarketplaceEditorControls.HEADER_X_OFFSET;
+            int headerY = this.topPos + MarketplaceEditorControls.HEADER_Y_OFFSET;
             int clampedY = Math.max(0, headerY);
             int height = (headerY + 20) - clampedY;
             if (height > 0) {
@@ -821,9 +724,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         }
 
         @Override
-        public void openTextInput(Component title, String initialValue, boolean allowEmpty,
-                Consumer<String> onConfirm) {
-            MarketplaceScreen.this.openTextInput(title, initialValue, allowEmpty, onConfirm);
+        public void openTextInput(Component title, String initialValue, Consumer<String> onConfirm) {
+            MarketplaceScreen.this.openTextInput(title, initialValue, onConfirm);
         }
 
         @Override
@@ -842,18 +744,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         }
 
         @Override
-        public void updatePreview() {
-            MarketplaceScreen.this.updatePreview();
-        }
-
-        @Override
         public void rebuildUi() {
             MarketplaceScreen.this.rebuildUi();
-        }
-
-        @Override
-        public boolean isPreviewMatchingSelectedOffer() {
-            return MarketplaceScreen.this.isPreviewMatchingSelectedOffer();
         }
 
         @Override
@@ -892,17 +784,15 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     private static class TextInputScreen extends BaseModalScreen {
         private static final int PANEL_WIDTH = 236;
         private static final int PANEL_HEIGHT = 98;
-        private final String initialValue;
-        private final boolean allowEmpty;
         private final Consumer<String> onConfirm;
+        private String currentValue;
         private EditBox input;
         private Button confirmButton;
 
-        protected TextInputScreen(MarketplaceScreen parent, Component title, String initialValue, boolean allowEmpty,
+        protected TextInputScreen(MarketplaceScreen parent, Component title, String initialValue,
                 Consumer<String> onConfirm) {
-            super(title, parent, PANEL_WIDTH, PANEL_HEIGHT, -1, -1);
-            this.initialValue = initialValue == null ? "" : initialValue;
-            this.allowEmpty = allowEmpty;
+            super(title, parent, PANEL_WIDTH, PANEL_HEIGHT);
+            this.currentValue = initialValue == null ? "" : initialValue;
             this.onConfirm = onConfirm;
         }
 
@@ -910,31 +800,28 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         protected void init() {
             initModalBounds();
 
-            int inputX = this.panelLeft + 18;
-            int inputY = this.panelTop + 30;
-            this.input = new EditBox(this.font, inputX, inputY, 200, 20, Component.empty());
-            this.input.setMaxLength(64);
-            this.input.setValue(initialValue);
-            this.input.setResponder(ignored -> updateConfirmState());
-            this.addRenderableWidget(input);
-            this.confirmButton = Button.builder(CommonComponents.GUI_OK, ignored -> confirmInput())
-                    .bounds(this.panelLeft + 18, this.panelTop + 56, 96, 20).build();
-            this.addRenderableWidget(confirmButton);
-            this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, ignored -> this.onClose())
-                    .bounds(this.panelLeft + PANEL_WIDTH - 114, this.panelTop + 56, 96, 20).build());
+            this.input = new EditBox(this.font, this.panelLeft + 18, this.panelTop + 30, 200, 20, Component.empty());
+            this.input.setMaxLength(MarketplaceManager.MAX_PAGE_NAME_LENGTH);
+            this.input.setValue(currentValue);
+            this.input.setResponder(value -> {
+                currentValue = value;
+                updateConfirmState();
+            });
+            addRenderableWidget(input);
+            this.confirmButton = createActionButtons(18, 96, 56, CommonComponents.GUI_OK, this::confirmInput);
             updateConfirmState();
             this.setInitialFocus(input);
         }
 
         private void updateConfirmState() {
             if (confirmButton != null) {
-                confirmButton.active = allowEmpty || !MarketplaceScreen.normalizeTextInput(input.getValue()).isEmpty();
+                confirmButton.active = !MarketplaceScreen.normalizeTextInput(input.getValue()).isEmpty();
             }
         }
 
         private void confirmInput() {
             String normalizedValue = MarketplaceScreen.normalizeTextInput(input.getValue());
-            if (normalizedValue.isEmpty() && !allowEmpty) {
+            if (normalizedValue.isEmpty()) {
                 return;
             }
             onConfirm.accept(normalizedValue);
@@ -947,8 +834,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
         @Override
         public boolean keyPressed(KeyEvent event) {
-            int k = event.key();
-            if (k == 257 || k == 335) {
+            if (isConfirmKey(event.key())) {
                 if (confirmButton != null && confirmButton.active) {
                     confirmInput();
                     return true;

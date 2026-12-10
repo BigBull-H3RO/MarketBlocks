@@ -2,9 +2,9 @@ package de.bigbull.marketblocks.platform;
 
 import de.bigbull.marketblocks.platform.services.IPlatformHelper;
 import io.netty.buffer.Unpooled;
+import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.api.menu.v1.ExtendedMenuProvider;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
@@ -13,7 +13,6 @@ import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -39,6 +38,11 @@ public class FabricPlatformHelper implements IPlatformHelper {
     }
 
     @Override
+    public boolean isPhysicalClient() {
+        return FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT;
+    }
+
+    @Override
     public boolean isDevelopmentEnvironment() {
         return FabricLoader.getInstance().isDevelopmentEnvironment();
     }
@@ -51,10 +55,15 @@ public class FabricPlatformHelper implements IPlatformHelper {
     @Override
     public void openMenu(ServerPlayer player, MenuProvider provider, Consumer<RegistryFriendlyByteBuf> extraData) {
         RegistryFriendlyByteBuf temp = new RegistryFriendlyByteBuf(Unpooled.buffer(), player.registryAccess());
-        extraData.accept(temp);
-        byte[] bytes = new byte[temp.readableBytes()];
-        temp.readBytes(bytes);
-        OpenMenuData data = new OpenMenuData(bytes);
+        OpenMenuData data;
+        try {
+            extraData.accept(temp);
+            byte[] bytes = new byte[temp.readableBytes()];
+            temp.readBytes(bytes);
+            data = new OpenMenuData(bytes);
+        } finally {
+            temp.release();
+        }
 
         player.openMenu(new ExtendedMenuProvider<OpenMenuData>() {
             @Override
@@ -73,10 +82,5 @@ public class FabricPlatformHelper implements IPlatformHelper {
                 return provider.createMenu(syncId, playerInventory, p);
             }
         });
-    }
-
-    @Override
-    public void invalidateCapabilities(Level level, BlockPos pos) {
-        // Fabric transfer API lookups do not use capability caches
     }
 }

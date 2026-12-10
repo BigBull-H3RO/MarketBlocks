@@ -2,41 +2,96 @@ package de.bigbull.marketblocks.feature.marketplace.data;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Configurable purchase limits for marketplace offers (daily cap, stock cap, restock interval).
- * <p>All limit values are validated to be {@code > 0}; values {@code ≤ 0} are treated as absent.</p>
+ * Purchase limit configuration for a marketplace offer.
  */
 public final class OfferLimit {
     public static final Codec<OfferLimit> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.BOOL.fieldOf("unlimited").orElse(true).forGetter(OfferLimit::isUnlimited),
             Codec.INT.optionalFieldOf("daily_limit").forGetter(OfferLimit::dailyLimit),
             Codec.INT.optionalFieldOf("stock_limit").forGetter(OfferLimit::stockLimit),
-            Codec.INT.optionalFieldOf("restock_seconds").forGetter(OfferLimit::restockSeconds)
-    ).apply(instance, (unlimited, daily, stock, restock) -> new OfferLimit(
+            Codec.INT.optionalFieldOf("restock_seconds").forGetter(OfferLimit::restockSeconds),
+            Codec.BOOL.optionalFieldOf("global_daily_limit").forGetter(OfferLimit::globalDailyLimit),
+            Codec.INT.optionalFieldOf("restock_amount").forGetter(OfferLimit::restockAmount),
+            Codec.BOOL.optionalFieldOf("restock_full").forGetter(OfferLimit::restockFull)
+    ).apply(instance, (unlimited, daily, stock, restock, globalDaily, restockAmount, restockFull) -> new OfferLimit(
             unlimited,
             daily.orElse(null),
             stock.orElse(null),
-            restock.orElse(null)
+            restock.orElse(null),
+            globalDaily.orElse(null),
+            restockAmount.orElse(null),
+            restockFull.orElse(null)
     )));
+
+    public static final StreamCodec<RegistryFriendlyByteBuf, OfferLimit> STREAM_CODEC = new StreamCodec<>() {
+        @Override
+        public OfferLimit decode(RegistryFriendlyByteBuf buf) {
+            boolean unlimited = buf.readBoolean();
+            Integer daily = buf.readBoolean() ? buf.readInt() : null;
+            Integer stock = buf.readBoolean() ? buf.readInt() : null;
+            Integer restock = buf.readBoolean() ? buf.readInt() : null;
+            Boolean globalDaily = buf.readBoolean() ? buf.readBoolean() : null;
+            Integer restockAmount = buf.readBoolean() ? buf.readInt() : null;
+            Boolean restockFull = buf.readBoolean() ? buf.readBoolean() : null;
+            return new OfferLimit(unlimited, daily, stock, restock, globalDaily, restockAmount, restockFull);
+        }
+
+        @Override
+        public void encode(RegistryFriendlyByteBuf buf, OfferLimit value) {
+            buf.writeBoolean(value.isUnlimited());
+            buf.writeBoolean(value.dailyLimit().isPresent());
+            value.dailyLimit().ifPresent(buf::writeInt);
+            buf.writeBoolean(value.stockLimit().isPresent());
+            value.stockLimit().ifPresent(buf::writeInt);
+            buf.writeBoolean(value.restockSeconds().isPresent());
+            value.restockSeconds().ifPresent(buf::writeInt);
+            buf.writeBoolean(value.globalDailyLimit().isPresent());
+            value.globalDailyLimit().ifPresent(buf::writeBoolean);
+            buf.writeBoolean(value.restockAmount().isPresent());
+            value.restockAmount().ifPresent(buf::writeInt);
+            buf.writeBoolean(value.restockFull().isPresent());
+            value.restockFull().ifPresent(buf::writeBoolean);
+        }
+    };
 
     private final boolean unlimited;
     private final Optional<Integer> dailyLimit;
     private final Optional<Integer> stockLimit;
     private final Optional<Integer> restockSeconds;
+    private final Optional<Boolean> globalDailyLimit;
+    private final Optional<Integer> restockAmount;
+    private final Optional<Boolean> restockFull;
 
     public OfferLimit(boolean unlimited, Integer dailyLimit, Integer stockLimit, Integer restockSeconds) {
+        this(unlimited, dailyLimit, stockLimit, restockSeconds, null, null, null);
+    }
+
+    public OfferLimit(boolean unlimited, Integer dailyLimit, Integer stockLimit, Integer restockSeconds,
+            Boolean globalDailyLimit) {
+        this(unlimited, dailyLimit, stockLimit, restockSeconds, globalDailyLimit, null, null);
+    }
+
+    public OfferLimit(boolean unlimited, Integer dailyLimit, Integer stockLimit, Integer restockSeconds,
+            Boolean globalDailyLimit, Integer restockAmount, Boolean restockFull) {
         this.unlimited = unlimited;
         this.dailyLimit = Optional.ofNullable(dailyLimit).filter(value -> value > 0);
         this.stockLimit = Optional.ofNullable(stockLimit).filter(value -> value > 0);
         this.restockSeconds = Optional.ofNullable(restockSeconds).filter(value -> value > 0);
+        this.globalDailyLimit = Optional.ofNullable(globalDailyLimit);
+        boolean full = Boolean.TRUE.equals(restockFull);
+        this.restockFull = full ? Optional.of(true) : Optional.empty();
+        this.restockAmount = full ? Optional.empty() : Optional.ofNullable(restockAmount).filter(value -> value > 0);
     }
 
     public static OfferLimit unlimited() {
-        return new OfferLimit(true, null, null, null);
+        return new OfferLimit(true, null, null, null, null, null, null);
     }
 
     public boolean isUnlimited() {
@@ -55,50 +110,28 @@ public final class OfferLimit {
         return restockSeconds;
     }
 
-    /**
-     * Returns a copy with the daily purchase cap set to {@code limit}.
-     * Passing {@code null} removes the daily cap; the unlimited flag is updated accordingly.
-     */
-    public OfferLimit withDailyLimit(Integer limit) {
-        return new OfferLimit(unlimited && limit == null, limit, stockLimit.orElse(null), restockSeconds.orElse(null));
+    public Optional<Boolean> globalDailyLimit() {
+        return globalDailyLimit;
     }
 
-    /**
-     * Returns a copy with the stock cap set to {@code limit}.
-     * Passing {@code null} removes the stock cap; the unlimited flag is updated accordingly.
-     */
-    public OfferLimit withStockLimit(Integer limit) {
-        return new OfferLimit(unlimited && limit == null, dailyLimit.orElse(null), limit, restockSeconds.orElse(null));
+    public boolean isGlobalDailyLimit() {
+        return globalDailyLimit.orElse(false);
     }
 
-    /**
-     * Returns a copy with the restock interval set to {@code seconds}.
-     * Passing {@code null} removes the interval; the unlimited flag is updated accordingly.
-     */
-    public OfferLimit withRestockSeconds(Integer seconds) {
-        return new OfferLimit(unlimited && seconds == null, dailyLimit.orElse(null), stockLimit.orElse(null), seconds);
+    public Optional<Integer> restockAmount() {
+        return restockAmount;
     }
 
-    /**
-     * Returns this limit as a limited (non-unlimited) variant, preserving existing cap values.
-     * If already limited, returns {@code this}.
-     */
-    public OfferLimit asLimited() {
-        if (!unlimited) {
-            return this;
-        }
-        return new OfferLimit(false, dailyLimit.orElse(null), stockLimit.orElse(null), restockSeconds.orElse(null));
+    public int effectiveRestockAmount() {
+        return restockAmount.orElse(1);
     }
 
-    /**
-     * Returns a clean unlimited variant with no cap values set.
-     * Equivalent to {@link #unlimited()} unless already in that state.
-     */
-    public OfferLimit asUnlimited() {
-        if (unlimited && dailyLimit.isEmpty() && stockLimit.isEmpty() && restockSeconds.isEmpty()) {
-            return this;
-        }
-        return unlimited();
+    public Optional<Boolean> restockFull() {
+        return restockFull;
+    }
+
+    public boolean isRestockFull() {
+        return restockFull.orElse(false);
     }
 
     @Override
@@ -112,12 +145,15 @@ public final class OfferLimit {
         return unlimited == other.unlimited
                 && Objects.equals(dailyLimit, other.dailyLimit)
                 && Objects.equals(stockLimit, other.stockLimit)
-                && Objects.equals(restockSeconds, other.restockSeconds);
+                && Objects.equals(restockSeconds, other.restockSeconds)
+                && Objects.equals(globalDailyLimit, other.globalDailyLimit)
+                && Objects.equals(restockAmount, other.restockAmount)
+                && Objects.equals(restockFull, other.restockFull);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(unlimited, dailyLimit, stockLimit, restockSeconds);
+        return Objects.hash(unlimited, dailyLimit, stockLimit, restockSeconds, globalDailyLimit, restockAmount, restockFull);
     }
 
     @Override
@@ -127,6 +163,9 @@ public final class OfferLimit {
                 ", dailyLimit=" + dailyLimit.orElse(null) +
                 ", stockLimit=" + stockLimit.orElse(null) +
                 ", restockSeconds=" + restockSeconds.orElse(null) +
+                ", globalDailyLimit=" + globalDailyLimit.orElse(null) +
+                ", restockAmount=" + restockAmount.orElse(null) +
+                ", restockFull=" + restockFull.orElse(null) +
                 '}';
     }
 }

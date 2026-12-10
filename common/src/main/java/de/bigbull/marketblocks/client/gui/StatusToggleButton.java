@@ -1,6 +1,5 @@
 package de.bigbull.marketblocks.client.gui;
 
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -8,8 +7,7 @@ import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 
 /**
- * Modern toggle button displaying shop open/pause state with custom pixel-art
- * play and pause icons and distinct vivid state colors.
+ * Toggle button displaying whether a shop is currently open or paused.
  */
 public class StatusToggleButton extends AbstractButton {
     private static final int COLOR_ACTIVE_BG = 0xFF223822;
@@ -22,6 +20,10 @@ public class StatusToggleButton extends AbstractButton {
     private static final int COLOR_PAUSED_BORDER_HOVER = 0xFFFFB030;
     private static final int COLOR_PAUSED_ICON = 0xFFFFA030;
 
+    private static final int COLOR_DISABLED_BG = 0xFF202020;
+    private static final int COLOR_DISABLED_BORDER = 0xFF454545;
+    private static final int COLOR_DISABLED_ICON = 0xFF808080;
+
     private final OnStatusChange onStatusChange;
     private boolean paused;
 
@@ -31,30 +33,22 @@ public class StatusToggleButton extends AbstractButton {
 
     public StatusToggleButton(int x, int y, int width, int height, boolean initialPaused,
             OnStatusChange onStatusChange) {
-        super(x, y, width, height, Component.empty());
+        super(x, y, width, height, getTooltipText(initialPaused));
         this.paused = initialPaused;
         this.onStatusChange = onStatusChange;
         updateTooltip();
     }
 
-    public StatusToggleButton(int x, int y, int width, int height, Font font, boolean initialPaused,
-            OnStatusChange onStatusChange) {
-        this(x, y, width, height, initialPaused, onStatusChange);
-    }
-
-    public boolean isPaused() {
-        return this.paused;
-    }
-
-    public void setPaused(boolean paused) {
-        this.paused = paused;
-        updateTooltip();
-    }
-
-    public void updateTooltip() {
-        setTooltip(Tooltip.create(Component.translatable(this.paused
+    private static Component getTooltipText(boolean paused) {
+        return Component.translatable(paused
                 ? "gui.marketblocks.general.status.paused.tooltip"
-                : "gui.marketblocks.general.status.active.tooltip")));
+                : "gui.marketblocks.general.status.active.tooltip");
+    }
+
+    private void updateTooltip() {
+        Component text = getTooltipText(this.paused);
+        setMessage(text);
+        setTooltip(Tooltip.create(text));
     }
 
     @Override
@@ -72,32 +66,40 @@ public class StatusToggleButton extends AbstractButton {
         int y = getY();
         int w = getWidth();
         int h = getHeight();
-        boolean hovered = isHoveredOrFocused();
+        boolean hovered = this.active && isHoveredOrFocused();
+
+        int border;
+        int bg;
+        int iconColor;
+        if (!this.active) {
+            border = COLOR_DISABLED_BORDER;
+            bg = COLOR_DISABLED_BG;
+            iconColor = COLOR_DISABLED_ICON;
+        } else if (!this.paused) {
+            border = hovered ? COLOR_ACTIVE_BORDER_HOVER : COLOR_ACTIVE_BORDER;
+            bg = COLOR_ACTIVE_BG;
+            iconColor = COLOR_ACTIVE_ICON;
+        } else {
+            border = hovered ? COLOR_PAUSED_BORDER_HOVER : COLOR_PAUSED_BORDER;
+            bg = COLOR_PAUSED_BG;
+            iconColor = COLOR_PAUSED_ICON;
+        }
+
+        graphics.fill(x, y, x + w, y + h, border);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
 
         if (!this.paused) {
-            // --- ACTIVE / OPEN STATE ---
-            int border = hovered ? COLOR_ACTIVE_BORDER_HOVER : COLOR_ACTIVE_BORDER;
-            graphics.fill(x, y, x + w, y + h, border);
-            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, COLOR_ACTIVE_BG);
-
-            // Centered 4x7 Pixel Play Triangle
             int iconX = x + (w - 4) / 2;
             int iconY = y + (h - 7) / 2;
-            graphics.fill(iconX, iconY, iconX + 1, iconY + 7, COLOR_ACTIVE_ICON);
-            graphics.fill(iconX + 1, iconY + 1, iconX + 2, iconY + 6, COLOR_ACTIVE_ICON);
-            graphics.fill(iconX + 2, iconY + 2, iconX + 3, iconY + 5, COLOR_ACTIVE_ICON);
-            graphics.fill(iconX + 3, iconY + 3, iconX + 4, iconY + 4, COLOR_ACTIVE_ICON);
+            graphics.fill(iconX, iconY, iconX + 1, iconY + 7, iconColor);
+            graphics.fill(iconX + 1, iconY + 1, iconX + 2, iconY + 6, iconColor);
+            graphics.fill(iconX + 2, iconY + 2, iconX + 3, iconY + 5, iconColor);
+            graphics.fill(iconX + 3, iconY + 3, iconX + 4, iconY + 4, iconColor);
         } else {
-            // --- PAUSED STATE ---
-            int border = hovered ? COLOR_PAUSED_BORDER_HOVER : COLOR_PAUSED_BORDER;
-            graphics.fill(x, y, x + w, y + h, border);
-            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, COLOR_PAUSED_BG);
-
-            // Centered 5x7 Pixel Pause Bars
             int iconX = x + (w - 5) / 2;
             int iconY = y + (h - 7) / 2;
-            graphics.fill(iconX, iconY, iconX + 2, iconY + 7, COLOR_PAUSED_ICON);
-            graphics.fill(iconX + 3, iconY, iconX + 5, iconY + 7, COLOR_PAUSED_ICON);
+            graphics.fill(iconX, iconY, iconX + 2, iconY + 7, iconColor);
+            graphics.fill(iconX + 3, iconY, iconX + 5, iconY + 7, iconColor);
         }
     }
 

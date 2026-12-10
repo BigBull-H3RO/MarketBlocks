@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Saved data for tracking pending shop notifications such as out of stock or output full.
+ * World-level storage for offline shop owner notifications.
  */
 public class PendingNotificationsSavedData extends SavedData {
     public static final Identifier DATA_NAME = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "pending_notifications");
@@ -58,26 +58,31 @@ public class PendingNotificationsSavedData extends SavedData {
     }
 
     public void addOutOfStock(UUID player, BlockPos pos) {
-        outOfStockShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos);
-        setDirty();
+        if (outOfStockShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos)) {
+            setDirty();
+        }
     }
 
     public void addOutputFull(UUID player, BlockPos pos) {
-        outputFullShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos);
-        setDirty();
+        if (outputFullShops.computeIfAbsent(player, k -> new HashSet<>()).add(pos)) {
+            setDirty();
+        }
     }
 
     public Set<BlockPos> getAndClearOutOfStock(UUID player) {
         Set<BlockPos> pos = outOfStockShops.remove(player);
-        if (pos != null)
+        if (pos != null) {
             setDirty();
+        }
         return pos == null ? Set.of() : pos;
     }
 
     public Set<BlockPos> getAndClearOutputFull(UUID player) {
         Set<BlockPos> pos = outputFullShops.remove(player);
-        if (pos != null)
+        if (pos != null) {
             setDirty();
+        }
         return pos == null ? Set.of() : pos;
     }
+
 }

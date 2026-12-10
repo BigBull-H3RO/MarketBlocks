@@ -3,9 +3,11 @@ package de.bigbull.marketblocks.client.event;
 import de.bigbull.marketblocks.Constants;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import de.bigbull.marketblocks.client.render.NeoForgeSingleOfferShopBlockEntityRenderer;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.client.screen.MarketplaceScreen;
 import de.bigbull.marketblocks.feature.singleoffer.client.screen.SingleOfferShopScreen;
+import de.bigbull.marketblocks.feature.trader.client.ShopBuyerRenderer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
@@ -17,8 +19,7 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Main client-side event handler for MarketBlocks.
- * Responsible for registering screens, block entity renderers, and keybindings.
+ * Registers client screens, renderers, keybindings, and block properties on NeoForge.
  */
 @EventBusSubscriber(modid = Constants.MOD_ID, value = Dist.CLIENT)
 public class ClientEvents {
@@ -38,9 +39,8 @@ public class ClientEvents {
     @SubscribeEvent
     public static void registerEntityRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get(),
-                de.bigbull.marketblocks.client.render.NeoForgeSingleOfferShopBlockEntityRenderer::new);
-        event.registerEntityRenderer(RegistriesInit.SHOP_BUYER.get(),
-                de.bigbull.marketblocks.feature.trader.client.ShopBuyerRenderer::new);
+                NeoForgeSingleOfferShopBlockEntityRenderer::new);
+        event.registerEntityRenderer(RegistriesInit.SHOP_BUYER.get(), ShopBuyerRenderer::new);
     }
 
     @SubscribeEvent

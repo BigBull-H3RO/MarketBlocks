@@ -1,216 +1,204 @@
 package de.bigbull.marketblocks.feature.marketplace.client.screen;
 
-import de.bigbull.marketblocks.network.NetworkHandler;
-import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceUpdateOfferPricingPacket;
 import de.bigbull.marketblocks.feature.marketplace.data.DemandPricing;
+import de.bigbull.marketblocks.feature.marketplace.data.Volatility;
+import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceUpdateOfferPricingPacket;
+import de.bigbull.marketblocks.network.NetworkHandler;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
+import java.util.Objects;
 import java.util.UUID;
-import de.bigbull.marketblocks.feature.marketplace.data.Volatility;
+import java.util.function.Consumer;
 
 /**
- * Modal dialog for editing the demand-based pricing configuration of a single
- * marketplace offer.
+ * Modal dialog for editing demand-pricing settings of a shop offer.
  */
 public class OfferPricingEditor extends BaseModalScreen {
-        private static final int PANEL_WIDTH = 248;
-        private static final int PANEL_HEIGHT = 190;
-        private static final int INPUT_X_OFFSET = 164;
+    private static final int PANEL_WIDTH = 248;
+    private static final int PANEL_HEIGHT = 190;
+    private static final int INPUT_X_OFFSET = 164;
+    private static final int DEFAULT_BASE_PERCENT = 100;
+    private static final int DEFAULT_MIN_PERCENT = 25;
+    private static final int DEFAULT_MAX_PERCENT = 400;
 
-        private final UUID offerId;
-        private final DemandPricing currentPricing;
+    private final Consumer<DemandPricing> onSave;
+    private final DemandPricing currentPricing;
 
-        private boolean enablePricing;
-        private Volatility volatility;
-        private EditBox baseMultiplierInput;
-        private EditBox minMultiplierInput;
-        private EditBox maxMultiplierInput;
-        private Button volatilityButton;
+    private boolean enablePricing;
+    private Volatility volatility;
+    private String baseValue;
+    private String minValue;
+    private String maxValue;
 
-        public OfferPricingEditor(Screen parent, UUID offerId, DemandPricing currentPricing) {
-                this(parent, offerId, currentPricing, -1, -1);
+    private Button pricingToggleButton;
+    private Button volatilityButton;
+    private EditBox baseMultiplierInput;
+    private EditBox minMultiplierInput;
+    private EditBox maxMultiplierInput;
+
+    public OfferPricingEditor(Screen parent, UUID offerId, DemandPricing currentPricing) {
+        this(parent, currentPricing,
+                pricing -> NetworkHandler.sendToServer(new MarketplaceUpdateOfferPricingPacket(offerId, pricing)));
+    }
+
+    public OfferPricingEditor(Screen parent, DemandPricing currentPricing, Consumer<DemandPricing> onSave) {
+        super(Component.translatable("gui.marketblocks.marketplace.editor.pricing.title"), parent, PANEL_WIDTH, PANEL_HEIGHT);
+        this.onSave = Objects.requireNonNull(onSave, "onSave");
+        this.currentPricing = currentPricing != null ? currentPricing : DemandPricing.disabled();
+        this.enablePricing = this.currentPricing.enabled();
+        this.volatility = this.currentPricing.volatility();
+        int basePercent = (int) Math.round(this.currentPricing.baseMultiplier() * 100);
+        int minPercent = (int) Math.round(this.currentPricing.minMultiplier() * 100);
+        int maxPercent = (int) Math.round(this.currentPricing.maxMultiplier() * 100);
+        boolean isUnconfiguredDisabled = !this.enablePricing
+                && basePercent == DEFAULT_BASE_PERCENT
+                && minPercent == DEFAULT_MIN_PERCENT
+                && maxPercent == DEFAULT_MAX_PERCENT;
+        this.baseValue = isUnconfiguredDisabled ? "" : String.valueOf(basePercent);
+        this.minValue = isUnconfiguredDisabled ? "" : String.valueOf(minPercent);
+        this.maxValue = isUnconfiguredDisabled ? "" : String.valueOf(maxPercent);
+    }
+
+    @Override
+    protected void init() {
+        initModalBounds();
+
+        createPricingInputs();
+        createActionButtons(30, 84, PANEL_HEIGHT - 28, Component.translatable("gui.marketblocks.save"), this::savePricing);
+        setInitialFocus(enablePricing ? baseMultiplierInput : pricingToggleButton);
+    }
+
+    private void createPricingInputs() {
+        int inputX = panelLeft + INPUT_X_OFFSET;
+        int rowStartY = panelTop + INPUT_START_Y_OFFSET;
+
+        this.pricingToggleButton = this.addRenderableWidget(Button.builder(pricingToggleMessage(), button -> {
+            enablePricing = !enablePricing;
+            button.setMessage(pricingToggleMessage());
+            updatePricingFieldsState();
+        }).bounds(inputX, rowStartY - 1, INPUT_WIDTH, 20).build());
+
+        this.baseMultiplierInput = createFilteredInput(inputX, rowStartY + ROW_SPACING, baseValue, OfferPricingEditor::isIntegerInput);
+        this.baseMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_BASE_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
+        this.baseMultiplierInput.setResponder(v -> baseValue = v);
+
+        this.minMultiplierInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 2), minValue, OfferPricingEditor::isIntegerInput);
+        this.minMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_MIN_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
+        this.minMultiplierInput.setResponder(v -> minValue = v);
+
+        this.maxMultiplierInput = createFilteredInput(inputX, rowStartY + (ROW_SPACING * 3), maxValue, OfferPricingEditor::isIntegerInput);
+        this.maxMultiplierInput.setHint(Component.literal(String.valueOf(DEFAULT_MAX_PERCENT)).withStyle(ChatFormatting.DARK_GRAY));
+        this.maxMultiplierInput.setResponder(v -> maxValue = v);
+
+        this.volatilityButton = this.addRenderableWidget(Button.builder(volatilityMessage(), button -> {
+            cycleVolatility();
+            button.setMessage(volatilityMessage());
+        }).bounds(inputX, rowStartY + (ROW_SPACING * 4) - 1, INPUT_WIDTH, 20).build());
+
+        updatePricingFieldsState();
+    }
+
+    private void updatePricingFieldsState() {
+        setInputEnabled(baseMultiplierInput, enablePricing);
+        setInputEnabled(minMultiplierInput, enablePricing);
+        setInputEnabled(maxMultiplierInput, enablePricing);
+        if (volatilityButton != null) {
+            volatilityButton.active = enablePricing;
+        }
+    }
+
+    private static void setInputEnabled(EditBox input, boolean enabled) {
+        if (input == null) {
+            return;
+        }
+        input.active = enabled;
+        input.setEditable(enabled);
+        if (!enabled && input.isFocused()) {
+            input.setFocused(false);
+        }
+    }
+
+    private void cycleVolatility() {
+        Volatility[] vals = Volatility.values();
+        this.volatility = vals[(this.volatility.ordinal() + 1) % vals.length];
+    }
+
+    private Component volatilityMessage() {
+        return Component.translatable("gui.marketblocks.marketplace.editor.pricing.volatility."
+                + volatility.getSerializedName());
+    }
+
+    private Component pricingToggleMessage() {
+        return Component.translatable(enablePricing
+                ? "gui.marketblocks.marketplace.editor.pricing.enabled"
+                : "gui.marketblocks.marketplace.editor.pricing.disabled");
+    }
+
+    private void savePricing() {
+        int basePercent = parseIntegerOrDefault(baseMultiplierInput.getValue(), DEFAULT_BASE_PERCENT);
+        int minPercent = parseIntegerOrDefault(minMultiplierInput.getValue(), DEFAULT_MIN_PERCENT);
+        int maxPercent = parseIntegerOrDefault(maxMultiplierInput.getValue(), DEFAULT_MAX_PERCENT);
+
+        double baseMultiplier = basePercent / 100.0;
+        double minMultiplier = minPercent / 100.0;
+        double maxMultiplier = maxPercent / 100.0;
+
+        if (minMultiplier > maxMultiplier) {
+            notifyClient(Component.translatable("message.marketblocks.marketplace.pricing.invalid_data"));
+            return;
         }
 
-        public OfferPricingEditor(Screen parent, UUID offerId, DemandPricing currentPricing, int preferredLeft,
-                        int preferredCenterY) {
-                super(Component.translatable("gui.marketblocks.marketplace.editor.pricing.title"), parent, PANEL_WIDTH,
-                                PANEL_HEIGHT, preferredLeft, preferredCenterY);
-                this.offerId = offerId;
-                this.currentPricing = currentPricing != null ? currentPricing : DemandPricing.disabled();
-                this.enablePricing = this.currentPricing.enabled();
-                this.volatility = this.currentPricing.volatility();
+        DemandPricing newPricing = new DemandPricing(enablePricing, baseMultiplier, volatility,
+                minMultiplier, maxMultiplier);
+        onSave.accept(newPricing);
+        this.onClose();
+    }
+
+    private static boolean isIntegerInput(String value) {
+        return value.isEmpty() || value.matches("\\d{0,6}");
+    }
+
+    private static int parseIntegerOrDefault(String rawValue, int fallback) {
+        String value = rawValue == null ? "" : rawValue.trim();
+        if (value.isEmpty()) {
+            return fallback;
         }
-
-        @Override
-        protected void init() {
-                initModalBounds();
-
-                createPricingInputs();
-                createActionButtons();
-                setInitialFocus(minMultiplierInput);
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return fallback;
         }
+    }
 
-        private void createPricingInputs() {
-                int inputX = panelLeft + INPUT_X_OFFSET;
-                int rowStartY = panelTop + INPUT_START_Y_OFFSET;
+    @Override
+    protected void renderPanelForeground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+        int labelX = panelLeft + LABEL_X_OFFSET;
+        int rowStartY = panelTop + LABEL_START_Y_OFFSET;
+        int maxLabelW = (panelLeft + INPUT_X_OFFSET) - labelX - 6;
 
-                Button togglePricingButton = Button.builder(pricingToggleMessage(), button -> {
-                        enablePricing = !enablePricing;
-                        button.setMessage(pricingToggleMessage());
-                })
-                                .bounds(inputX, rowStartY - 1, INPUT_WIDTH, 20)
-                                .build();
-                this.addRenderableWidget(togglePricingButton);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.label",
+                "gui.marketblocks.marketplace.editor.pricing.label.tooltip", labelX, rowStartY, maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.base",
+                "gui.marketblocks.marketplace.editor.pricing.base.tooltip", labelX, rowStartY + ROW_SPACING, maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.min",
+                "gui.marketblocks.marketplace.editor.pricing.min.tooltip", labelX, rowStartY + (ROW_SPACING * 2), maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.max",
+                "gui.marketblocks.marketplace.editor.pricing.max.tooltip", labelX, rowStartY + (ROW_SPACING * 3), maxLabelW, mouseX, mouseY);
+        renderLabelRow(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.volatility",
+                "gui.marketblocks.marketplace.editor.pricing.volatility.tooltip", labelX, rowStartY + (ROW_SPACING * 4), maxLabelW, mouseX, mouseY);
+    }
 
-                this.baseMultiplierInput = createIntegerInput(inputX, rowStartY + ROW_SPACING,
-                                (int) Math.round(currentPricing.baseMultiplier() * 100));
-                this.minMultiplierInput = createIntegerInput(inputX, rowStartY + (ROW_SPACING * 2),
-                                (int) Math.round(currentPricing.minMultiplier() * 100));
-                this.maxMultiplierInput = createIntegerInput(inputX, rowStartY + (ROW_SPACING * 3),
-                                (int) Math.round(currentPricing.maxMultiplier() * 100));
-
-                this.volatilityButton = Button.builder(volatilityMessage(), button -> {
-                        cycleVolatility();
-                        button.setMessage(volatilityMessage());
-                })
-                                .bounds(inputX, rowStartY + (ROW_SPACING * 4) - 1, INPUT_WIDTH, 20)
-                                .build();
-                this.addRenderableWidget(volatilityButton);
+    @Override
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+        if (isConfirmKey(event.key())) {
+            savePricing();
+            return true;
         }
-
-        private void cycleVolatility() {
-                Volatility[] vals = Volatility.values();
-                this.volatility = vals[(this.volatility.ordinal() + 1) % vals.length];
-        }
-
-        private Component volatilityMessage() {
-                return Component.translatable(
-                                "gui.marketblocks.marketplace.editor.pricing.volatility."
-                                                + volatility.getSerializedName());
-        }
-
-        private EditBox createIntegerInput(int x, int y, int value) {
-                EditBox input = new EditBox(this.font, x, y, INPUT_WIDTH, INPUT_HEIGHT, Component.literal(""));
-                final String initialVal = String.valueOf(value);
-                final String[] lastValid = new String[] { initialVal };
-                final boolean[] reverting = new boolean[] { false };
-                input.setResponder(raw -> {
-                        if (reverting[0]) return;
-                        if (isIntegerInput(raw)) {
-                                lastValid[0] = raw;
-                        } else {
-                                reverting[0] = true;
-                                input.setValue(lastValid[0]);
-                                reverting[0] = false;
-                        }
-                });
-                input.setValue(initialVal);
-                this.addRenderableWidget(input);
-                return input;
-        }
-
-        private Component pricingToggleMessage() {
-                return Component.translatable(enablePricing
-                                ? "gui.marketblocks.marketplace.editor.pricing.enabled"
-                                : "gui.marketblocks.marketplace.editor.pricing.disabled");
-        }
-
-        private void createActionButtons() {
-                Button savePricingButton = Button
-                                .builder(Component.translatable("gui.marketblocks.save"), button -> savePricing())
-                                .bounds(panelLeft + 30, panelTop + PANEL_HEIGHT - 28, 84, 20)
-                                .build();
-                this.addRenderableWidget(savePricingButton);
-
-                this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL,
-                                button -> this.onClose())
-                                .bounds(panelLeft + PANEL_WIDTH - 114, panelTop + PANEL_HEIGHT - 28, 84, 20)
-                                .build());
-        }
-
-        private void savePricing() {
-                try {
-                        int basePercent = parseIntegerOrDefault(baseMultiplierInput.getValue(),
-                                        (int) Math.round(currentPricing.baseMultiplier() * 100));
-                        int minPercent = parseIntegerOrDefault(minMultiplierInput.getValue(),
-                                        (int) Math.round(currentPricing.minMultiplier() * 100));
-                        int maxPercent = parseIntegerOrDefault(maxMultiplierInput.getValue(),
-                                        (int) Math.round(currentPricing.maxMultiplier() * 100));
-
-                        double baseMultiplier = basePercent / 100.0;
-                        double minMultiplier = minPercent / 100.0;
-                        double maxMultiplier = maxPercent / 100.0;
-
-                        if (minMultiplier > maxMultiplier) {
-                                notifyClient(Component
-                                                .translatable("message.marketblocks.marketplace.pricing.invalid_data"));
-                                return;
-                        }
-
-                        DemandPricing newPricing = new DemandPricing(enablePricing, baseMultiplier, volatility,
-                                        minMultiplier,
-                                        maxMultiplier);
-
-                        NetworkHandler.sendToServer(new MarketplaceUpdateOfferPricingPacket(offerId, newPricing));
-                        this.onClose();
-                } catch (NumberFormatException e) {
-                        notifyClient(Component.translatable(
-                                        "message.marketblocks.marketplace.pricing.invalid_number_format"));
-                }
-        }
-
-        private static boolean isIntegerInput(String value) {
-                return value.isEmpty() || value.matches("\\d{0,6}");
-        }
-
-        private static int parseIntegerOrDefault(String rawValue, int fallback) {
-                String value = rawValue == null ? "" : rawValue.trim();
-                if (value.isEmpty())
-                        return fallback;
-                try {
-                        return Integer.parseInt(value);
-                } catch (NumberFormatException e) {
-                        return fallback;
-                }
-        }
-
-        @Override
-        protected void renderPanelForeground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-                int labelX = panelLeft + LABEL_X_OFFSET;
-                int rowStartY = panelTop + LABEL_START_Y_OFFSET;
-                int maxLabelW = (panelLeft + INPUT_X_OFFSET) - labelX - 6;
-
-                renderLabel(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.label", labelX, rowStartY, maxLabelW);
-                renderLabel(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.base", labelX, rowStartY + ROW_SPACING, maxLabelW);
-                renderLabel(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.min", labelX, rowStartY + (ROW_SPACING * 2), maxLabelW);
-                renderLabel(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.max", labelX, rowStartY + (ROW_SPACING * 3), maxLabelW);
-                renderLabel(guiGraphics, "gui.marketblocks.marketplace.editor.pricing.volatility", labelX,
-                                rowStartY + (ROW_SPACING * 4), maxLabelW);
-
-                renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY,
-                                "gui.marketblocks.marketplace.editor.pricing.label.tooltip");
-                renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY + ROW_SPACING,
-                                "gui.marketblocks.marketplace.editor.pricing.base.tooltip");
-                renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY + (ROW_SPACING * 2),
-                                "gui.marketblocks.marketplace.editor.pricing.min.tooltip");
-                renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY + (ROW_SPACING * 3),
-                                "gui.marketblocks.marketplace.editor.pricing.max.tooltip");
-                renderTooltipIfHovered(guiGraphics, mouseX, mouseY, labelX, rowStartY + (ROW_SPACING * 4),
-                                "gui.marketblocks.marketplace.editor.pricing.volatility.tooltip");
-        }
-
-        private void renderLabel(GuiGraphicsExtractor guiGraphics, String key, int x, int y, int maxW) {
-                Component comp = Component.translatable(key);
-                if (this.font.width(comp) > maxW) {
-                        String text = this.font.plainSubstrByWidth(comp.getString(), Math.max(0, maxW - this.font.width("..."))) + "...";
-                        guiGraphics.text(this.font, Component.literal(text), x, y, 0xFFCFCFCF, false);
-                } else {
-                        guiGraphics.text(this.font, comp, x, y, 0xFFCFCFCF, false);
-                }
-        }
+        return super.keyPressed(event);
+    }
 }

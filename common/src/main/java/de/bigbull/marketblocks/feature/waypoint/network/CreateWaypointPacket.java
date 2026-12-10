@@ -9,8 +9,10 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 
+/**
+ * Server-to-client packet requesting creation or display of a shop waypoint.
+ */
 public record CreateWaypointPacket(int x, int y, int z, String dim, String name) implements CustomPacketPayload {
-
     public static final CustomPacketPayload.Type<CreateWaypointPacket> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "create_waypoint"));
 
@@ -18,8 +20,8 @@ public record CreateWaypointPacket(int x, int y, int z, String dim, String name)
             ByteBufCodecs.VAR_INT, CreateWaypointPacket::x,
             ByteBufCodecs.VAR_INT, CreateWaypointPacket::y,
             ByteBufCodecs.VAR_INT, CreateWaypointPacket::z,
-            ByteBufCodecs.STRING_UTF8, CreateWaypointPacket::dim,
-            ByteBufCodecs.STRING_UTF8, CreateWaypointPacket::name,
+            ByteBufCodecs.stringUtf8(128), CreateWaypointPacket::dim,
+            ByteBufCodecs.stringUtf8(128), CreateWaypointPacket::name,
             CreateWaypointPacket::new
     );
 
@@ -29,6 +31,10 @@ public record CreateWaypointPacket(int x, int y, int z, String dim, String name)
     }
 
     public static void handle(CreateWaypointPacket packet, PacketContext context) {
-        context.enqueueWork(() -> WaypointClientHandler.handle(packet, context.player()));
+        context.enqueueWork(() -> {
+            if (context.player() != null) {
+                WaypointClientHandler.handle(packet, context.player());
+            }
+        });
     }
 }

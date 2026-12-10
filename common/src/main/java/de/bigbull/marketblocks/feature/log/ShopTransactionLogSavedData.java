@@ -21,8 +21,7 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
- * Central transaction-log storage for all shop types.
- * Persisted as SavedData (world/data/*.dat), not inside chunk NBT.
+ * Central transaction-log storage persisted as world SavedData.
  */
 public final class ShopTransactionLogSavedData extends SavedData {
     private static final String NBT_SHOPS = "Shops";

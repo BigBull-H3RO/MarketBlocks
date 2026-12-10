@@ -1,4 +1,4 @@
-# SingleOfferShop: Admin Shop Mode
+# Admin Shops (Admin Shop Mode)
 
 ## Purpose
 

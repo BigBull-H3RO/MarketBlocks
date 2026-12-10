@@ -8,13 +8,13 @@ MarketBlocks is a comprehensive economy and trading mod for **Minecraft 1.21.1+ 
 
 ## 🌟 The Three Pillars of MarketBlocks
 
-### 1. 🏪 SingleOfferShop (Player Shops)
-Placeable shop blocks with dedicated single-offer trading:
+### 1. 🏪 Player Shops (Trade Stand & Market Crate)
+Placeable shop blocks for trading items in your world:
 - **Block Variants**: The two-block-tall **Trade Stand** (with glass showcase) and the compact **Market Crate** (displaying stock items inside).
 - **Player Ownership & Protection**: Safe against griefing and explosions. Only the owner and registered co-owners can configure or dismantle the shop.
 - **In-Game Customization**: Configure custom shop names, animated clerk NPCs (Villagers or custom Player skins), floating 3D items, hopper/chest automation, and stock alerts.
 - **Transaction History**: View the last 100 customer purchases with player heads, item counts, and timestamps.
-- ➡️ **Guides:** [Overview](SingleOfferShop) • [Settings Guide](SingleOfferShop-Settings) • [Admin Shop Mode](SingleOfferShop-Admin-Shop-Mode) • [Setup Examples](SingleOfferShop-Examples-and-Common-Setups)
+- ➡️ **Guides:** [Overview](SingleOfferShop) • [Settings Guide](SingleOfferShop-Settings) • [Admin Shops](SingleOfferShop-Admin-Shop-Mode) • [Setup Examples](SingleOfferShop-Examples-and-Common-Setups)
 
 ### 2. 🌐 Central Marketplace (Server Economy Hub)
 A server-wide trading hub organized into tabbed category pages:
