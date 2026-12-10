@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
@@ -74,15 +74,15 @@ public class SingleOfferTransactionLogPanel {
         graphics.fill(trackX, trackY, trackX + SCROLLER_WIDTH, trackY + trackH, 0xFF141414);
 
         int maxScroll = isLoaded ? getMaxScroll(entries) : 0;
-        scrollPixelOffset = Mth.clamp(scrollPixelOffset, 0, maxScroll);
+        scrollPixelOffset = Math.clamp(scrollPixelOffset, 0, maxScroll);
 
         if (maxScroll > 0) {
             int travel = Math.max(1, trackH - SCROLLER_HEIGHT);
             float progress = (float) scrollPixelOffset / (float) maxScroll;
             int knobY = trackY + (int) (progress * travel);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_SPRITE, trackX, knobY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
+            graphics.blitSprite(GuiPipeline.TEXTURED, SCROLLER_SPRITE, trackX, knobY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
         } else {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
+            graphics.blitSprite(GuiPipeline.TEXTURED, SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
         }
 
         if (!isLoaded) {
@@ -152,7 +152,7 @@ public class SingleOfferTransactionLogPanel {
 
         Identifier expandIcon = isExpanded ? MOVE_DOWN_MINI_ICON : MOVE_RIGHT_MINI_ICON;
         int expandX = x + ROW_WIDTH - 14;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, expandIcon, expandX, y + 4, 0.0F, 0.0F, 12, 12, 18, 18, 18, 18);
+        graphics.blit(GuiPipeline.TEXTURED, expandIcon, expandX, y + 4, 0.0F, 0.0F, 12, 12, 18, 18, 18, 18);
 
         Component timeText = formatRelativeTime(nowEpochSecond, entry.epochSecond());
         int timeX = expandX - 4 - font.width(timeText);
@@ -204,7 +204,7 @@ public class SingleOfferTransactionLogPanel {
                         slot1X, itemY + 4, 0xFF666666, false);
             }
 
-            graphics.blit(RenderPipelines.GUI_TEXTURED, TRADE_ARROW_ICON, arrowX, arrowY, 0.0F, 0.0F, 10, 9, 10, 9);
+            graphics.blit(GuiPipeline.TEXTURED, TRADE_ARROW_ICON, arrowX, arrowY, 0.0F, 0.0F, 10, 9, 10, 9);
 
             if (!bought.isEmpty()) {
                 graphics.item(bought, boughtX, itemY);
@@ -301,7 +301,7 @@ public class SingleOfferTransactionLogPanel {
                 if (mouseY >= currentY && mouseY < currentY + rowHeight) {
                     expandedLogIndex = (expandedLogIndex == i) ? -1 : i;
                     Minecraft.getInstance().getSoundManager()
-                            .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                            .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
                     return true;
                 }
                 currentY += rowHeight;
@@ -326,7 +326,7 @@ public class SingleOfferTransactionLogPanel {
     private void updateScrollFromMouseY(double mouseY, int trackY, int trackH, int maxScroll) {
         int travel = Math.max(1, trackH - SCROLLER_HEIGHT);
         float rel = (float) (mouseY - trackY - SCROLLER_HEIGHT / 2.0F) / (float) travel;
-        scrollPixelOffset = Math.round(Mth.clamp(rel, 0.0F, 1.0F) * maxScroll);
+        scrollPixelOffset = Math.round(Math.clamp(rel, 0.0F, 1.0F) * maxScroll);
     }
 
     public void onMouseReleased() {
@@ -344,7 +344,7 @@ public class SingleOfferTransactionLogPanel {
         int containerY = topPos + CONTAINER_Y_OFFSET;
         if (mouseX >= containerX && mouseX <= containerX + CONTAINER_WIDTH
                 && mouseY >= containerY && mouseY <= containerY + CONTAINER_HEIGHT) {
-            scrollPixelOffset = Mth.clamp(scrollPixelOffset - (int) (scrollY * ROW_HEIGHT_COLLAPSED), 0, maxScroll);
+            scrollPixelOffset = Math.clamp(scrollPixelOffset - (int) (scrollY * ROW_HEIGHT_COLLAPSED), 0, maxScroll);
             return true;
         }
         return false;

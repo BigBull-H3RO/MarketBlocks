@@ -58,9 +58,9 @@ public abstract class BaseModalScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
         if (this.parent != null) {
-            this.parent.extractBackground(guiGraphics, BACKGROUND_MOUSE_OFFSCREEN, BACKGROUND_MOUSE_OFFSCREEN, partialTick);
+            guiGraphics.extractWithoutMouse(() -> this.parent.extractBackground(guiGraphics));
         } else {
             this.extractTransparentBackground(guiGraphics);
         }
@@ -74,28 +74,28 @@ public abstract class BaseModalScreen extends Screen {
     }
 
     @Override
-    public final void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        renderParentBackdrop(guiGraphics, partialTick);
+    public final void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        renderParentBackdrop(guiGraphics);
         guiGraphics.nextStratum();
         renderDimLayer(guiGraphics);
-        renderModalPanel(guiGraphics, mouseX, mouseY, partialTick);
+        renderModalPanel(guiGraphics);
     }
 
     private void renderDimLayer(GuiGraphicsExtractor guiGraphics) {
         guiGraphics.fill(0, 0, this.width, this.height, 0x88000000);
     }
 
-    private void renderModalPanel(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    private void renderModalPanel(GuiGraphicsExtractor guiGraphics) {
         renderPanelBackground(guiGraphics);
-        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
-        renderPanelForeground(guiGraphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(guiGraphics);
+        renderPanelForeground(guiGraphics, guiGraphics.mouseX(), guiGraphics.mouseY(), guiGraphics.partialTicks());
     }
 
-    private void renderParentBackdrop(GuiGraphicsExtractor guiGraphics, float partialTick) {
+    private void renderParentBackdrop(GuiGraphicsExtractor guiGraphics) {
         if (this.parent instanceof MarketplaceScreen marketplaceScreen) {
-            marketplaceScreen.renderModalBackdrop(guiGraphics, partialTick);
+            guiGraphics.extractWithoutMouse(() -> marketplaceScreen.renderModalBackdrop(guiGraphics));
         } else if (this.parent != null) {
-            this.parent.extractRenderState(guiGraphics, BACKGROUND_MOUSE_OFFSCREEN, BACKGROUND_MOUSE_OFFSCREEN, partialTick);
+            guiGraphics.extractWithoutMouse(() -> this.parent.extractRenderState(guiGraphics));
         }
     }
 
@@ -118,7 +118,7 @@ public abstract class BaseModalScreen extends Screen {
         final boolean[] reverting = new boolean[] { false };
         EditBox input = new EditBox(this.font, x, y, INPUT_WIDTH, INPUT_HEIGHT, Component.empty()) {
             @Override
-            public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+            public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
                 if (!this.isActive()) {
                     graphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), 0xFF3A3A3A);
                     graphics.fill(getX() + 1, getY() + 1, getX() + getWidth() - 1, getY() + getHeight() - 1,
@@ -129,7 +129,7 @@ public abstract class BaseModalScreen extends Screen {
                     }
                     return;
                 }
-                super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
+                super.extractWidgetRenderState(graphics);
             }
         };
         input.setResponder(raw -> {

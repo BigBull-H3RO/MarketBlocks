@@ -97,7 +97,7 @@ public final class MarketplacePageSidebar {
             }
         }
 
-        currentSidebarPage = Mth.clamp(currentSidebarPage, 0, totalSidebarPages - 1);
+        currentSidebarPage = Math.clamp(currentSidebarPage, 0, totalSidebarPages - 1);
 
         int navY = context.topPos() + NAV_Y_OFFSET;
 
@@ -128,7 +128,7 @@ public final class MarketplacePageSidebar {
         Component pageIndicator = Component.literal((currentSidebarPage + 1) + "/" + totalSidebarPages);
         AbstractWidget pageLabel = new AbstractWidget(labelX, navY, labelWidth, NAV_BUTTON_HEIGHT, pageIndicator) {
             @Override
-            protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+            protected void extractWidgetRenderState(GuiGraphicsExtractor guiGraphics) {
                 guiGraphics.fill(getX(), getY(), getX() + getWidth(), getY() + getHeight(), NAV_BG_COLOR);
                 guiGraphics.centeredText(context.font(), getMessage(), getX() + getWidth() / 2, getY() + (getHeight() - 8) / 2, 0xFFFFFFFF);
             }

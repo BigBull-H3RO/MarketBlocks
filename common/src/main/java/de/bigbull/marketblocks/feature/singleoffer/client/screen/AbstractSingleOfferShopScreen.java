@@ -17,6 +17,7 @@ import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -145,7 +146,7 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
             if (tab.mouseClicked(event, doubleClick)) {
                 return true;
             }
-            if (tab.visible && tab.isMouseOver(event.x(), event.y())) {
+            if (tab.isVisible() && tab.isMouseOver(event.x(), event.y())) {
                 return true;
             }
         }
@@ -159,7 +160,7 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
         }
         List<Rect2i> areas = new ArrayList<>();
         for (IconButton tab : sideTabs) {
-            if (tab.visible) {
+            if (tab.isVisible()) {
                 int width = Math.max(tab.getWidth(), 35);
                 int height = Math.max(tab.getHeight(), 27);
                 areas.add(new Rect2i(tab.getX(), tab.getY(), width, height));
@@ -201,6 +202,6 @@ public abstract class AbstractSingleOfferShopScreen<T extends AbstractContainerM
     }
 
     protected void playSound(SoundEvent sound) {
-        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(sound, 1.0F));
+        minecraft.getSoundManager().play(SimpleSoundInstance.forUI(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), 1.0F, 1.0F));
     }
 }

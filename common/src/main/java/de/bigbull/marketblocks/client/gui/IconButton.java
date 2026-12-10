@@ -2,7 +2,7 @@ package de.bigbull.marketblocks.client.gui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
@@ -165,14 +165,16 @@ public class IconButton extends Button {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         boolean selected = isSelected();
         Identifier background;
         if (!this.active) {
             background = sprites.get(false, false);
         } else if (selected) {
             background = sprites.get(false, true);
-        } else if (isHoveredOrFocused()) {
+        } else if (isHovered() || isFocused()) {
             background = sprites.get(true, true);
         } else {
             background = sprites.get(true, false);
@@ -189,11 +191,11 @@ public class IconButton extends Button {
             graphics.pose().scale(-1.0F, 1.0F);
             graphics.pose().translate(-(getX() + getWidth() / 2.0F), 0);
 
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, background, getX() + offX, getY() + offY, renderWidth, renderHeight);
+            graphics.blitSprite(GuiPipeline.TEXTURED, background, getX() + offX, getY() + offY, renderWidth, renderHeight);
 
             graphics.pose().popMatrix();
         } else {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, background, getX() + offX, getY() + offY, renderWidth, renderHeight);
+            graphics.blitSprite(GuiPipeline.TEXTURED, background, getX() + offX, getY() + offY, renderWidth, renderHeight);
         }
 
         Identifier iconToRender;
@@ -217,7 +219,7 @@ public class IconButton extends Button {
         int iconY = getY() + (getHeight() - iconSize) / 2 + currentIconOffsetY;
 
         int iconColor = tintIcon ? 0xB28C8C8C : -1;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, iconToRender, iconX, iconY, 0.0F, 0.0F, iconSize, iconSize, iconSize, iconSize, iconColor);
+        graphics.blit(GuiPipeline.TEXTURED, iconToRender, iconX, iconY, 0.0F, 0.0F, iconSize, iconSize, iconSize, iconSize, iconColor);
 
         if (this.mouseTooltip && this.tooltipMessage != null && isHovered(mouseX, mouseY)) {
             graphics.setTooltipForNextFrame(Minecraft.getInstance().font, this.tooltipMessage, mouseX, mouseY);

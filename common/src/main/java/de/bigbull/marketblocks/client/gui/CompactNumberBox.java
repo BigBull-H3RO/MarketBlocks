@@ -75,7 +75,7 @@ public class CompactNumberBox extends EditBox {
     }
 
     @Override
-    public void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
         if (!this.isVisible()) {
             return;
         }
@@ -100,7 +100,7 @@ public class CompactNumberBox extends EditBox {
         graphics.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
         graphics.pose().pushMatrix();
         graphics.pose().translate(TEXT_X_OFFSET, textYOffset);
-        super.extractWidgetRenderState(graphics, mouseX, mouseY, partialTick);
+        super.extractWidgetRenderState(graphics);
         graphics.pose().popMatrix();
         graphics.disableScissor();
     }

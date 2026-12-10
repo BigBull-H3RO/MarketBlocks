@@ -61,12 +61,12 @@ public class StatusToggleButton extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
         int x = getX();
         int y = getY();
         int w = getWidth();
         int h = getHeight();
-        boolean hovered = this.active && isHoveredOrFocused();
+        boolean hovered = this.active && (isHovered() || isFocused());
 
         int border;
         int bg;

@@ -22,7 +22,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.PageButton;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -151,7 +151,7 @@ public class TradeBookScreen extends Screen {
             }
 
             final float[] currentScale = { TradeBookLayoutUtils.TEXT_SCALE };
-            pageContent.visit((style, text) -> {
+            pageContent.visitUnbounded((style, text) -> {
                 String ins = style.getInsertion();
                 if (ins != null && ins.startsWith("PAGE_SCALE:")) {
                     try {
@@ -301,8 +301,8 @@ public class TradeBookScreen extends Screen {
         if (this.forwardButton == null || this.backButton == null) {
             return;
         }
-        this.forwardButton.visible = this.currentPage + 2 < this.paginatedLines.size();
-        this.backButton.visible = this.currentPage > 0;
+        this.forwardButton.setVisible(this.currentPage + 2 < this.paginatedLines.size());
+        this.backButton.setVisible(this.currentPage > 0);
     }
 
     @Override
@@ -324,18 +324,20 @@ public class TradeBookScreen extends Screen {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
         this.extractTransparentBackground(guiGraphics);
-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, BOOK_LOCATION, (this.width - IMAGE_WIDTH) / 2, 2, 121.0f, 0.0f, IMAGE_WIDTH, IMAGE_HEIGHT, 512, 256);
+        guiGraphics.blit(GuiPipeline.TEXTURED, BOOK_LOCATION, (this.width - IMAGE_WIDTH) / 2, 2, 121.0f, 0.0f, IMAGE_WIDTH, IMAGE_HEIGHT, 512, 256);
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
         this.nextHoveredObject = null;
         this.tooltipRenderers.clear();
         this.activeZones.clear();
 
-        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(guiGraphics);
         int leftPos = (this.width - IMAGE_WIDTH) / 2;
         int topPos = 2;
 
@@ -613,7 +615,7 @@ public class TradeBookScreen extends Screen {
         MutableComponent result = Component.empty();
         final int[] skipped = { 0 };
 
-        original.visit((style, text) -> {
+        original.visitUnbounded((style, text) -> {
             if (skipped[0] >= charsToSkip) {
                 result.append(Component.literal(text).withStyle(style));
             } else if (skipped[0] + text.length() > charsToSkip) {

@@ -34,8 +34,8 @@ import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -49,7 +49,7 @@ public final class FabricRegistries {
                 .mapColor(MapColor.PODZOL)
                 .instrument(NoteBlockInstrument.BASS)
                 .strength(2.5F, 3600000.0F)
-                .sound(SoundType.WOOD)
+                .sound(BlockSoundSets.WOOD)
                 .pushReaction(PushReaction.IMMOVEABLE);
     }
 
@@ -66,7 +66,7 @@ public final class FabricRegistries {
         ResourceKey<Block> tradeStandTopKey = ResourceKey.create(Registries.BLOCK, tradeStandTopId);
         Block tradeStandTop = Registry.register(BuiltInRegistries.BLOCK,
                 tradeStandTopKey,
-                new TradeStandTopBlock(tradeStandProperties().sound(SoundType.GLASS).setId(tradeStandTopKey)));
+                new TradeStandTopBlock(tradeStandProperties().sound(BlockSoundSets.GLASS).setId(tradeStandTopKey)));
         RegistriesInit.TRADE_STAND_BLOCK_TOP = () -> tradeStandTop;
 
         Identifier marketCrateId = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketcrate");
@@ -78,7 +78,7 @@ public final class FabricRegistries {
                         .mapColor(MapColor.WOOD)
                         .instrument(NoteBlockInstrument.BASS)
                         .strength(2.5F, 3600000.0F)
-                        .sound(SoundType.WOOD)
+                        .sound(BlockSoundSets.WOOD)
                         .pushReaction(PushReaction.IMMOVEABLE)
                         .setId(marketCrateKey)));
         RegistriesInit.MARKETCRATE_BLOCK = () -> marketCrate;
@@ -120,7 +120,7 @@ public final class FabricRegistries {
         ResourceKey<Item> spawnEggKey = ResourceKey.create(Registries.ITEM, spawnEggId);
         Item spawnEgg = Registry.register(BuiltInRegistries.ITEM,
                 spawnEggKey,
-                new SpawnEggItem(new Item.Properties().setId(spawnEggKey).spawnEgg(shopBuyer)));
+                new SpawnEggItem(new Item.Properties().setId(spawnEggKey).spawns(shopBuyer)));
         RegistriesInit.SHOP_BUYER_SPAWN_EGG = () -> spawnEgg;
 
         // Block Entities

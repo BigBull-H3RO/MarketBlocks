@@ -2,7 +2,6 @@ package de.bigbull.marketblocks.feature.singleoffer.block;
 
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.level.block.SoundType;
 
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
@@ -192,8 +191,8 @@ public class TradeStandBlock extends BaseShopBlock {
             if (!topAlreadyPresent && !player.getAbilities().instabuild) {
                 stack.shrink(1);
             }
-            level.playSound(null, pos, SoundType.GLASS.getPlaceSound(),
-                    SoundSource.BLOCKS, 1.0F, 1.0F);
+            SoundEvents.GLASS.placeSound().ifPresent(sound ->
+                    level.playSound(null, pos, sound.value(), SoundSource.BLOCKS, 1.0F, 1.0F));
         }
 
         return level.isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
@@ -297,8 +296,8 @@ public class TradeStandBlock extends BaseShopBlock {
                             .getEnchantmentLevel(silkTouchHolder.get(), player) > 0;
 
             if (!hasSilkTouch && !player.isCreative()) {
-                level.playSound(null, pos, SoundEvents.GLASS_BREAK,
-                        SoundSource.BLOCKS, 1.0F, 1.0F);
+                SoundEvents.GLASS.breakSound().ifPresent(sound ->
+                        level.playSound(null, pos, sound.value(), SoundSource.BLOCKS, 1.0F, 1.0F));
             }
         }
         return super.playerWillDestroy(level, pos, state, player);

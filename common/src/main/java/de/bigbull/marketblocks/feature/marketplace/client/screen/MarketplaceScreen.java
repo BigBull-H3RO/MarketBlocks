@@ -22,7 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -206,7 +206,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         if (isLocalEditMode) {
             showTemplateSlotsInPreview();
         } else {
-            this.offerPreviewButton.visible = false;
+            this.offerPreviewButton.setVisible(false);
         }
     }
 
@@ -216,7 +216,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         ItemStack[] payments = normalizePaymentPair(offer.effectivePayments());
         ItemStack[] originalPayments = normalizePaymentPair(offer.originalPayments());
 
-        this.offerPreviewButton.visible = true;
+        this.offerPreviewButton.setVisible(true);
         this.offerPreviewButton.update(payments[0], payments[1], originalPayments[0], originalPayments[1],
                 offer.result(), available, !available);
     }
@@ -226,10 +226,10 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         ItemStack res = menu.getTemplateStack(2);
 
         if (!payments[0].isEmpty() || !res.isEmpty()) {
-            this.offerPreviewButton.visible = true;
+            this.offerPreviewButton.setVisible(true);
             this.offerPreviewButton.update(payments[0], payments[1], res, true);
         } else {
-            this.offerPreviewButton.visible = false;
+            this.offerPreviewButton.setVisible(false);
         }
     }
 
@@ -354,7 +354,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
                     }
                 });
         this.offerPreviewButton.active = !isLocalEditMode;
-        this.offerPreviewButton.visible = false;
+        this.offerPreviewButton.setVisible(false);
         addDynamic(this.offerPreviewButton);
     }
 
@@ -458,16 +458,16 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(guiGraphics, mouseX, mouseY, partialTick);
-        this.extractTooltip(guiGraphics, mouseX, mouseY);
+    public void extractRenderState(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
+        super.extractRenderState(guiGraphics);
         overlayRenderer.renderTooltips(guiGraphics, createOverlayContext(mouseX, mouseY));
         pageSidebar.renderDelayedTooltip(createPageSidebarContext(), guiGraphics, mouseX, mouseY);
     }
 
-    public void renderModalBackdrop(GuiGraphicsExtractor guiGraphics, float partialTick) {
-        super.extractRenderState(guiGraphics, BaseModalScreen.BACKGROUND_MOUSE_OFFSCREEN,
-                BaseModalScreen.BACKGROUND_MOUSE_OFFSCREEN, partialTick);
+    public void renderModalBackdrop(GuiGraphicsExtractor guiGraphics) {
+        super.extractRenderState(guiGraphics);
     }
 
     private MarketplaceOverlayRenderer.Context createOverlayContext(int mouseX, int mouseY) {
@@ -553,7 +553,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
 
         MarketplaceOffer clickedOffer = visibleOffers.get(index);
         Minecraft.getInstance().getSoundManager()
-                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
 
         this.selectedOfferId = clickedOffer.id();
         if (!isLocalEditMode) {
@@ -593,12 +593,12 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         int totalRows = visibleOffers.size();
         maxVisibleRows = Math.max(1, LIST_HEIGHT / ROW_HEIGHT);
         int maxScroll = Math.max(0, totalRows - maxVisibleRows);
-        scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
+        scrollOffset = Math.clamp(scrollOffset, 0, maxScroll);
     }
 
     private void updateScrollOffset(int newOffset) {
         int maxScroll = Math.max(0, visibleOffers.size() - maxVisibleRows);
-        scrollOffset = Mth.clamp(newOffset, 0, maxScroll);
+        scrollOffset = Math.clamp(newOffset, 0, maxScroll);
     }
 
     private void updateScrollFromMouseY(double mouseY) {
@@ -607,7 +607,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
             return;
         }
         double relative = (mouseY - scrollerY() - (SCROLLER_HEIGHT / 2.0D)) / handleTravel;
-        relative = Mth.clamp(relative, 0.0D, 1.0D);
+        relative = Math.clamp(relative, 0.0D, 1.0D);
         int maxScroll = visibleOffers.size() - maxVisibleRows;
         updateScrollOffset(Mth.floor(relative * maxScroll + 0.5D));
     }
@@ -618,9 +618,9 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
         this.extractTransparentBackground(guiGraphics);
-        guiGraphics.blit(RenderPipelines.GUI_TEXTURED, BACKGROUND_TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F,
+        guiGraphics.blit(GuiPipeline.TEXTURED, BACKGROUND_TEXTURE, this.leftPos, this.topPos, 0.0F, 0.0F,
                 this.imageWidth, this.imageHeight, 512, 256);
 
         if (isLocalEditMode) {
@@ -628,7 +628,7 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
                     topPos + 6, 0xFFFF5555, false);
         }
 
-        overlayRenderer.render(guiGraphics, createOverlayContext(mouseX, mouseY));
+        overlayRenderer.render(guiGraphics, createOverlayContext(guiGraphics.mouseX(), guiGraphics.mouseY()));
         renderScroller(guiGraphics);
     }
 
@@ -639,14 +639,14 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         int maxScroll = Math.max(0, visibleOffers.size() - maxVisibleRows);
 
         if (maxScroll <= 0) {
-            guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_DISABLED_SPRITE, scrollerX, scrollerY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
+            guiGraphics.blitSprite(GuiPipeline.TEXTURED, SCROLLER_DISABLED_SPRITE, scrollerX, scrollerY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
             return;
         }
 
         float progress = (float) scrollOffset / (float) maxScroll;
         int handleTravel = Math.max(0, scrollerH - SCROLLER_HEIGHT);
         int handleY = scrollerY + Mth.floor(progress * handleTravel);
-        guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_SPRITE, scrollerX, handleY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
+        guiGraphics.blitSprite(GuiPipeline.TEXTURED, SCROLLER_SPRITE, scrollerX, handleY, SCROLLER_WIDTH, SCROLLER_HEIGHT);
     }
 
     private boolean isScrollBarActive() {

@@ -4,7 +4,7 @@ import de.bigbull.marketblocks.Constants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -63,7 +63,7 @@ public class OfferTemplateButton extends Button {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
         this.extractDefaultSprite(graphics);
         this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
         Font font = Minecraft.getInstance().font;
@@ -84,7 +84,7 @@ public class OfferTemplateButton extends Button {
         Identifier arrowTexture = showDisabledArrow ? TRADE_ARROW_DISABLED : TRADE_ARROW;
         int arrowX = getX() + ARROW_X_OFFSET;
         int arrowY = getY() + ARROW_Y_OFFSET;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, arrowTexture, arrowX, arrowY, 0.0F, 0.0F, 10, 9, 10, 9);
+        graphics.blit(GuiPipeline.TEXTURED, arrowTexture, arrowX, arrowY, 0.0F, 0.0F, 10, 9, 10, 9);
 
         if (!result.isEmpty()) {
             int resultX = getX() + RESULT_X_OFFSET;

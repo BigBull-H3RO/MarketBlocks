@@ -33,7 +33,7 @@ public final class TradeStandTooltipHandler {
             Font font = Minecraft.getInstance().font;
             if (font != null) {
                 for (FormattedText part : font.getSplitter().splitLines(info, MAX_TOOLTIP_WIDTH, Style.EMPTY)) {
-                    lines.add(Component.literal(part.getString()).withStyle(ChatFormatting.GRAY));
+                    lines.add(Component.literal(part.getString(FormattedText.DEFAULT_MAX_ITERATION)).withStyle(ChatFormatting.GRAY));
                 }
             } else {
                 lines.add(info.copy().withStyle(ChatFormatting.GRAY));

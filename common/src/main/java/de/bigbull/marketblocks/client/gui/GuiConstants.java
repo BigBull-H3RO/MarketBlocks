@@ -50,6 +50,6 @@ public final class GuiConstants {
         }
         int dotsWidth = font.width(compact("..."));
         FormattedText head = font.getSplitter().headByWidth(compact, Math.max(0, maxWidth - dotsWidth), Style.EMPTY);
-        return compact(head.getString() + "...");
+        return compact(head.getString(FormattedText.DEFAULT_MAX_ITERATION) + "...");
     }
 }

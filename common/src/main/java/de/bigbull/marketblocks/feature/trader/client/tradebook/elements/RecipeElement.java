@@ -6,7 +6,7 @@ import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -46,9 +46,9 @@ public class RecipeElement implements ITradeBookElement {
         float inverseScale = 1.0f / scale;
         graphics.pose().scale(inverseScale, inverseScale);
 
-        graphics.blit(RenderPipelines.GUI_TEXTURED, CRAFTING_GRID, 0, 0, 0.0F, 0.0F, 64, 64, 64, 64);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, CRAFTING_ARROW, 68, 24, 0.0F, 0.0F, 16, 16, 16, 16);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, CRAFTING_RESULT, 88, 16, 0.0F, 0.0F, 32, 32, 32, 32);
+        graphics.blit(GuiPipeline.TEXTURED, CRAFTING_GRID, 0, 0, 0.0F, 0.0F, 64, 64, 64, 64);
+        graphics.blit(GuiPipeline.TEXTURED, CRAFTING_ARROW, 68, 24, 0.0F, 0.0F, 16, 16, 16, 16);
+        graphics.blit(GuiPipeline.TEXTURED, CRAFTING_RESULT, 88, 16, 0.0F, 0.0F, 32, 32, 32, 32);
 
         double localMouseX = ((mouseX / scale) - (x - 3)) / inverseScale;
         double localMouseY = ((mouseY / scale) - baseY) / inverseScale;

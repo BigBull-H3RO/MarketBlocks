@@ -94,8 +94,8 @@ public class MarketplaceMenu extends AbstractContainerMenu {
     }
 
     private void addTemplateSlots() {
-        addSlot(new Slot(tradeContainer, PAYMENT_SLOT_0, 136, 78));
-        addSlot(new Slot(tradeContainer, PAYMENT_SLOT_1, 162, 78));
+        addSlot(new Slot(tradeContainer, PAYMENT_SLOT_0, 136, 78, Slot.Section.INPUT));
+        addSlot(new Slot(tradeContainer, PAYMENT_SLOT_1, 162, 78, Slot.Section.SECOND_INPUT));
         addSlot(new MarketplaceResultSlot(tradeContainer, RESULT_SLOT, 220, 78));
     }
 
@@ -103,12 +103,12 @@ public class MarketplaceMenu extends AbstractContainerMenu {
         for (int row = 0; row < PLAYER_INV_ROWS; row++) {
             for (int col = 0; col < PLAYER_INV_COLS; col++) {
                 addSlot(new Slot(inventory, col + row * PLAYER_INV_COLS + 9, 108 + col * 18,
-                        PLAYER_INV_START_Y + row * 18));
+                        PLAYER_INV_START_Y + row * 18, Slot.Section.INVENTORY));
             }
         }
         int hotbarY = PLAYER_INV_START_Y + 58;
         for (int col = 0; col < PLAYER_INV_COLS; col++) {
-            addSlot(new Slot(inventory, col, 108 + col * 18, hotbarY));
+            addSlot(new Slot(inventory, col, 108 + col * 18, hotbarY, Slot.Section.HOTBAR));
         }
     }
 
@@ -681,7 +681,7 @@ public class MarketplaceMenu extends AbstractContainerMenu {
 
     private class MarketplaceResultSlot extends Slot {
         public MarketplaceResultSlot(Container container, int index, int x, int y) {
-            super(container, index, x, y);
+            super(container, index, x, y, Slot.Section.RESULT);
         }
 
         @Override

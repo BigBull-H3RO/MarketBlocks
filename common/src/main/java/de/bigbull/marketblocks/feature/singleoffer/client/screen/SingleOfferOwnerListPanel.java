@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -112,7 +112,7 @@ public class SingleOfferOwnerListPanel {
         }
 
         this.storedNames = listMode == ListMode.OWNERS ? accessDraft.additionalOwners() : accessDraft.accessList();
-        this.ownerStartIndex = Mth.clamp(ownerStartIndex, 0, getOwnerOffscreenRows());
+        this.ownerStartIndex = Math.clamp(ownerStartIndex, 0, getOwnerOffscreenRows());
         renderOwnerWindow();
         this.noPlayers = ownerOrder.isEmpty();
     }
@@ -136,9 +136,9 @@ public class SingleOfferOwnerListPanel {
         if (isOwnerScrollActive()) {
             int barFull = Math.max(0, SCROLLER_TRACK_HEIGHT - SCROLLER_HEIGHT);
             int knobY = trackY + (int) (ownerScrollOffs * (float) barFull);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_SPRITE, trackX, knobY, SCROLLER_TRACK_WIDTH, SCROLLER_HEIGHT);
+            graphics.blitSprite(GuiPipeline.TEXTURED, SCROLLER_SPRITE, trackX, knobY, SCROLLER_TRACK_WIDTH, SCROLLER_HEIGHT);
         } else {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_TRACK_WIDTH, SCROLLER_HEIGHT);
+            graphics.blitSprite(GuiPipeline.TEXTURED, SCROLLER_DISABLED_SPRITE, trackX, trackY, SCROLLER_TRACK_WIDTH, SCROLLER_HEIGHT);
         }
 
         int contentW = (trackX - 1) - (insetX + 1);
@@ -222,7 +222,7 @@ public class SingleOfferOwnerListPanel {
                         }
                     }
                     onDirty.run();
-                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
                     return true;
                 }
             }
@@ -254,7 +254,7 @@ public class SingleOfferOwnerListPanel {
                 && mouseY >= listY && mouseY <= listY + INSET_HEIGHT) {
             int offRows = getOwnerOffscreenRows();
             if (offRows > 0) {
-                ownerScrollOffs = Mth.clamp(ownerScrollOffs - (float) (scrollY / (double) offRows), 0.0F, 1.0F);
+                ownerScrollOffs = Math.clamp(ownerScrollOffs - (float) (scrollY / (double) offRows), 0.0F, 1.0F);
                 setOwnerScrollFromOffs();
                 return true;
             }
@@ -372,7 +372,7 @@ public class SingleOfferOwnerListPanel {
     private void updateScrollFromMouseY(double mouseY) {
         int barFull = Math.max(1, SCROLLER_TRACK_HEIGHT - SCROLLER_HEIGHT);
         float rel = (float) (mouseY - ownerListBaseY - SCROLLER_HEIGHT / 2.0F) / (float) barFull;
-        ownerScrollOffs = Mth.clamp(rel, 0.0F, 1.0F);
+        ownerScrollOffs = Math.clamp(rel, 0.0F, 1.0F);
         setOwnerScrollFromOffs();
     }
 

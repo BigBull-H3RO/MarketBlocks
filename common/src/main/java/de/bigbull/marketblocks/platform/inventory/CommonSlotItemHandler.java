@@ -12,7 +12,12 @@ public class CommonSlotItemHandler extends Slot {
     protected final int index;
 
     public CommonSlotItemHandler(ICommonItemHandler itemHandler, int index, int xPosition, int yPosition) {
-        super(EMPTY_CONTAINER, index, xPosition, yPosition);
+        this(itemHandler, index, xPosition, yPosition, Slot.Section.CONTAINER);
+    }
+
+    public CommonSlotItemHandler(ICommonItemHandler itemHandler, int index, int xPosition, int yPosition,
+            Slot.Section section) {
+        super(EMPTY_CONTAINER, index, xPosition, yPosition, section);
         this.itemHandler = itemHandler;
         this.index = index;
     }

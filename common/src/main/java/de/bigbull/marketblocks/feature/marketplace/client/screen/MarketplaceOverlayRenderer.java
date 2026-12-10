@@ -9,7 +9,7 @@ import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOfferViewState;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
@@ -106,7 +106,7 @@ public final class MarketplaceOverlayRenderer {
         if (viewState.maxPurchasable() <= 0) {
             int slotIconX = context.leftPos() + STATUS_ICON_X;
             int slotIconY = context.topPos() + STATUS_ICON_Y;
-            guiGraphics.blit(RenderPipelines.GUI_TEXTURED, OUT_OF_STOCK_ICON, slotIconX, slotIconY, 0.0F, 0.0F, STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT,
+            guiGraphics.blit(GuiPipeline.TEXTURED, OUT_OF_STOCK_ICON, slotIconX, slotIconY, 0.0F, 0.0F, STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT,
                     STATUS_ICON_WIDTH, STATUS_ICON_HEIGHT);
         }
 
@@ -179,9 +179,9 @@ public final class MarketplaceOverlayRenderer {
         rowRenderButton.setPosition(x, y);
         rowRenderButton.update(payments[0], payments[1], originalPayments[0], originalPayments[1],
                 offer.result(), offerAvailable, !offerAvailable);
-        int renderMouseX = isSelected ? x + 1 : context.mouseX();
-        int renderMouseY = isSelected ? y + 1 : context.mouseY();
-        rowRenderButton.extractRenderState(graphics, renderMouseX, renderMouseY, 0.0F);
+        rowRenderButton.setOverrideRenderHighlightedSprite(isSelected ? () -> true : null);
+        rowRenderButton.extractRenderState(graphics);
+        rowRenderButton.setOverrideRenderHighlightedSprite(null);
     }
 
     private void renderHoveredRowTooltip(GuiGraphicsExtractor graphics, Context context, int listStartX, int listStartY) {

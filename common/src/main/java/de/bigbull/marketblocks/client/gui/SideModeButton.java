@@ -6,7 +6,7 @@ import de.bigbull.marketblocks.feature.singleoffer.SideMode;
 import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.input.InputWithModifiers;
@@ -103,7 +103,9 @@ public class SideModeButton extends Button {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         boolean highlightActive = this.isPressing || Util.getMillis() < this.pressHighlightUntilMs;
         Identifier background;
         if (!this.active) {
@@ -116,7 +118,7 @@ public class SideModeButton extends Button {
             background = BUTTON;
         }
 
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, background, getX(), getY(), getWidth(), getHeight());
+        graphics.blitSprite(GuiPipeline.TEXTURED, background, getX(), getY(), getWidth(), getHeight());
 
         Identifier icon = switch (mode) {
             case DISABLED -> DISABLED_ICON;
@@ -127,6 +129,6 @@ public class SideModeButton extends Button {
         int iconX = getX() + (getWidth() - 16) / 2;
         int iconY = getY() + (getHeight() - 16) / 2;
         int iconColor = this.active ? -1 : 0xB28C8C8C;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, icon, iconX, iconY, 16, 16, iconColor);
+        graphics.blitSprite(GuiPipeline.TEXTURED, icon, iconX, iconY, 16, 16, iconColor);
     }
 }

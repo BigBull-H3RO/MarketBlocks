@@ -101,7 +101,7 @@ public final class ShopBlockOutlineRenderer {
             submitNodeCollector.submitShapeOutline(
                     poseStack,
                     outline,
-                    RenderTypes.secondaryBlockOutline(),
+                    RenderTypes.lines(),
                     -16777216,
                     7.0F,
                     false);
@@ -155,7 +155,7 @@ public final class ShopBlockOutlineRenderer {
 
         if (highContrast) {
             renderMarketCrateShape(pos, camPos, yRot, poseStack, submitNodeCollector, -16777216, 7.0F,
-                    RenderTypes.secondaryBlockOutline());
+                    RenderTypes.lines());
         }
 
         int color = highContrast ? -11010079 : OUTLINE_COLOR;

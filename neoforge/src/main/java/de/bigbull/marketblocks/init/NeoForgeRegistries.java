@@ -30,8 +30,8 @@ import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.material.MapColor;
@@ -59,7 +59,7 @@ public final class NeoForgeRegistries {
                 .mapColor(MapColor.PODZOL)
                 .instrument(NoteBlockInstrument.BASS)
                 .strength(2.5F, 3600000.0F)
-                .sound(SoundType.WOOD)
+                .sound(BlockSoundSets.WOOD)
                 .pushReaction(PushReaction.IMMOVEABLE);
     }
 
@@ -68,7 +68,7 @@ public final class NeoForgeRegistries {
         DeferredBlock<Block> tradeStand = BLOCKS.registerBlock("trade_stand", TradeStandBlock::new, NeoForgeRegistries::tradeStandProperties);
         RegistriesInit.TRADE_STAND_BLOCK = tradeStand;
 
-        DeferredBlock<Block> tradeStandTop = BLOCKS.registerBlock("trade_stand_top", TradeStandTopBlock::new, () -> tradeStandProperties().sound(SoundType.GLASS));
+        DeferredBlock<Block> tradeStandTop = BLOCKS.registerBlock("trade_stand_top", TradeStandTopBlock::new, () -> tradeStandProperties().sound(BlockSoundSets.GLASS));
         RegistriesInit.TRADE_STAND_BLOCK_TOP = tradeStandTop;
 
         DeferredBlock<Block> marketCrate = BLOCKS.registerBlock("marketcrate", MarketCrateBlock::new,
@@ -77,7 +77,7 @@ public final class NeoForgeRegistries {
                         .mapColor(MapColor.WOOD)
                         .instrument(NoteBlockInstrument.BASS)
                         .strength(2.5F, 3600000.0F)
-                        .sound(SoundType.WOOD)
+                        .sound(BlockSoundSets.WOOD)
                         .pushReaction(PushReaction.IMMOVEABLE));
         RegistriesInit.MARKETCRATE_BLOCK = marketCrate;
 
@@ -103,7 +103,7 @@ public final class NeoForgeRegistries {
 
         // Spawn Egg
         DeferredItem<Item> spawnEgg = ITEMS.registerItem("shop_buyer_spawn_egg",
-                props -> new SpawnEggItem(props.spawnEgg(shopBuyer.get())));
+                props -> new SpawnEggItem(props.spawns(shopBuyer.get())));
         RegistriesInit.SHOP_BUYER_SPAWN_EGG = spawnEgg;
 
         // Block Entities

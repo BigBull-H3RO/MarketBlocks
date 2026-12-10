@@ -9,9 +9,6 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.mojang.brigadier.LiteralMessage;
-import com.mojang.brigadier.arguments.BoolArgumentType;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -28,10 +25,16 @@ import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplacePage;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.BooleanArgument;
+import net.minecraft.commands.arguments.DoubleArgument;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -55,7 +58,8 @@ public final class MarketplaceAdminCommand {
     private static final String EDIT_MODE_DISABLED_KEY = "message.marketblocks.marketplace.edit_mode_disabled";
     private static final double BLOCK_RAYCAST_RANGE = 5.0D;
 
-    private static final SuggestionProvider<CommandSourceStack> OFFER_SUGGESTIONS = (context, builder) -> {
+    private static final SuggestionProvider<CommandSourceStack> OFFER_SUGGESTIONS = SuggestionProviders.serverOnly(
+            (server, context, builder) -> {
         String input = builder.getRemainingLowerCase();
         MarketplaceData data = MarketplaceManager.get().snapshot();
         Map<String, Integer> seenKeys = new HashMap<>();
@@ -74,11 +78,12 @@ public final class MarketplaceAdminCommand {
             }
         }
         return builder.buildFuture();
-    };
+    });
 
-    private static final SuggestionProvider<CommandSourceStack> SHOPSALE_SUGGESTIONS = (context, builder) -> {
+    private static final SuggestionProvider<CommandSourceStack> SHOPSALE_SUGGESTIONS = SuggestionProviders.serverOnly(
+            (server, context, builder) -> {
         String input = builder.getRemainingLowerCase();
-        ShopDirectorySavedData data = ShopDirectorySavedData.get(context.getSource().getLevel());
+        ShopDirectorySavedData data = ShopDirectorySavedData.get(server.overworld());
         Map<String, Integer> seenKeys = new HashMap<>();
         for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
             if (!entry.isAdminShop() || entry.result() == null || entry.result().isEmpty()) {
@@ -94,13 +99,17 @@ public final class MarketplaceAdminCommand {
             builder.suggest(quoteArgument(suggestionKey), new LiteralMessage(tooltip));
         }
         return builder.buildFuture();
-    };
+    });
 
-    private static final SuggestionProvider<CommandSourceStack> LINK_SUGGESTIONS = (context, builder) -> {
+    private static final SuggestionProvider<CommandSourceStack> LINK_SUGGESTIONS = SuggestionProviders.serverOnly(
+            (server, context, builder) -> {
         String input = builder.getRemainingLowerCase();
-        ResourceKey<Level> currentDimension = context.getSource().getLevel().dimension();
+        ServerLevel overworld = server.overworld();
+        ResourceKey<Level> currentDimension = context.getSource().level() != null
+                ? context.getSource().level().dimension()
+                : overworld.dimension();
         for (Map.Entry<GlobalPos, MarketplaceLinkSavedData.LinkInfo> entry : MarketplaceLinkSavedData
-                .get(context.getSource().getLevel()).getLinkedBlocks().entrySet()) {
+                .get(overworld).getLinkedBlocks().entrySet()) {
             String name = entry.getValue().name;
             if (name != null && !name.isEmpty()) {
                 if (matchesSuggestion(name, input)) {
@@ -118,29 +127,31 @@ public final class MarketplaceAdminCommand {
             }
         }
         return builder.buildFuture();
-    };
+    });
 
-    private static final SuggestionProvider<CommandSourceStack> ADMIN_SHOP_ID_SUGGESTIONS = (context, builder) -> {
-        suggestAdminShopIds(context.getSource(), builder);
+    private static final SuggestionProvider<CommandSourceStack> ADMIN_SHOP_ID_SUGGESTIONS = SuggestionProviders.serverOnly(
+            (server, context, builder) -> {
+        suggestAdminShopIds(server.overworld(), builder);
         return builder.buildFuture();
-    };
+    });
 
-    private static final SuggestionProvider<CommandSourceStack> PLAYER_AND_ADMIN_SHOP_SUGGESTIONS = (context, builder) -> {
+    private static final SuggestionProvider<CommandSourceStack> PLAYER_AND_ADMIN_SHOP_SUGGESTIONS = SuggestionProviders.serverOnly(
+            (server, context, builder) -> {
         String input = builder.getRemainingLowerCase();
-        for (ServerPlayer player : context.getSource().getServer().getPlayerList().getPlayers()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             String playerName = player.getGameProfile().name();
             if (matchesSuggestion(playerName, input)) {
                 builder.suggest(playerName);
             }
         }
-        suggestAdminShopIds(context.getSource(), builder);
+        suggestAdminShopIds(server.overworld(), builder);
         return builder.buildFuture();
-    };
+    });
 
-    private static void suggestAdminShopIds(CommandSourceStack source, SuggestionsBuilder builder) {
+    private static void suggestAdminShopIds(ServerLevel level, SuggestionsBuilder builder) {
         String input = builder.getRemainingLowerCase();
         String cleanInput = input.startsWith("#") ? input.substring(1) : input;
-        ShopDirectorySavedData data = ShopDirectorySavedData.get(source.getLevel());
+        ShopDirectorySavedData data = ShopDirectorySavedData.get(level);
         for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
             if (!entry.isAdminShop() || entry.shopId() == null || entry.shopId().isEmpty()) {
                 continue;
@@ -161,7 +172,7 @@ public final class MarketplaceAdminCommand {
 
     public static LiteralArgumentBuilder<CommandSourceStack> build() {
         return Commands.literal("admin")
-                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
                 .then(Commands.literal("editmode")
                         .executes(context -> {
                             if (context.getSource().getEntity() instanceof ServerPlayer player) {
@@ -173,9 +184,9 @@ public final class MarketplaceAdminCommand {
                                     Component.translatable("command.marketblocks.editmode.player_only"));
                             return 0;
                         })
-                        .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .then(Commands.argument("enabled", BooleanArgument.bool())
                                 .executes(context -> {
-                                    boolean enabled = BoolArgumentType.getBool(context, "enabled");
+                                    boolean enabled = BooleanArgument.getBool(context, "enabled");
                                     if (context.getSource().getEntity() instanceof ServerPlayer player) {
                                         MarketplaceManager.get().setEditMode(player, enabled);
                                         sendEditModeFeedback(context.getSource(), player, enabled);
@@ -187,7 +198,7 @@ public final class MarketplaceAdminCommand {
                                 })
                                 .then(Commands.argument("targets", EntityArgument.players())
                                         .executes(context -> {
-                                            boolean enabled = BoolArgumentType.getBool(context, "enabled");
+                                            boolean enabled = BooleanArgument.getBool(context, "enabled");
                                             Collection<ServerPlayer> targets = EntityArgument.getPlayers(context, "targets");
                                             int updated = 0;
                                             for (ServerPlayer target : targets) {
@@ -218,64 +229,64 @@ public final class MarketplaceAdminCommand {
                         .executes(MarketplaceAdminCommand::executeResetAllLimits)
                         .then(Commands.literal("daily")
                                 .executes(MarketplaceAdminCommand::executeResetAllDailyLimits)
-                                .then(Commands.argument("target", StringArgumentType.string())
+                                .then(Commands.argument("target", StringArgument.string())
                                         .suggests(PLAYER_AND_ADMIN_SHOP_SUGGESTIONS)
                                         .executes(context -> executeResetDailyTarget(
-                                                context, StringArgumentType.getString(context, "target")))))
+                                                context, StringArgument.getString(context, "target")))))
                         .then(Commands.literal("stock")
                                 .executes(MarketplaceAdminCommand::executeResetAllStockLimits)
-                                .then(Commands.argument("shop", StringArgumentType.string())
+                                .then(Commands.argument("shop", StringArgument.string())
                                         .suggests(ADMIN_SHOP_ID_SUGGESTIONS)
                                         .executes(context -> executeResetStockForShop(
-                                                context, StringArgumentType.getString(context, "shop")))))
-                        .then(Commands.argument("target", StringArgumentType.string())
+                                                context, StringArgument.getString(context, "shop")))))
+                        .then(Commands.argument("target", StringArgument.string())
                                 .suggests(PLAYER_AND_ADMIN_SHOP_SUGGESTIONS)
                                 .executes(context -> executeResetTarget(
-                                        context, StringArgumentType.getString(context, "target")))))
+                                        context, StringArgument.getString(context, "target")))))
                 .then(Commands.literal("marketplace")
                         .then(Commands.literal("link")
                                 .executes(context -> linkBlock(context, null, null))
-                                .then(Commands.argument("name", StringArgumentType.string())
+                                .then(Commands.argument("name", StringArgument.string())
                                         .executes(context -> linkBlock(context,
-                                                StringArgumentType.getString(context, "name"), null))
+                                                StringArgument.getString(context, "name"), null))
                                         .then(Commands.argument("tp_pos", Vec3Argument.vec3())
                                                 .executes(context -> linkBlock(context,
-                                                        StringArgumentType.getString(context, "name"),
+                                                        StringArgument.getString(context, "name"),
                                                         Vec3Argument.getVec3(context, "tp_pos"))))))
                         .then(Commands.literal("unlink")
                                 .executes(MarketplaceAdminCommand::executeMarketplaceUnlink)
-                                .then(Commands.argument("name", StringArgumentType.string())
+                                .then(Commands.argument("name", StringArgument.string())
                                         .suggests(LINK_SUGGESTIONS)
                                         .executes(MarketplaceAdminCommand::executeMarketplaceUnlinkByName))))
                 .then(Commands.literal("sale")
                         .then(Commands.literal("marketplace")
                                 .then(Commands.literal("set")
-                                        .then(Commands.argument("offer", StringArgumentType.string())
+                                        .then(Commands.argument("offer", StringArgument.string())
                                                 .suggests(OFFER_SUGGESTIONS)
-                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(-99.0, 1000.0))
-                                                        .then(Commands.argument("duration_minutes", IntegerArgumentType.integer(1))
+                                                .then(Commands.argument("percent", DoubleArgument.doubleArg(-99.0, 1000.0))
+                                                        .then(Commands.argument("duration_minutes", IntegerArgument.integer(1))
                                                                 .executes(context -> executeSaleSet(
                                                                         context,
-                                                                        StringArgumentType.getString(context, "offer"),
-                                                                        DoubleArgumentType.getDouble(context, "percent"),
-                                                                        IntegerArgumentType.getInteger(context, "duration_minutes")))))))
+                                                                        StringArgument.getString(context, "offer"),
+                                                                        DoubleArgument.getDouble(context, "percent"),
+                                                                        IntegerArgument.getInteger(context, "duration_minutes")))))))
                                 .then(Commands.literal("remove")
-                                        .then(Commands.argument("offer", StringArgumentType.string())
+                                        .then(Commands.argument("offer", StringArgument.string())
                                                 .suggests(OFFER_SUGGESTIONS)
                                                 .executes(MarketplaceAdminCommand::executeMarketplaceSaleRemove))))
                         .then(Commands.literal("shop")
                                 .then(Commands.literal("set")
-                                        .then(Commands.argument("shop", StringArgumentType.string())
+                                        .then(Commands.argument("shop", StringArgument.string())
                                                 .suggests(SHOPSALE_SUGGESTIONS)
-                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(-99.0, 1000.0))
-                                                        .then(Commands.argument("duration_minutes", IntegerArgumentType.integer(1))
+                                                .then(Commands.argument("percent", DoubleArgument.doubleArg(-99.0, 1000.0))
+                                                        .then(Commands.argument("duration_minutes", IntegerArgument.integer(1))
                                                                 .executes(context -> executeShopSaleSet(
                                                                         context,
-                                                                        StringArgumentType.getString(context, "shop"),
-                                                                        DoubleArgumentType.getDouble(context, "percent"),
-                                                                        IntegerArgumentType.getInteger(context, "duration_minutes")))))))
+                                                                        StringArgument.getString(context, "shop"),
+                                                                        DoubleArgument.getDouble(context, "percent"),
+                                                                        IntegerArgument.getInteger(context, "duration_minutes")))))))
                                 .then(Commands.literal("remove")
-                                        .then(Commands.argument("shop", StringArgumentType.string())
+                                        .then(Commands.argument("shop", StringArgument.string())
                                                 .suggests(SHOPSALE_SUGGESTIONS)
                                                 .executes(MarketplaceAdminCommand::executeShopSaleRemove)))));
     }
@@ -437,7 +448,7 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeMarketplaceSaleRemove(CommandContext<CommandSourceStack> context) {
-        String offerStr = StringArgumentType.getString(context, "offer");
+        String offerStr = StringArgument.getString(context, "offer");
         UUID offerId = resolveOfferId(offerStr);
         MarketplaceOffer offer = offerId != null ? MarketplaceManager.get().findOffer(offerId) : null;
         if (offer == null) {
@@ -457,7 +468,7 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeShopSaleRemove(CommandContext<CommandSourceStack> context) {
-        String shopStr = StringArgumentType.getString(context, "shop");
+        String shopStr = StringArgument.getString(context, "shop");
         ShopDirectorySavedData.ShopEntry entry = resolveShopEntry(context.getSource(), shopStr);
         if (entry == null) {
             context.getSource().sendFailure(
@@ -707,7 +718,7 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeMarketplaceUnlinkByName(CommandContext<CommandSourceStack> context) {
-        String name = StringArgumentType.getString(context, "name");
+        String name = StringArgument.getString(context, "name");
         ServerLevel level = context.getSource().getLevel();
         MarketplaceLinkSavedData linkData = MarketplaceLinkSavedData.get(level);
         int removed = linkData.removeLinkByName(name, level.dimension());

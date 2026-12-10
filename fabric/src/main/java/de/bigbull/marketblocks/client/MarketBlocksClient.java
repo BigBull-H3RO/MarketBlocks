@@ -9,14 +9,19 @@ import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.client.screen.MarketplaceScreen;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
+import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
 import de.bigbull.marketblocks.feature.marketplace.network.LinkedBlocksSyncPacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceOpenRequestPacket;
 import de.bigbull.marketblocks.feature.marketplace.network.MarketplaceSyncPacket;
 import de.bigbull.marketblocks.feature.singleoffer.client.render.SingleOfferShopBlockEntityRenderer;
+import de.bigbull.marketblocks.feature.singleoffer.client.render.SingleOfferShopRenderState;
 import de.bigbull.marketblocks.feature.singleoffer.client.screen.SingleOfferShopScreen;
+import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
+import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
 import de.bigbull.marketblocks.feature.singleoffer.network.OfferStatusPacket;
 import de.bigbull.marketblocks.feature.singleoffer.network.TransactionLogSyncPacket;
 import de.bigbull.marketblocks.feature.trader.client.ShopBuyerRenderer;
+import de.bigbull.marketblocks.feature.trader.entity.ShopBuyerEntity;
 import de.bigbull.marketblocks.feature.trader.network.TradeBookOpenPacket;
 import de.bigbull.marketblocks.feature.visual.render.VisualShopNpcRenderer;
 import de.bigbull.marketblocks.feature.waypoint.network.CreateWaypointPacket;
@@ -31,9 +36,12 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.core.registries.BuiltInClientRegistries;
 import net.minecraft.client.gui.screens.MenuScreens;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
-import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
@@ -49,12 +57,19 @@ public class MarketBlocksClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        MenuScreens.register(RegistriesInit.SINGLE_OFFER_SHOP_MENU.get(), SingleOfferShopScreen::new);
-        MenuScreens.register(RegistriesInit.MARKETPLACE_MENU.get(), MarketplaceScreen::new);
+        Registry.register(BuiltInClientRegistries.MENU_SCREEN,
+                BuiltInRegistries.MENU.getKey(RegistriesInit.SINGLE_OFFER_SHOP_MENU.get()),
+                (MenuScreens.ScreenConstructor<SingleOfferShopMenu, SingleOfferShopScreen>) SingleOfferShopScreen::new);
+        Registry.register(BuiltInClientRegistries.MENU_SCREEN,
+                BuiltInRegistries.MENU.getKey(RegistriesInit.MARKETPLACE_MENU.get()),
+                (MenuScreens.ScreenConstructor<MarketplaceMenu, MarketplaceScreen>) MarketplaceScreen::new);
 
-        BlockEntityRenderers.register(RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get(),
-                SingleOfferShopBlockEntityRenderer::new);
-        EntityRenderers.register(RegistriesInit.SHOP_BUYER.get(), ShopBuyerRenderer::new);
+        Registry.register(BuiltInClientRegistries.BLOCK_ENTITY_RENDERER,
+                BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(RegistriesInit.SINGLE_OFFER_SHOP_BLOCK_ENTITY.get()),
+                (BlockEntityRendererProvider<SingleOfferShopBlockEntity, SingleOfferShopRenderState>) SingleOfferShopBlockEntityRenderer::new);
+        Registry.register(BuiltInClientRegistries.ENTITY_RENDERER,
+                BuiltInRegistries.ENTITY_TYPE.getKey(RegistriesInit.SHOP_BUYER.get()),
+                (EntityRendererProvider<ShopBuyerEntity>) ShopBuyerRenderer::new);
 
         FabricBlockOutlineHandler.init();
 

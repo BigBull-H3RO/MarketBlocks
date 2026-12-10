@@ -65,7 +65,7 @@ public class CustomSlider extends AbstractWidget {
         this.min = min;
         this.max = max;
         this.step = 0.0f;
-        this.currentValue = Mth.clamp(value, min, max);
+        this.currentValue = Math.clamp(value, min, max);
         this.ratio = computeRatio(this.currentValue);
         this.onValueChanged = onValueChanged;
     }
@@ -103,7 +103,7 @@ public class CustomSlider extends AbstractWidget {
     }
 
     private void setRatio(double r) {
-        double clampedRatio = Mth.clamp(r, 0.0, 1.0);
+        double clampedRatio = Math.clamp(r, 0.0, 1.0);
         float raw = this.min + (float) clampedRatio * (this.max - this.min);
         float snapped = snapValue(raw);
         this.ratio = computeRatio(snapped);
@@ -116,16 +116,16 @@ public class CustomSlider extends AbstractWidget {
     }
 
     private float snapValue(float val) {
-        float clamped = Float.isFinite(val) ? Mth.clamp(val, this.min, this.max) : this.min;
+        float clamped = Float.isFinite(val) ? Math.clamp(val, this.min, this.max) : this.min;
         if (this.step > 0.0f) {
             clamped = Math.round((clamped - this.min) / this.step) * this.step + this.min;
-            clamped = Mth.clamp(clamped, this.min, this.max);
+            clamped = Math.clamp(clamped, this.min, this.max);
         }
         return Math.abs(clamped) < 1e-6f ? 0.0f : clamped;
     }
 
     private double computeRatio(float val) {
-        return (this.max > this.min) ? Mth.clamp((val - this.min) / (this.max - this.min), 0.0, 1.0) : 0.0;
+        return (this.max > this.min) ? Math.clamp((double) (val - this.min) / (double) (this.max - this.min), 0.0, 1.0) : 0.0;
     }
 
     @Override
@@ -255,7 +255,9 @@ public class CustomSlider extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         Font font = Minecraft.getInstance().font;
         int x = getX();
         int y = getY();

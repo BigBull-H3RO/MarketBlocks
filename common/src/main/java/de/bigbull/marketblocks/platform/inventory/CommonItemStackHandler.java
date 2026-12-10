@@ -1,6 +1,6 @@
 package de.bigbull.marketblocks.platform.inventory;
 
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -143,7 +143,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
         }
     }
 
-    public CompoundTag serializeNBT(HolderLookup.Provider registries) {
+    public CompoundTag serializeNBT(HolderGetter.Provider registries) {
         ListTag nbtTagList = new ListTag();
         for (int i = 0; i < stacks.size(); i++) {
             ItemStack stack = stacks.get(i);
@@ -161,7 +161,7 @@ public class CommonItemStackHandler implements ICommonItemHandler {
         return nbt;
     }
 
-    public void deserializeNBT(HolderLookup.Provider registries, CompoundTag nbt) {
+    public void deserializeNBT(HolderGetter.Provider registries, CompoundTag nbt) {
         for (int i = 0; i < stacks.size(); i++) {
             stacks.set(i, ItemStack.EMPTY);
         }

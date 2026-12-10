@@ -8,7 +8,8 @@ import com.mojang.brigadier.context.CommandContext;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -28,8 +29,8 @@ public final class TraderDebugCommand {
         return Commands.literal("traderdebug")
                 .then(Commands.literal("value")
                         .then(Commands.argument("item", IdentifierArgument.id())
-                                .suggests((context, builder) -> SharedSuggestionProvider
-                                        .suggestResource(BuiltInRegistries.ITEM.keySet(), builder))
+                                .suggests(SuggestionProviders.serverOnly((server, context, builder) ->
+                                        SuggestionContext.suggestResource(BuiltInRegistries.ITEM.keySet(), builder)))
                                 .executes(TraderDebugCommand::executeValue)));
     }
 

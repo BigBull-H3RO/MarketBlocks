@@ -78,7 +78,7 @@ public final class OfferEconomyOverlayRenderer {
         if (input.remainingDaily().isPresent() && input.maxDaily().isPresent() && input.maxDaily().get() > 0) {
             int remaining = Math.max(0, input.remainingDaily().get());
             int max = input.maxDaily().get();
-            double ratio = Mth.clamp(remaining / (double) max, 0.0d, 1.0d);
+            double ratio = Math.clamp(remaining / (double) max, 0.0d, 1.0d);
             drawVerticalBar(graphics, cursorX, barsY, BAR_WIDTH, BAR_HEIGHT, ratio, DAILY_FILL, DAILY_HIGHLIGHT);
             Component tooltip = Component.translatable(
                     input.globalDailyLimit()
@@ -92,7 +92,7 @@ public final class OfferEconomyOverlayRenderer {
         if (input.remainingStock().isPresent() && input.maxStock().isPresent() && input.maxStock().get() > 0) {
             int remaining = Math.max(0, input.remainingStock().get());
             int max = input.maxStock().get();
-            double ratio = Mth.clamp(remaining / (double) max, 0.0d, 1.0d);
+            double ratio = Math.clamp(remaining / (double) max, 0.0d, 1.0d);
             drawVerticalBar(graphics, cursorX, barsY, BAR_WIDTH, BAR_HEIGHT, ratio, STOCK_FILL, STOCK_HIGHLIGHT);
             hoverRegions.add(new HoverRegion(cursorX, barsY, BAR_WIDTH, BAR_HEIGHT,
                     Component.translatable("gui.marketblocks.economy.tooltip.stock", remaining, max)));
@@ -105,7 +105,7 @@ public final class OfferEconomyOverlayRenderer {
                     && input.maxRestockSeconds().get() > 0) {
                 int remSec = input.remainingRestockSeconds().get();
                 int maxSec = input.maxRestockSeconds().get();
-                double progress = Mth.clamp((maxSec - remSec) / (double) maxSec, 0.0d, 1.0d);
+                double progress = Math.clamp((maxSec - remSec) / (double) maxSec, 0.0d, 1.0d);
                 int restockX = cursorX + RESTOCK_GAP;
                 drawVerticalBar(graphics, restockX, barsY, RESTOCK_BAR_WIDTH, BAR_HEIGHT, progress, RESTOCK_FILL,
                         RESTOCK_HIGHLIGHT);

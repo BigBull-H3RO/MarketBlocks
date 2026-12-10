@@ -3,7 +3,6 @@ package de.bigbull.marketblocks.core.command;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 
@@ -14,6 +13,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -34,11 +34,11 @@ public final class ShopSearchCommand {
 
     public static LiteralArgumentBuilder<CommandSourceStack> build(CommandBuildContext buildContext) {
         return Commands.literal("search")
-                .then(Commands.argument("item", ItemArgument.item(buildContext))
+                .then(Commands.argument("item", ItemArgument.item())
                         .executes(c -> executeSearch(c, ItemArgument.getItem(c, "item").item().value(), 1))
-                        .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("page", IntegerArgument.integer(1))
                                 .executes(c -> executeSearch(c, ItemArgument.getItem(c, "item").item().value(),
-                                        IntegerArgumentType.getInteger(c, "page")))));
+                                        IntegerArgument.getInteger(c, "page")))));
     }
 
     private static int executeSearch(CommandContext<CommandSourceStack> context, Item item, int page) {

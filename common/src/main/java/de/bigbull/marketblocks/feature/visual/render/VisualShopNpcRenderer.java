@@ -118,8 +118,9 @@ public final class VisualShopNpcRenderer {
             }
         }
         if (spawnActive && !state.isSpawnLandSoundPlayed() && now - state.getSpawnAnimationStartTick() >= (long) SPAWN_DROP_DURATION) {
-            level.playLocalSound(spawnPos.x, spawnPos.y, spawnPos.z,
-                    SoundEvents.SLIME_BLOCK_FALL, SoundSource.BLOCKS, SPAWN_BOUNCE_SOUND_VOLUME, SPAWN_BOUNCE_SOUND_PITCH, false);
+            SoundEvents.SLIME_BLOCK.fallSound().ifPresent(sound ->
+                    level.playLocalSound(spawnPos.x, spawnPos.y, spawnPos.z,
+                            sound.value(), SoundSource.BLOCKS, SPAWN_BOUNCE_SOUND_VOLUME, SPAWN_BOUNCE_SOUND_PITCH, false));
             state.setSpawnLandSoundPlayed(true);
         }
 
@@ -332,17 +333,17 @@ public final class VisualShopNpcRenderer {
         if (spawnActive) {
             float age = (now - state.getSpawnAnimationStartTick()) + partialTick;
             if (age <= SPAWN_DROP_DURATION) {
-                float progress = Mth.clamp(age / SPAWN_DROP_DURATION, 0.0F, 1.0F);
+                float progress = Math.clamp(age / SPAWN_DROP_DURATION, 0.0F, 1.0F);
                 float eased = 1.0F - progress * progress * progress;
                 return SPAWN_DROP_START_Y * eased;
             }
-            float bounceProgress = Mth.clamp((age - SPAWN_DROP_DURATION) / SPAWN_BOUNCE_DURATION, 0.0F, 1.0F);
+            float bounceProgress = Math.clamp((age - SPAWN_DROP_DURATION) / SPAWN_BOUNCE_DURATION, 0.0F, 1.0F);
             return Mth.sin((1.0F - bounceProgress) * (float) Math.PI) * 0.16F;
         }
 
         if (despawnActive) {
             float age = (now - state.getDespawnAnimationStartTick()) + partialTick;
-            float progress = Mth.clamp(age / DESPAWN_DURATION, 0.0F, 1.0F);
+            float progress = Math.clamp(age / DESPAWN_DURATION, 0.0F, 1.0F);
             return progress * 0.5F;
         }
 
@@ -379,10 +380,10 @@ public final class VisualShopNpcRenderer {
 
             bestDistSq = distSq;
             bestPlayer = player;
-            bestYaw = bodyYaw + Mth.clamp(delta, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
+            bestYaw = bodyYaw + Math.clamp(delta, -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
 
             double horizontal = Math.sqrt(dx * dx + dz * dz);
-            bestPitch = Mth.clamp(
+            bestPitch = Math.clamp(
                     (float) (-(Mth.atan2(dy, horizontal) * (180F / Math.PI))),
                     -24.0F, 20.0F
             );

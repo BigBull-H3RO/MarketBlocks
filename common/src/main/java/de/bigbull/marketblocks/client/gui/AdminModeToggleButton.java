@@ -6,7 +6,7 @@ import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -73,14 +73,14 @@ public class AdminModeToggleButton extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
         int x = getX();
         int y = getY();
         int w = getWidth();
         int h = getHeight();
-        boolean hovered = this.active && isHoveredOrFocused();
+        boolean hovered = this.active && (isHovered() || isFocused());
 
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, BUTTON_SPRITES.get(this.active, hovered), x, y, w, h);
+        graphics.blitSprite(GuiPipeline.TEXTURED, BUTTON_SPRITES.get(this.active, hovered), x, y, w, h);
 
         int textColor = !this.active ? COLOR_DISABLED_TEXT : (this.adminMode ? COLOR_ACTIVE_TEXT : COLOR_INACTIVE_TEXT);
         Component label = getStateLabel(this.adminMode);
@@ -88,7 +88,7 @@ public class AdminModeToggleButton extends AbstractButton {
         if (font.width(label) > maxTextWidth) {
             int dotsWidth = font.width("...");
             FormattedText head = font.getSplitter().headByWidth(label, Math.max(0, maxTextWidth - dotsWidth), Style.EMPTY);
-            label = Component.literal(head.getString() + "...");
+            label = Component.literal(head.getString(FormattedText.DEFAULT_MAX_ITERATION) + "...");
         }
 
         int totalContentWidth = STAR_SIZE + STAR_GAP + font.width(label);

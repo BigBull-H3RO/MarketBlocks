@@ -1,9 +1,9 @@
 package de.bigbull.marketblocks.core.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import de.bigbull.marketblocks.core.config.Config;
@@ -50,7 +50,6 @@ public final class MarketBlocksCommands {
                         .then(ShopSearchCommand.build(buildContext))
                         .then(ShopStatsCommand.build())
                         .then(Commands.literal("marketplace")
-                                .requires(source -> source.getEntity() instanceof ServerPlayer)
                                 .executes(context -> {
                                     ServerPlayer player = context.getSource().getPlayerOrException();
                                     MarketplaceManager.get().openShop(player);
@@ -58,22 +57,21 @@ public final class MarketBlocksCommands {
                                 }))
                         .then(MarketplaceAdminCommand.build())
                         .then(Commands.literal("internal")
-                                .requires(source -> source.getEntity() instanceof ServerPlayer)
                                 .then(Commands.literal("waypoint")
-                                        .then(Commands.argument("x", IntegerArgumentType.integer())
-                                                .then(Commands.argument("y", IntegerArgumentType.integer())
-                                                        .then(Commands.argument("z", IntegerArgumentType.integer())
-                                                                .then(Commands.argument("dim", StringArgumentType.string())
-                                                                        .then(Commands.argument("name", StringArgumentType.greedyString())
+                                        .then(Commands.argument("x", IntegerArgument.integer())
+                                                .then(Commands.argument("y", IntegerArgument.integer())
+                                                        .then(Commands.argument("z", IntegerArgument.integer())
+                                                                .then(Commands.argument("dim", StringArgument.string())
+                                                                        .then(Commands.argument("name", StringArgument.greedyString())
                                                                                 .executes(MarketBlocksCommands::executeInternalWaypoint)))))))
                                 .then(Commands.literal("tp")
-                                        .then(Commands.argument("dim", StringArgumentType.string())
-                                                .then(Commands.argument("x", DoubleArgumentType.doubleArg())
-                                                        .then(Commands.argument("y", DoubleArgumentType.doubleArg())
-                                                                .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                                        .then(Commands.argument("dim", StringArgument.string())
+                                                .then(Commands.argument("x", DoubleArgument.doubleArg())
+                                                        .then(Commands.argument("y", DoubleArgument.doubleArg())
+                                                                .then(Commands.argument("z", DoubleArgument.doubleArg())
                                                                         .executes(context -> executeInternalTp(context, false))
-                                                                        .then(Commands.argument("yaw", DoubleArgumentType.doubleArg())
-                                                                                .then(Commands.argument("pitch", DoubleArgumentType.doubleArg())
+                                                                        .then(Commands.argument("yaw", DoubleArgument.doubleArg())
+                                                                                .then(Commands.argument("pitch", DoubleArgument.doubleArg())
                                                                                         .executes(context -> executeInternalTp(context, true)))))))))));
 
         dispatcher.register(Commands.literal("mb").redirect(rootNode));
@@ -82,14 +80,14 @@ public final class MarketBlocksCommands {
     private static int executeInternalWaypoint(CommandContext<CommandSourceStack> context)
             throws CommandSyntaxException {
         ServerPlayer player = context.getSource().getPlayerOrException();
-        int x = IntegerArgumentType.getInteger(context, "x");
-        int y = IntegerArgumentType.getInteger(context, "y");
-        int z = IntegerArgumentType.getInteger(context, "z");
-        String dim = StringArgumentType.getString(context, "dim");
+        int x = IntegerArgument.getInteger(context, "x");
+        int y = IntegerArgument.getInteger(context, "y");
+        int z = IntegerArgument.getInteger(context, "z");
+        String dim = StringArgument.getString(context, "dim");
         if (Identifier.tryParse(dim) == null) {
             return 0;
         }
-        String name = truncateUtf8(StringArgumentType.getString(context, "name"), MAX_WAYPOINT_NAME_BYTES);
+        String name = truncateUtf8(StringArgument.getString(context, "name"), MAX_WAYPOINT_NAME_BYTES);
 
         NetworkHandler.sendToPlayer(player, new CreateWaypointPacket(x, y, z, dim, name));
         return 1;
@@ -106,7 +104,7 @@ public final class MarketBlocksCommands {
             return 0;
         }
 
-        String dim = StringArgumentType.getString(context, "dim");
+        String dim = StringArgument.getString(context, "dim");
         Identifier dimLocation = Identifier.tryParse(dim);
         if (dimLocation == null) {
             player.sendSystemMessage(
@@ -115,9 +113,9 @@ public final class MarketBlocksCommands {
             return 0;
         }
 
-        double x = DoubleArgumentType.getDouble(context, "x");
-        double y = DoubleArgumentType.getDouble(context, "y");
-        double z = DoubleArgumentType.getDouble(context, "z");
+        double x = DoubleArgument.getDouble(context, "x");
+        double y = DoubleArgument.getDouble(context, "y");
+        double z = DoubleArgument.getDouble(context, "z");
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
             return 0;
         }
@@ -147,8 +145,8 @@ public final class MarketBlocksCommands {
         float pitch = player.getXRot();
 
         if (withRotation) {
-            double rawYaw = DoubleArgumentType.getDouble(context, "yaw");
-            double rawPitch = DoubleArgumentType.getDouble(context, "pitch");
+            double rawYaw = DoubleArgument.getDouble(context, "yaw");
+            double rawPitch = DoubleArgument.getDouble(context, "pitch");
             if (!Double.isFinite(rawYaw) || !Double.isFinite(rawPitch)) {
                 return 0;
             }

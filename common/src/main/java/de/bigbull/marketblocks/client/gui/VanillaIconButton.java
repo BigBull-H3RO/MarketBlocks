@@ -1,7 +1,7 @@
 package de.bigbull.marketblocks.client.gui;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -51,7 +51,7 @@ public class VanillaIconButton extends Button {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
         this.extractDefaultSprite(graphics);
         this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
         if (sourceWidth <= 0 || sourceHeight <= 0 || iconSize <= 0) {
@@ -65,7 +65,7 @@ public class VanillaIconButton extends Button {
         int iconX = getX() + (getWidth() - iconRenderWidth) / 2;
         int iconY = getY() + (getHeight() - iconRenderHeight) / 2 + iconYOffset;
         int iconColor = this.active ? -1 : 0xB28C8C8C;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, icon, iconX, iconY,
+        graphics.blit(GuiPipeline.TEXTURED, icon, iconX, iconY,
                 (float) sourceU, (float) sourceV,
                 iconRenderWidth, iconRenderHeight,
                 sourceWidth, sourceHeight,

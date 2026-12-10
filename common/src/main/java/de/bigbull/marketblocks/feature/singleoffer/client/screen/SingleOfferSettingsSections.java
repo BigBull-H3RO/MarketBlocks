@@ -22,7 +22,7 @@ import de.bigbull.marketblocks.feature.visual.npc.VisualNpcPlacementResult;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -316,17 +316,17 @@ public final class SingleOfferSettingsSections {
         int legX = leftPos + 100;
         int legY = b1Y + 16;
 
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SideModeButton.INPUT_ICON, legX, legY, 11, 11);
+        graphics.blitSprite(GuiPipeline.TEXTURED, SideModeButton.INPUT_ICON, legX, legY, 11, 11);
         graphics.text(font, GuiConstants.compact(Component.translatable("gui.marketblocks.legend.input")),
                 legX + 14, legY + 2, enabled ? 0xFF008800 : 0xFF808080, false);
 
         legY += 14;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SideModeButton.OUTPUT_ICON, legX, legY, 11, 11);
+        graphics.blitSprite(GuiPipeline.TEXTURED, SideModeButton.OUTPUT_ICON, legX, legY, 11, 11);
         graphics.text(font, GuiConstants.compact(Component.translatable("gui.marketblocks.legend.output")),
                 legX + 14, legY + 2, enabled ? 0xFFBC0000 : 0xFF808080, false);
 
         legY += 14;
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SideModeButton.DISABLED_ICON, legX, legY, 11, 11);
+        graphics.blitSprite(GuiPipeline.TEXTURED, SideModeButton.DISABLED_ICON, legX, legY, 11, 11);
         graphics.text(font, GuiConstants.compact(Component.translatable("gui.marketblocks.legend.disabled")),
                 legX + 14, legY + 2, enabled ? 0xFF505050 : 0xFF808080, false);
 
@@ -1092,9 +1092,10 @@ public final class SingleOfferSettingsSections {
         }
 
         @Override
-        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-            int bg = isHoveredOrFocused() ? 0xFF2F2F2F : 0xFF222222;
-            int border = isHoveredOrFocused() ? 0xFF555555 : 0xFF373737;
+        protected void extractContents(GuiGraphicsExtractor graphics) {
+            boolean hoveredOrFocused = isHovered() || isFocused();
+            int bg = hoveredOrFocused ? 0xFF2F2F2F : 0xFF222222;
+            int border = hoveredOrFocused ? 0xFF555555 : 0xFF373737;
 
             ShopUiHelper.drawInsetBox(graphics, getX(), getY(), width, height, bg, border);
 
@@ -1103,7 +1104,7 @@ public final class SingleOfferSettingsSections {
             int tw = font.width(text);
             int textX = getX() + (width - tw) / 2;
             int textY = getY() + (height - font.lineHeight) / 2 + 1;
-            int textColor = isHoveredOrFocused() ? 0xFFFFAA00 : 0xFFAAAAAA;
+            int textColor = hoveredOrFocused ? 0xFFFFAA00 : 0xFFAAAAAA;
             graphics.text(font, text, textX, textY, textColor, false);
         }
     }

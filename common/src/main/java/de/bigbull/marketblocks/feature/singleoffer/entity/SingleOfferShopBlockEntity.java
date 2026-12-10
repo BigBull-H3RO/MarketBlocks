@@ -26,7 +26,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
@@ -956,7 +956,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
                     case 3 -> (economyManager.getRemainingStock() >>> 16) & 0xFFFF;
                     case 4 -> economyManager.getSecondsUntilRestock(gameTime) & 0xFFFF;
                     case 5 -> (economyManager.getSecondsUntilRestock(gameTime) >>> 16) & 0xFFFF;
-                    case 6 -> Mth.clamp((int) Math.round(economyManager.getEffectivePriceMultiplier() * 100.0d), 1, 32767);
+                    case 6 -> Math.clamp((int) Math.round(economyManager.getEffectivePriceMultiplier() * 100.0d), 1, 32767);
                     case 7 -> {
                         int flags = ECONOMY_FLAG_SYNCED;
                         int remainingDaily = economyManager.getRemainingDaily(playerId);
@@ -1133,7 +1133,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     @SuppressWarnings("deprecation")
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
-        HolderLookup.Provider registries = input.lookup();
+        HolderGetter.Provider registries = input.lookup();
         loadOffer(input);
         loadHandlers(input, registries);
         settingsManager.load(input);
@@ -1160,7 +1160,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
-        HolderLookup.Provider registries = this.level != null ? this.level.registryAccess() : null;
+        HolderGetter.Provider registries = this.level != null ? this.level.registryAccess() : null;
         if (registries != null) {
             saveHandlers(output, registries);
         }
@@ -1181,13 +1181,13 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         }
     }
 
-    private void loadHandlers(ValueInput input, HolderLookup.Provider registries) {
+    private void loadHandlers(ValueInput input, HolderGetter.Provider registries) {
         handlerMap.forEach((name, handler) -> {
             input.read(name, CompoundTag.CODEC).ifPresent(c -> handler.deserializeNBT(registries, c));
         });
     }
 
-    private void saveHandlers(ValueOutput output, HolderLookup.Provider registries) {
+    private void saveHandlers(ValueOutput output, HolderGetter.Provider registries) {
         handlerMap.forEach((name, handler) -> output.store(name, CompoundTag.CODEC, handler.serializeNBT(registries)));
     }
 
@@ -1213,7 +1213,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         return ClientboundBlockEntityDataPacket.create(this);
     }
 
-    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt, HolderLookup.Provider lookupProvider) {
+    public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt, HolderGetter.Provider lookupProvider) {
         CompoundTag tag = pkt.getTag();
         if (tag != null) {
             handleUpdateTag(tag, lookupProvider);
@@ -1221,7 +1221,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
         CompoundTag tag = new CompoundTag();
 
         tag.putBoolean(NBT_HAS_OFFER, hasOffer);
@@ -1251,7 +1251,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         return tag;
     }
 
-    public void handleUpdateTag(CompoundTag tag, HolderLookup.Provider registries) {
+    public void handleUpdateTag(CompoundTag tag, HolderGetter.Provider registries) {
         offerPayment1 = tag.read(KEY_PAYMENT1, ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(NbtOps.INSTANCE)).orElse(ItemStack.EMPTY);
         offerPayment2 = tag.read(KEY_PAYMENT2, ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(NbtOps.INSTANCE)).orElse(ItemStack.EMPTY);
         offerResult = tag.read(KEY_RESULT, ItemStack.OPTIONAL_CODEC, registries.createSerializationContext(NbtOps.INSTANCE)).orElse(ItemStack.EMPTY);

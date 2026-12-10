@@ -43,7 +43,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -339,7 +339,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     public List<Rect2i> getExtraAreas() {
         List<Rect2i> areas = new ArrayList<>(super.getExtraAreas());
         for (IconButton button : adminEconomyButtons) {
-            if (button.visible) {
+            if (button.isVisible()) {
                 areas.add(new Rect2i(button.getX(), button.getY(), button.getWidth(), button.getHeight()));
             }
         }
@@ -780,8 +780,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
+        super.extractRenderState(graphics);
 
         for (IconButton tab : sideTabs) {
             if (tab.isHoveredBounds(mouseX, mouseY) && tab.getTooltipMessage() != null) {
@@ -868,8 +870,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                         mouseY);
             }
         }
-
-        extractTooltip(graphics, mouseX, mouseY);
     }
 
     @Override
@@ -899,32 +899,34 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics) {
         this.extractTransparentBackground(graphics);
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
 
         for (IconButton tab : sideTabs) {
             if (!tab.isSelected()) {
-                tab.extractRenderState(graphics, mouseX, mouseY, partialTick);
+                tab.extractRenderState(graphics);
             }
         }
 
         switch (menu.getActiveTab()) {
             case OFFERS -> renderOffersBg(graphics);
             case INVENTORY -> renderInventoryBg(graphics);
-            case SETTINGS -> renderSettingsBg(graphics, mouseX, mouseY, partialTick);
+            case SETTINGS -> renderSettingsBg(graphics, mouseX, mouseY);
             case LOG -> renderLogBg(graphics, mouseX, mouseY);
         }
 
         for (IconButton tab : sideTabs) {
             if (tab.isSelected()) {
-                tab.extractRenderState(graphics, mouseX, mouseY, partialTick);
+                tab.extractRenderState(graphics);
             }
         }
     }
 
     private void renderOffersBg(GuiGraphicsExtractor graphics) {
         economyHoverRegions.clear();
-        graphics.blit(RenderPipelines.GUI_TEXTURED, OFFERS_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, OFFERS_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
         SingleOfferShopBlockEntity be = menu.getBlockEntity();
         offerButton.active = be.hasOffer();
         if (be.hasOffer()) {
@@ -955,13 +957,13 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         boolean outputBlocked = !be.isAdminShopEnabled() && be.hasOffer() && be.isOutputSpaceMissing();
 
         if (paused) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, SHOP_PAUSED_ICON, iconX, iconY, 0.0F, 0.0F, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
+            graphics.blit(GuiPipeline.TEXTURED, SHOP_PAUSED_ICON, iconX, iconY, 0.0F, 0.0F, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
                     STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height());
         } else if (outOfStock) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, OUT_OF_STOCK_ICON, iconX, iconY, 0.0F, 0.0F, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
+            graphics.blit(GuiPipeline.TEXTURED, OUT_OF_STOCK_ICON, iconX, iconY, 0.0F, 0.0F, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
                     STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height());
         } else if (outputBlocked || (be.hasOffer() && be.isOfferAvailable() && be.isOutputAlmostFull())) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, OUTPUT_FULL_ICON, iconX, iconY, 0.0F, 0.0F, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
+            graphics.blit(GuiPipeline.TEXTURED, OUTPUT_FULL_ICON, iconX, iconY, 0.0F, 0.0F, STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height(),
                     STATUS_ICON_RECT.width(), STATUS_ICON_RECT.height());
         }
 
@@ -1011,22 +1013,22 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void renderInventoryBg(GuiGraphicsExtractor graphics) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, INVENTORY_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
-        graphics.blit(RenderPipelines.GUI_TEXTURED, INPUT_OUTPUT_ICON, leftPos + 77, topPos + 33, 0.0F, 0.0F, 22, 22, 22, 22);
+        graphics.blit(GuiPipeline.TEXTURED, INVENTORY_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, INPUT_OUTPUT_ICON, leftPos + 77, topPos + 33, 0.0F, 0.0F, 22, 22, 22, 22);
     }
 
-    private void renderSettingsBg(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    private void renderSettingsBg(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         for (IconButton tab : categoryTabs) {
             if (!tab.isSelected()) {
-                tab.extractRenderState(graphics, mouseX, mouseY, partialTick);
+                tab.extractRenderState(graphics);
             }
         }
 
-        graphics.blit(RenderPipelines.GUI_TEXTURED, SETTINGS_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, SETTINGS_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
 
         for (IconButton tab : categoryTabs) {
             if (tab.isSelected()) {
-                tab.extractRenderState(graphics, mouseX, mouseY, partialTick);
+                tab.extractRenderState(graphics);
             }
         }
 
@@ -1079,7 +1081,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void renderLogBg(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, SETTINGS_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, SETTINGS_BG, leftPos, topPos, 0.0F, 0.0F, imageWidth, imageHeight, 256, 256);
         logPanel.renderBackground(graphics, font, leftPos, topPos, mouseX, mouseY, menu.getTransactionLogEntries(),
                 menu.isTransactionLogLoaded());
     }
@@ -1092,7 +1094,7 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor graphics) {
         switch (menu.getActiveTab()) {
             case OFFERS -> renderOffersLabels(graphics);
             case INVENTORY -> renderInventoryLabels(graphics);

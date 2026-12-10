@@ -12,7 +12,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -124,7 +124,7 @@ public class TradeBookLayoutUtils {
 
     public static void renderInlineOffer(GuiGraphicsExtractor graphics, ShopOfferData offer, int x, int y, String status, int mouseX, int mouseY, float scale, TradeBookRenderContext context) {
         int itemY = y - 5;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, OFFER_GUI, x - 3, itemY - 6, 0.0f, 2.0f, 96, 28, 96, 32);
+        graphics.blit(GuiPipeline.TEXTURED, OFFER_GUI, x - 3, itemY - 6, 0.0f, 2.0f, 96, 28, 96, 32);
 
         int p1x = x + OfferTemplateButton.PAYMENT_1_X_OFFSET;
         int p2x = x + OfferTemplateButton.PAYMENT_2_X_OFFSET;
@@ -142,7 +142,7 @@ public class TradeBookLayoutUtils {
 
         boolean okStatus = "OK".equals(status);
         Identifier arrowTexture = okStatus ? TRADE_ARROW : TRADE_ARROW_DISABLED;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, arrowTexture, arrX, itemY + 4, 0.0f, 0.0f, 10, 9, 10, 9);
+        graphics.blit(GuiPipeline.TEXTURED, arrowTexture, arrX, itemY + 4, 0.0f, 0.0f, 10, 9, 10, 9);
 
         if (!offer.result().isEmpty()) {
             graphics.item(offer.result(), resX, itemY);

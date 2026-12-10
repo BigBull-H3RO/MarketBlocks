@@ -8,7 +8,7 @@ import de.bigbull.marketblocks.feature.trader.network.TeleportRequestPacket;
 import de.bigbull.marketblocks.network.NetworkHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
@@ -130,7 +130,7 @@ public class ShopEntryElement implements ITradeBookElement {
             int offerX = startX + 30;
             int frameX = offerX - 3;
             int frameY = currentY - 5;
-            graphics.blit(RenderPipelines.GUI_TEXTURED, TradeBookLayoutUtils.OFFER_GUI, frameX, frameY, 0.0F, 2.0F, 96, 28, 96, 32);
+            graphics.blit(GuiPipeline.TEXTURED, TradeBookLayoutUtils.OFFER_GUI, frameX, frameY, 0.0F, 2.0F, 96, 28, 96, 32);
 
             String noOfferStr = Component.translatable("gui.marketblocks.trade_book.active.no_offer").getString();
             int noOfferWidth = context.getFont().width(noOfferStr);

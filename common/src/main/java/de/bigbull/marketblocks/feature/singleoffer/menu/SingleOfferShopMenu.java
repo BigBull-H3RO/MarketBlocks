@@ -111,13 +111,13 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     protected void addPlayerInventory(Inventory playerInventory, int startY) {
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
-                addSlot(new PlayerSlot(playerInventory, col + row * 9 + 9, 8 + col * 18, startY + row * 18));
+                addSlot(new PlayerSlot(playerInventory, col + row * 9 + 9, 8 + col * 18, startY + row * 18, Slot.Section.INVENTORY));
             }
         }
 
         int hotbarY = startY + 58;
         for (int col = 0; col < 9; col++) {
-            addSlot(new PlayerSlot(playerInventory, col, 8 + col * 18, hotbarY));
+            addSlot(new PlayerSlot(playerInventory, col, 8 + col * 18, hotbarY, Slot.Section.HOTBAR));
         }
     }
 
@@ -781,8 +781,8 @@ public class SingleOfferShopMenu extends AbstractSingleOfferShopMenu implements 
     }
 
     private class PlayerSlot extends Slot {
-        PlayerSlot(Inventory inv, int index, int x, int y) {
-            super(inv, index, x, y);
+        PlayerSlot(Inventory inv, int index, int x, int y, Slot.Section section) {
+            super(inv, index, x, y, section);
         }
 
         @Override

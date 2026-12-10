@@ -154,7 +154,7 @@ public class CompactCheckbox extends AbstractButton {
             String dots = "...";
             int maxW = Math.max(0, this.maxTextWidth - this.font.width(dots));
             FormattedText head = this.font.getSplitter().headByWidth(msg, maxW, Style.EMPTY);
-            result = Component.literal(head.getString() + dots);
+            result = Component.literal(head.getString(FormattedText.DEFAULT_MAX_ITERATION) + dots);
         } else {
             this.isTextTruncated = false;
             result = msg;
@@ -230,7 +230,9 @@ public class CompactCheckbox extends AbstractButton {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractContents(GuiGraphicsExtractor graphics) {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         Component msg = getEffectiveMessage();
         int bx = getBoxX();
         int by = getBoxY();

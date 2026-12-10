@@ -3,7 +3,7 @@ package de.bigbull.marketblocks.client.gui;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.narration.NarratedElementType;
@@ -74,7 +74,8 @@ public class MiniArrowButton extends AbstractWidget {
     }
 
     @Override
-    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+        int mouseY = graphics.mouseY();
         int x = getX();
         int y = getY();
         int w = getWidth();
@@ -95,11 +96,11 @@ public class MiniArrowButton extends AbstractWidget {
         Identifier downSprite = BUTTON_SPRITES.get(this.active, downHovered);
 
         if (downHovered) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, upSprite, x, y, w, btnH);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, downSprite, x, btn2Y, w, btnH);
+            graphics.blitSprite(GuiPipeline.TEXTURED, upSprite, x, y, w, btnH);
+            graphics.blitSprite(GuiPipeline.TEXTURED, downSprite, x, btn2Y, w, btnH);
         } else {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, downSprite, x, btn2Y, w, btnH);
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, upSprite, x, y, w, btnH);
+            graphics.blitSprite(GuiPipeline.TEXTURED, downSprite, x, btn2Y, w, btnH);
+            graphics.blitSprite(GuiPipeline.TEXTURED, upSprite, x, y, w, btnH);
         }
 
         int cx = x + (w / 2);
