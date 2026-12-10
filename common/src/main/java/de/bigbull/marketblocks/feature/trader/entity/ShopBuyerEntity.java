@@ -123,7 +123,6 @@ public class ShopBuyerEntity extends PathfinderMob {
     private static final int ANNOYANCE_CLICK_THRESHOLD = 5;
     private static final int ANNOYANCE_CLICK_WINDOW_TICKS = 80;
     // Client sends interact packets every 4 ticks when holding right-click
-    private static final int ANNOUNCED_EMPTY_MARKER = 0; // wait - keep clean below
     private static final int HELD_CLICK_INTERVAL_TICKS = 5;
     private static final int DIALOG_COOLDOWN_TICKS = 30;
     private static final int ANNOYED_COOLDOWN_TICKS = 160;
