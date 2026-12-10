@@ -2,56 +2,53 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-10 - "The Admin Economy and Trader Overhaul Update"
+
 ### Added
-- Add rank-based loot tables and anti-exploit purchased goods drops for Trader NPCs
-- Add `/marketblocks admin traderdebug value <item>` command to inspect NPC item valuations
-- Add annoyance reaction when players repeatedly spam-click Trader NPCs
-- Add Marketplace-style purchase limits (per-player or global daily limit, stock limit, restock timer) and dynamic demand pricing to Admin Shops (Trade Stand & Market Crate)
-- Add per-offer Per Player / Global daily limit mode selection and clearer status tooltips in Marketplace and Admin Shops
-- Add separate client config toggles (`showShopLimitBars`, `showShopPriceFactor`, `showMarketplaceLimitBars`, `showMarketplacePriceFactor`) for shop and marketplace economy overlays
-- Add `[DemandPricing]` tuning options (`baseTradesToMax`, `baseDaysToMin`, `temperatureMaxBoost`, `temperatureCooldownSeconds`, `temperatureTradesToMax`) and `dailyResetMode` (`MINECRAFT_DAY` / `REAL_DAY`) to Marketplace and Single-Offer shop configs
-- Add configurable restock amounts (`+1`, `+10`, `+64`, `+100`, `+1000`, `Full`, or custom) to the offer limits editor
+- Purchase limits (per-player or global daily limits, stock limits, and restock timers) and dynamic demand pricing for Admin Shops (Trade Stand and Market Crate)
+- Configurable restock amounts (+1, +10, +64, +100, +1000, Full, or custom) in the offer limits editor
+- Server config options to tune demand pricing curves, rapid-purchase temperature cooldowns, and daily reset mode (in-game Minecraft day or 24-hour real day)
+- Separate client config toggles for shop and marketplace economy overlays (limit bars and price multipliers)
+- Rank-based loot tables and purchased-goods drops for Trader NPCs
+- Annoyance reaction when players repeatedly click Trader NPCs
+- Admin command (/marketblocks admin traderdebug value) to inspect Trader NPC item valuations
 
 ### Changed
-- Overhaul Trader NPC spawning to use Vanilla-inspired distance spheres and scaling shop-cluster caps
-- Rework Trader NPC rage mode to trigger only in combat when carrying purchased goods below 50% health
-- Prioritize fair, affordable offers over window-shopping and replace `None` shop category with `General`
+- Overhaul Trader NPC spawning with spherical spawn ranges and scaling shop-cluster caps
+- Rework dynamic demand pricing for smoother price progression, in-game day decay, and a fast-cooling rapid-purchase boost
+- Rework Trader NPC rage mode to trigger only in combat below 50% health while carrying purchased goods
+- Improve Trader NPC offer selection to prioritize affordable trades and rename the default shop category from None to General
+- Prevent Wandering Shop Traders from buying from Admin Shops by default
+- Rename Wandering Shop Buyer and its spawn egg to Wandering Shop Trader
 - Show Trader NPC nametags only when looking directly at them
-- Replace offer limit and pricing text badges with compact vertical progress bars, price factor badge, and star admin shop icon
-- Redesign Admin Shop toggle button and shorten label to `ADMIN SHOP: ON` / `ADMIN SHOP: OFF`
-- Match vanilla villager price-change display with white old and new counts, `#BA370F` strikethrough, and matching price badge color
-- Prevent Wandering Shop Traders from purchasing from Admin Shops by default (`allowAdminShops = false`)
-- Rename `Wandering Shop Buyer` display name and spawn egg to `Wandering Shop Trader`
-- Rework dynamic demand pricing into a smooth demand level (no 0.2 dead zone, `10%` stepped hysteresis, slow `gameTime` day decay) accelerated by a fast-cooling rapid-purchase temperature boost
-- Switch default daily purchase limit resets in Marketplace and Single-Offer Admin Shops from real-time UTC days to in-game Minecraft days (`dayTime`)
-- Move the price multiplier badge (`x1.00`) centered to the left of the offer preview and match limit/restock bar height to the result slot
+- Switch default daily purchase limit resets from real-time UTC days to in-game Minecraft days
+- Replace offer limit and pricing badges with compact vertical progress bars, a price multiplier badge, and an Admin Shop star icon
+- Redesign the Admin Shop toggle button and update price-change displays to match vanilla villager styling
 - Remove the Admin Shop advancement
 
 ### Fixed
-- Fix `/marketblocks admin resetlimits` failing without a target or skipping Single-Offer Admin Shops, and add `daily`, `stock`, and Admin Shop ID targets
-- Improve contrast of the Wealthy NPC rank label in the Trade Book economy guide
-- Fix SingleOfferShop clerk NPC names floating permanently instead of only appearing when looked at
+- Fix /marketblocks admin resetlimits failing without a target or skipping Single-Offer Admin Shops, and add daily, stock, and Admin Shop ID targets
+- Fix shop clerk NPC nametags floating permanently instead of showing only when looked at
+- Fix low contrast on the Wealthy NPC rank label in the Trade Book economy guide
 - Fix Trader NPCs purchasing items for free when payment items have no economy value
 - Fix Trader NPCs getting stuck in rage mode when disabling rage mode in config
 - Fix marketplace offer list resetting its scroll position on updates and capturing mouse-wheel scrolling outside the list
 - Fix right-clicking multi-item marketplace offers charging full price for half a stack
 - Fix marketplace restock timers resetting on every purchase and dynamic prices scaling past an item's max stack size
 - Fix the marketplace advancement not triggering when opening via command or linked blocks
-- Fix Xaero's Minimap/World Map waypoint share format and dimension IDs
+- Fix Xaero's Minimap/World Map waypoint share format, dimension IDs, and the Xaero compatibility toggle not applying
+- Fix shop blast resistance config option not applying in-game
 - Fix offline shop notifications from Nether/End shops not being delivered when logging into the Overworld
-- Apply `enableXaerosCompat` and `shopBlastResistance` config options properly in-game
-- Use custom `tp_pos` and rotation when teleporting to linked Marketplaces from `/marketblocks search`
-- Hide `[Teleport]` for closed shops in `/marketblocks search` and exclude empty/air results
-- Fix broken `%s` / swapped-argument messages in `/marketblocks search` and `/marketblocks admin` (`sale remove`, `unlink`)
-- Fix wrong valid-value comments in `marketcrate.toml` and `tradestand.toml` (`layoutMode`, `redstoneControl`)
-- Prevent ghost-air desync when a Trade Stand break is canceled locally (e.g., holding a sword in Creative)
-- Show tooltips on disabled shop navigation tabs (such as the inventory tab in Admin Shop mode)
-- Prevent overlapping multi-digit price labels and visually distinguish price increases from discounts in Marketplace offers
-- Truncate long localized labels on sliders and group boxes to prevent UI overlap
+- Fix /marketblocks search showing closed shops or empty offers, and ignoring custom teleport coordinates and rotation on linked Marketplaces
+- Fix broken formatting placeholders and swapped arguments in /marketblocks search and /marketblocks admin messages
+- Fix incorrect valid-value comments in Market Crate and Trade Stand config files
+- Fix ghost-air block desync when canceling a Trade Stand break in Creative mode
+- Fix disabled shop navigation tabs missing or misplacing tooltips
+- Fix overlapping multi-digit price labels and unclear price increase vs. discount styling in Marketplace offers
+- Fix long translated labels overlapping UI controls in shop settings
 - Fix JourneyMap shop and marketplace markers colliding across dimensions, retaining old names after edits, and persisting after disconnecting
-- Fix disabled Inventory tab tooltip wrapping and placement in the single-offer shop screen
-- Prevent double-clicking items in the player inventory (`PICKUP_ALL`) from triggering unintended purchases from shop result slots
-- Disable the Co-Owners management mode in the Access tab for Admin Shops and preserve customer whitelist/blacklist entries when saving
+- Fix double-clicking items in the player inventory accidentally triggering shop purchases
+- Fix Admin Shop access tab allowing Co-Owners mode and dropping customer whitelist/blacklist entries on save
 
 ## [1.1.0] - 2026-10-11 - "The Living Economy & Quality of Life Update"
 
