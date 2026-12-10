@@ -7,8 +7,7 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Interface for shop entities that support visual NPC rendering.
- * Provides the required rendering parameters and state.
+ * Contract for shop entities that render a visual clerk NPC.
  */
 public interface IVisualShopNPC {
     BlockPos getVisualShopPos();
@@ -29,6 +28,4 @@ public interface IVisualShopNPC {
     int getVisualPaymentSuccessCounter();
 
     int getVisualPaymentFailCounter();
-
-    boolean isVisualXpPurchaseFeedbackEnabled();
 }

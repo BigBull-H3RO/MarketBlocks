@@ -71,8 +71,8 @@ Controls rules, limits, and server-side grief protections for **Trade Stands** a
 - **`notificationCooldownTicks`** (Default: `1200` ticks / 1 minute): Delay between repetitive out-of-stock or earnings-full notifications sent to owners.
 
 ### `[Notifications]`
-- **`buyerChatMessage`** (Default: `true`): Sends a private chat confirmation to customers upon purchasing from a SingleOfferShop.
-- **`broadcastPurchaseToAll`** (Default: `false`): Broadcasts SingleOfferShop purchases to the entire server.
+- **`buyerChatMessage`** (Default: `true`): Sends a private chat confirmation to customers upon purchasing from a Player Shop.
+- **`broadcastPurchaseToAll`** (Default: `false`): Broadcasts Player Shop purchases to the entire server.
 
 ### `[Tabs]`
 Server administrators can globally disable specific configuration tabs across all shops on the server:
@@ -139,7 +139,7 @@ The autonomous Wandering Trader customer system is configured via `trader.toml` 
 - **`despawnTicks`** (Default: `48000` / 40 minutes): Maximum lifespan of a Trader NPC before departing (matches vanilla Wandering Traders).
 - **`maxShopsPerVisit`** (Default: `5`): Maximum number of distinct shops a trader will visit during their shopping trip before despawning.
 - **`minBudget`** (Default: `16`) & **`maxBudget`** (Default: `128`): Global clamp boundaries for generated trader coin budgets.
-- **`allowAdminShops`** (Default: `true`): Whether NPC shoppers are permitted to purchase from infinite Admin Shops.
+- **`allowAdminShops`** (Default: `false`): Whether NPC shoppers are permitted to purchase from infinite Admin Shops.
 - **`namesEnabled`** (Default: `true`): Assigns randomized names from `trader_names.json` to visiting NPCs.
 
 #### `[DynamicPricing]`
@@ -217,6 +217,10 @@ When a trader makes a purchase, their name and rank are recorded in the shop's t
 Client-side visual options located on individual player machines:
 
 - **`enableShopItemRendering`** (Default: `true`): Performance master switch for low-end PCs. Setting this to `false` disables all floating 3D items, crate contents, and front recipe showcases to maximize FPS in dense shopping districts.
+- **`[Interface] showShopLimitBars`** (Default: `true`): Displays compact vertical daily/stock/restock progress bars next to the result slot in single-offer Admin Shops.
+- **`[Interface] showShopPriceFactor`** (Default: `true`): Displays the dynamic price multiplier badge (e.g. `x1.25`) next to the result slot in single-offer Admin Shops.
+- **`[Interface] showMarketplaceLimitBars`** (Default: `true`): Displays compact vertical daily/stock/restock progress bars in the Marketplace GUI.
+- **`[Interface] showMarketplacePriceFactor`** (Default: `true`): Displays the dynamic price multiplier badge (e.g. `x1.25`) in the Marketplace GUI.
 
 ---
 

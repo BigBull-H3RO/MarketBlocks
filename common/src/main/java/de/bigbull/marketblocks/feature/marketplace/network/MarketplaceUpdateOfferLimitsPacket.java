@@ -3,13 +3,12 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.UUID;
 
@@ -17,33 +16,11 @@ public record MarketplaceUpdateOfferLimitsPacket(UUID offerId, OfferLimit limit)
     public static final Type<MarketplaceUpdateOfferLimitsPacket> TYPE = new Type<>(
             Identifier.fromNamespaceAndPath(Constants.MOD_ID, "marketplace_update_limits"));
 
-    private static final StreamCodec<RegistryFriendlyByteBuf, OfferLimit> LIMIT_STREAM_CODEC = new StreamCodec<>() {
-        @Override
-        public OfferLimit decode(RegistryFriendlyByteBuf buf) {
-            boolean unlimited = buf.readBoolean();
-            Integer daily = buf.readBoolean() ? buf.readInt() : null;
-            Integer stock = buf.readBoolean() ? buf.readInt() : null;
-            Integer restock = buf.readBoolean() ? buf.readInt() : null;
-            return new OfferLimit(unlimited, daily, stock, restock);
-        }
-
-        @Override
-        public void encode(RegistryFriendlyByteBuf buf, OfferLimit value) {
-            buf.writeBoolean(value.isUnlimited());
-            buf.writeBoolean(value.dailyLimit().isPresent());
-            value.dailyLimit().ifPresent(buf::writeInt);
-            buf.writeBoolean(value.stockLimit().isPresent());
-            value.stockLimit().ifPresent(buf::writeInt);
-            buf.writeBoolean(value.restockSeconds().isPresent());
-            value.restockSeconds().ifPresent(buf::writeInt);
-        }
-    };
-
-    public static final StreamCodec<RegistryFriendlyByteBuf, MarketplaceUpdateOfferLimitsPacket> CODEC = StreamCodec
-            .composite(
-                    UUIDUtil.STREAM_CODEC, MarketplaceUpdateOfferLimitsPacket::offerId,
-                    LIMIT_STREAM_CODEC, MarketplaceUpdateOfferLimitsPacket::limit,
-                    MarketplaceUpdateOfferLimitsPacket::new);
+    public static final StreamCodec<RegistryFriendlyByteBuf, MarketplaceUpdateOfferLimitsPacket> CODEC = StreamCodec.composite(
+            UUIDUtil.STREAM_CODEC, MarketplaceUpdateOfferLimitsPacket::offerId,
+            OfferLimit.STREAM_CODEC, MarketplaceUpdateOfferLimitsPacket::limit,
+            MarketplaceUpdateOfferLimitsPacket::new
+    );
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
@@ -51,13 +28,7 @@ public record MarketplaceUpdateOfferLimitsPacket(UUID offerId, OfferLimit limit)
     }
 
     public static void handle(MarketplaceUpdateOfferLimitsPacket packet, PacketContext context) {
-        context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player) || !MarketplaceManager.get().canEdit(player)) {
-                return;
-            }
-            if (MarketplaceManager.get().updateOfferLimits(packet.offerId(), packet.limit())) {
-                MarketplaceManager.get().syncOpenViewers(player);
-            }
-        });
+        MarketplacePacketHelper.handleBooleanMutation(context, player ->
+                MarketplaceManager.get().updateOfferLimits(packet.offerId(), packet.limit()));
     }
 }

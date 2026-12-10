@@ -49,6 +49,7 @@
     "jei": "*",
     "jade": "*",
     "emi": "*",
-    "roughlyenoughitems": "*"
+    "roughlyenoughitems": "*",
+    "journeymap": "*"
   }
 }

@@ -1,6 +1,6 @@
-# SingleOfferShop: Settings Guide
+# Player Shops: Settings Guide
 
-The **Settings** tab in the SingleOfferShop GUI allows shop owners and server operators to configure automation, NPC clerks, visual showcases, notifications, and customer access permissions.
+The **Settings** tab in the Player Shop GUI allows shop owners and server operators to configure automation, NPC clerks, visual showcases, notifications, and customer access permissions.
 
 The menu is organized into **6 sub-tabs**:
 

@@ -1,10 +1,11 @@
 package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
-import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceClientState;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOfferViewState;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceSerialization;
+import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -15,7 +16,6 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -24,7 +24,7 @@ import java.util.UUID;
 /**
  * Synchronizes the full marketplace data state to the client.
  */
-public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewStates, boolean canEdit, boolean globalEditModeEnabled) implements CustomPacketPayload {
+public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewStates, boolean canEdit, boolean editModeEnabled) implements CustomPacketPayload {
     private static final String ENTRIES_KEY = "entries";
     private static final String OFFER_ID_KEY = "offer_id";
     private static final String STATE_KEY = "state";
@@ -38,8 +38,8 @@ public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewSt
             CompoundTag tag = ByteBufCodecs.TRUSTED_COMPOUND_TAG.decode(buf);
             CompoundTag viewStatesTag = ByteBufCodecs.TRUSTED_COMPOUND_TAG.decode(buf);
             boolean canEdit = buf.readBoolean();
-            boolean globalEditModeEnabled = buf.readBoolean();
-            return new MarketplaceSyncPacket(tag, viewStatesTag, canEdit, globalEditModeEnabled);
+            boolean editModeEnabled = buf.readBoolean();
+            return new MarketplaceSyncPacket(tag, viewStatesTag, canEdit, editModeEnabled);
         }
 
         @Override
@@ -47,7 +47,7 @@ public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewSt
             ByteBufCodecs.TRUSTED_COMPOUND_TAG.encode(buf, value.payload() == null ? new CompoundTag() : value.payload());
             ByteBufCodecs.TRUSTED_COMPOUND_TAG.encode(buf, value.offerViewStates() == null ? new CompoundTag() : value.offerViewStates());
             buf.writeBoolean(value.canEdit());
-            buf.writeBoolean(value.globalEditModeEnabled());
+            buf.writeBoolean(value.editModeEnabled());
         }
     };
 
@@ -64,8 +64,9 @@ public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewSt
             MarketplaceSerialization.decodeData(packet.payload(), context.player().level().registryAccess()).result().ifPresent(data -> {
                 MarketplaceClientState.apply(data, decodeOfferViewStates(packet.offerViewStates()));
                 if (context.player().containerMenu instanceof MarketplaceMenu menu) {
-                    menu.setEditPermissionClient(packet.canEdit(), packet.globalEditModeEnabled());
-                    menu.clampSelectedPage(data.pages().size());
+                    menu.updateEditPermissions(packet.canEdit(), packet.editModeEnabled());
+                    menu.clampSelectedPage(data.size());
+                    menu.refreshCurrentTradingOffer();
                 }
             });
         });
@@ -80,7 +81,7 @@ public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewSt
                     return;
                 }
                 CompoundTag entry = new CompoundTag();
-                entry.put(OFFER_ID_KEY, UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, offerId).result().orElseGet(CompoundTag::new));
+                entry.put(OFFER_ID_KEY, UUIDUtil.CODEC.encodeStart(NbtOps.INSTANCE, offerId).getOrThrow());
                 entry.put(STATE_KEY, state.toTag());
                 list.add(entry);
             });
@@ -89,7 +90,7 @@ public record MarketplaceSyncPacket(CompoundTag payload, CompoundTag offerViewSt
         return root;
     }
 
-    public static Map<UUID, MarketplaceOfferViewState> decodeOfferViewStates(CompoundTag root) {
+    private static Map<UUID, MarketplaceOfferViewState> decodeOfferViewStates(CompoundTag root) {
         Map<UUID, MarketplaceOfferViewState> states = new HashMap<>();
         if (root == null || !root.contains(ENTRIES_KEY)) {
             return states;

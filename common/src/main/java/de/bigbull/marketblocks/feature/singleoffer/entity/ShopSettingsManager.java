@@ -80,7 +80,7 @@ public class ShopSettingsManager {
                         : TradeStandConfig.TRADESTAND_DEFAULT_PURCHASE_SOUND.get(),
                 isMarketCrate ? MarketCrateConfig.MARKETCRATE_DEFAULT_IS_CLOSED.get()
                         : TradeStandConfig.TRADESTAND_DEFAULT_IS_CLOSED.get(),
-                ShopCategory.NONE);
+                ShopCategory.GENERAL);
     }
 
     public static VillagerSettings createDefaultVillagerSettings(boolean isMarketCrate) {
@@ -331,6 +331,9 @@ public class ShopSettingsManager {
         accessSettings = input.read(KEY_ACCESS, CompoundTag.CODEC)
                 .map(AccessSettings::load)
                 .orElse(AccessSettings.DEFAULT);
+        if (accessSettings.adminShopEnabled() && accessSettings.ownerId() != null) {
+            accessSettings = accessSettings.withAdminShopEnabled(true);
+        }
         notificationSettings = input.read("Notification", CompoundTag.CODEC)
                 .map(NotificationSettings::load)
                 .orElseGet(() -> createDefaultNotificationSettings(isMarketCrate));
@@ -358,7 +361,12 @@ public class ShopSettingsManager {
                 () -> ioSettings = createDefaultIoSettings(isMarketCrate)
         );
         tag.getCompound(KEY_ACCESS).ifPresentOrElse(
-                c -> accessSettings = AccessSettings.load(c),
+                c -> {
+                    accessSettings = AccessSettings.load(c);
+                    if (accessSettings.adminShopEnabled() && accessSettings.ownerId() != null) {
+                        accessSettings = accessSettings.withAdminShopEnabled(true);
+                    }
+                },
                 () -> accessSettings = AccessSettings.DEFAULT
         );
         tag.getCompound("Notification").ifPresentOrElse(

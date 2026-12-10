@@ -7,7 +7,6 @@ import de.bigbull.marketblocks.feature.singleoffer.settings.IoRedstoneControl;
 import de.bigbull.marketblocks.feature.visual.npc.VillagerVisualProfession;
 
 public class TradeStandConfig {
-    public static final TomlConfigBuilder BUILDER = new TomlConfigBuilder();
     public static final TomlConfigSpec SPEC;
 
     public static final TomlConfigValue.BooleanValue TRADESTAND_DEFAULT_EMIT_REDSTONE;
@@ -38,87 +37,53 @@ public class TradeStandConfig {
     public static final TomlConfigValue.BooleanValue TRADESTAND_DEFAULT_NOTIFY_CO_OWNERS;
 
     static {
-        BUILDER.push("General");
-        TRADESTAND_DEFAULT_EMIT_REDSTONE = BUILDER
-                .comment("Emit redstone signal when a trade occurs (Default: false)")
-                .define("emitRedstone", false);
-        TRADESTAND_DEFAULT_PURCHASE_SOUND = BUILDER
-                .comment("Play sound upon successful trade (Default: true)")
-                .define("purchaseSound", true);
-        TRADESTAND_DEFAULT_IS_CLOSED = BUILDER
-                .comment("Whether newly placed TradeStands start as closed (Default: false)")
-                .define("isClosed", false);
-        BUILDER.pop();
+        TomlConfigBuilder builder = new TomlConfigBuilder();
 
-        BUILDER.push("Villager");
-        TRADESTAND_DEFAULT_VILLAGER_NPC_ENABLED = BUILDER
-                .comment("Show visual NPC by default (Default: false)")
-                .define("enabled", false);
-        TRADESTAND_DEFAULT_VILLAGER_PROFESSION = BUILDER
-                .comment("Default profession of the visual NPC")
-                .defineEnum("profession", VillagerVisualProfession.NONE);
-        TRADESTAND_DEFAULT_PURCHASE_PARTICLES = BUILDER
-                .comment("Spawn happy villager particles upon trade (Default: true)")
-                .define("purchaseParticles", true);
-        TRADESTAND_DEFAULT_PURCHASE_SOUNDS = BUILDER
-                .comment("Play villager trade sound upon purchase (Default: true)")
-                .define("purchaseSounds", true);
-        TRADESTAND_DEFAULT_PAYMENT_SLOT_SOUNDS = BUILDER
-                .comment("Play villager ambient sounds when payment slots change (Default: false)")
-                .define("paymentSlotSounds", false);
-        TRADESTAND_DEFAULT_USE_PLAYER_SKIN = BUILDER
-                .comment("Use the owner's player skin for the visual NPC (Default: false)")
-                .define("usePlayerSkin", false);
-        BUILDER.pop();
+        var general = ShopDefaultConfigHelper.defineGeneral(builder, "TradeStands");
+        TRADESTAND_DEFAULT_EMIT_REDSTONE = general.emitRedstone();
+        TRADESTAND_DEFAULT_PURCHASE_SOUND = general.purchaseSound();
+        TRADESTAND_DEFAULT_IS_CLOSED = general.isClosed();
 
-        BUILDER.push("Visuals");
-        TRADESTAND_DEFAULT_ITEM_VISIBLE = BUILDER
+        var villager = ShopDefaultConfigHelper.defineVillager(builder);
+        TRADESTAND_DEFAULT_VILLAGER_NPC_ENABLED = villager.enabled();
+        TRADESTAND_DEFAULT_VILLAGER_PROFESSION = villager.profession();
+        TRADESTAND_DEFAULT_PURCHASE_PARTICLES = villager.purchaseParticles();
+        TRADESTAND_DEFAULT_PURCHASE_SOUNDS = villager.purchaseSounds();
+        TRADESTAND_DEFAULT_PAYMENT_SLOT_SOUNDS = villager.paymentSlotSounds();
+        TRADESTAND_DEFAULT_USE_PLAYER_SKIN = villager.usePlayerSkin();
+
+        builder.push("Visuals");
+        TRADESTAND_DEFAULT_ITEM_VISIBLE = builder
                 .comment("Display floating offer item (Default: true)")
                 .define("visible", true);
-        TRADESTAND_DEFAULT_ITEM_FULLBRIGHT = BUILDER
+        TRADESTAND_DEFAULT_ITEM_FULLBRIGHT = builder
                 .comment("Render item with full brightness (Default: false)")
                 .define("fullbright", false);
-        TRADESTAND_DEFAULT_ITEM_SCALE = BUILDER
+        TRADESTAND_DEFAULT_ITEM_SCALE = builder
                 .comment("Scale of the floating item (Default: 1.0)")
                 .defineInRange("scale", 1.0, 0.5, 1.5);
-        TRADESTAND_DEFAULT_ITEM_SPEED = BUILDER
+        TRADESTAND_DEFAULT_ITEM_SPEED = builder
                 .comment("Rotation speed of the floating item (Default: 0.75)")
                 .defineInRange("speed", 0.75, 0.0, 1.5);
-        TRADESTAND_DEFAULT_ITEM_HEIGHT_OFFSET = BUILDER
+        TRADESTAND_DEFAULT_ITEM_HEIGHT_OFFSET = builder
                 .comment("Vertical height offset of the floating item (Default: 0.0)")
                 .defineInRange("heightOffset", 0.0, -0.25, 0.25);
-        TRADESTAND_DEFAULT_ITEM_BOBBING = BUILDER
+        TRADESTAND_DEFAULT_ITEM_BOBBING = builder
                 .comment("Enable gentle up/down bobbing motion (Default: false)")
                 .define("bobbing", false);
-        BUILDER.pop();
+        builder.pop();
 
-        BUILDER.push("IO");
-        TRADESTAND_DEFAULT_REDSTONE_CONTROL = BUILDER
-                .comment("Redstone control mode for chest IO (IGNORED, LOW, HIGH)")
-                .defineEnum("redstoneControl", IoRedstoneControl.IGNORED);
-        TRADESTAND_DEFAULT_ALLOW_IO = BUILDER
-                .comment("Allow chest IO interactions (Default: false)")
-                .define("allowIo", false);
-        TRADESTAND_DEFAULT_AUTO_IO = BUILDER
-                .comment("Automatically pull/push items periodically (Default: false)")
-                .define("autoIo", false);
-        BUILDER.pop();
+        var io = ShopDefaultConfigHelper.defineIo(builder);
+        TRADESTAND_DEFAULT_REDSTONE_CONTROL = io.redstoneControl();
+        TRADESTAND_DEFAULT_ALLOW_IO = io.allowIo();
+        TRADESTAND_DEFAULT_AUTO_IO = io.autoIo();
 
-        BUILDER.push("Notifications");
-        TRADESTAND_DEFAULT_NOTIFY_PURCHASE = BUILDER
-                .comment("Notify owner upon purchase (Default: true)")
-                .define("notifyPurchase", true);
-        TRADESTAND_DEFAULT_NOTIFY_OUT_OF_STOCK = BUILDER
-                .comment("Notify owner when stock is empty (Default: true)")
-                .define("notifyOutOfStock", true);
-        TRADESTAND_DEFAULT_NOTIFY_OUTPUT_FULL = BUILDER
-                .comment("Notify owner when output inventory is full (Default: true)")
-                .define("notifyOutputFull", true);
-        TRADESTAND_DEFAULT_NOTIFY_CO_OWNERS = BUILDER
-                .comment("Send notifications to co-owners as well (Default: false)")
-                .define("notifyCoOwners", false);
-        BUILDER.pop();
+        var notifications = ShopDefaultConfigHelper.defineNotifications(builder);
+        TRADESTAND_DEFAULT_NOTIFY_PURCHASE = notifications.notifyPurchase();
+        TRADESTAND_DEFAULT_NOTIFY_OUT_OF_STOCK = notifications.notifyOutOfStock();
+        TRADESTAND_DEFAULT_NOTIFY_OUTPUT_FULL = notifications.notifyOutputFull();
+        TRADESTAND_DEFAULT_NOTIFY_CO_OWNERS = notifications.notifyCoOwners();
 
-        SPEC = BUILDER.build();
+        SPEC = builder.build();
     }
 }

@@ -34,9 +34,12 @@ public record TradeBookOpenPacket(List<Component> pages, Map<String, ShopOfferDa
     public static final CustomPacketPayload.Type<TradeBookOpenPacket> TYPE =
             new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "trade_book_open"));
 
+    private static final int MAX_PAGES = 256;
+    private static final int MAX_OFFERS = 512;
+
     public static final StreamCodec<RegistryFriendlyByteBuf, TradeBookOpenPacket> CODEC = StreamCodec.composite(
-            ComponentSerialization.TRUSTED_STREAM_CODEC.apply(ByteBufCodecs.list()), TradeBookOpenPacket::pages,
-            ByteBufCodecs.map(HashMap::new, ByteBufCodecs.STRING_UTF8, ShopOfferData.CODEC), TradeBookOpenPacket::offers,
+            ComponentSerialization.TRUSTED_STREAM_CODEC.apply(ByteBufCodecs.list(MAX_PAGES)), TradeBookOpenPacket::pages,
+            ByteBufCodecs.map(HashMap::new, ByteBufCodecs.stringUtf8(64), ShopOfferData.CODEC, MAX_OFFERS), TradeBookOpenPacket::offers,
             TradeBookOpenPacket::new
     );
 

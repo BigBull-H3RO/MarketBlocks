@@ -1,8 +1,19 @@
 package de.bigbull.marketblocks.feature.trader.entity;
 
-import net.minecraft.core.UUIDUtil;
-import net.minecraft.network.chat.Component;
+import de.bigbull.marketblocks.core.config.TraderConfig;
+import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
+import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
+import de.bigbull.marketblocks.feature.trader.entity.ai.FindShopGoal;
+import de.bigbull.marketblocks.feature.trader.entity.ai.LeaveAndDespawnGoal;
+import de.bigbull.marketblocks.feature.trader.entity.ai.MoveToShopGoal;
+import de.bigbull.marketblocks.feature.trader.entity.ai.TradeWithShopGoal;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -11,69 +22,63 @@ import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.AvoidEntityGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.PanicGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.UseItemGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Vex;
+import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.illager.Evoker;
 import net.minecraft.world.entity.monster.illager.Illusioner;
 import net.minecraft.world.entity.monster.illager.Pillager;
-import net.minecraft.world.entity.monster.Vex;
+import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.entity.monster.illager.Vindicator;
-import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.zombie.Zombie;
-import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.raid.Raider;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
-import net.minecraft.world.item.component.SwingAnimation;
-import net.minecraft.world.level.Level;
-import de.bigbull.marketblocks.core.config.TraderConfig;
-import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
-import de.bigbull.marketblocks.feature.trader.ShopBuyerSpawner;
-import de.bigbull.marketblocks.feature.trader.entity.ai.FindShopGoal;
-import de.bigbull.marketblocks.feature.trader.entity.ai.LeaveAndDespawnGoal;
-import de.bigbull.marketblocks.feature.trader.entity.ai.MoveToShopGoal;
-import de.bigbull.marketblocks.feature.trader.entity.ai.TradeWithShopGoal;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.DifficultyInstance;
-import net.minecraft.world.level.ServerLevelAccessor;
-import net.minecraft.util.RandomSource;
-import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
-import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
-import net.minecraft.world.entity.ai.util.DefaultRandomPos;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-
-import org.jetbrains.annotations.Nullable;
 
 public class ShopBuyerEntity extends PathfinderMob {
 
@@ -91,78 +96,38 @@ public class ShopBuyerEntity extends PathfinderMob {
         GENERAL
     }
 
+    public record OfferEvaluation(
+            boolean goodDeal,
+            boolean affordable,
+            boolean categoryInterested,
+            double allowedBudget,
+            int budgetCost) {
+        public static final OfferEvaluation INVALID = new OfferEvaluation(false, false, false, 0.0, 0);
+    }
+
     private static final EntityDataAccessor<Integer> DATA_TRADER_RANK = SynchedEntityData
             .defineId(ShopBuyerEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_INTEREST_CATEGORY = SynchedEntityData
             .defineId(ShopBuyerEntity.class, EntityDataSerializers.INT);
 
-    private int budget = 0;
-    private BlockPos targetShop = null;
-    private int despawnDelay;
-    private final Set<BlockPos> visitedShops = new HashSet<>();
-    private long nextShopSearchTime = 0;
-    private long nextDrinkGameTick = 0L;
+    private static final int REVENGE_MEMORY_TICKS = 6000;
 
-    /** How many more shops this trader wants to visit before leaving. */
-    private int shopsToVisit;
+    private static final int IDLE_TIMEOUT_TICKS = 6000;
+    private static final int STUCK_WATCHDOG_TICKS = 40;
+    private static final int FLEE_COOLDOWN_TICKS = 120;
+    private static final int RAGE_WINDUP_TICKS = 15;
+    private static final int RAGE_IDLE_TIMEOUT_TICKS = 100;
+    private static final double RAGE_ESCAPE_DISTANCE_SQ = 24.0D * 24.0D;
+    private static final double REVENGE_DETECTION_RADIUS_SQ = 16.0D * 16.0D;
 
-    /**
-     * Tracks the number of successful purchases for context-dependent interaction.
-     */
-    private int successfulPurchases = 0;
+    private static final int ANNOYANCE_CLICK_THRESHOLD = 5;
+    private static final int ANNOYANCE_CLICK_WINDOW_TICKS = 80;
+    // Client sends interact packets every 4 ticks when holding right-click
+    private static final int ANNOUNCED_EMPTY_MARKER = 0; // wait - keep clean below
+    private static final int HELD_CLICK_INTERVAL_TICKS = 5;
+    private static final int DIALOG_COOLDOWN_TICKS = 30;
+    private static final int ANNOYED_COOLDOWN_TICKS = 160;
 
-    /** Dialog and interaction cooldown tracking (Anti-Spamming) */
-    private final Map<UUID, Long> lastDialogTimes = new HashMap<>();
-
-    /** Click timestamps for Rage Mode Easter Egg trigger */
-    private final Map<UUID, List<Long>> clickTimestamps = new HashMap<>();
-
-    /** Rage state */
-    private boolean isRaging = false;
-
-    /** UUID of the player this trader is angry at (for revenge upon return) */
-    @Nullable
-    private UUID angryTargetUUID = null;
-
-    /** Cooldown timer after actively fleeing a hostile mob (to suppress shopping goals while in danger) */
-    private int fleeCooldownTicks = 0;
-
-    /** Flag set when actively inspecting, trading, or browsing at a shop */
-    private boolean interactingWithShop = false;
-
-    /** Watchdog tick counter when targetShop is assigned but trader is idle */
-    private int targetShopStuckTicks = 0;
-
-    public boolean isInteractingWithShop() {
-        return this.interactingWithShop;
-    }
-
-    public void setInteractingWithShop(boolean interacting) {
-        this.interactingWithShop = interacting;
-    }
-
-    public void onFlee() {
-        this.fleeCooldownTicks = 120; // 6s calm-down cooldown to prevent premature turnaround
-    }
-
-    public boolean isScared() {
-        if (this.isRaging) {
-            return false;
-        }
-        if (this.fleeCooldownTicks > 0 || this.isPanicking()) {
-            return true;
-        }
-        return this.getLastHurtByMob() != null && (this.tickCount - this.getLastHurtByMobTimestamp() < 100);
-    }
-
-    @Override
-    protected void defineSynchedData(SynchedEntityData.Builder builder) {
-        super.defineSynchedData(builder);
-        builder.define(DATA_TRADER_RANK, TraderRank.CITIZEN.ordinal());
-        builder.define(DATA_INTEREST_CATEGORY, InterestCategory.GENERAL.ordinal());
-    }
-
-    /** Messages 1-3: general, 4-6: post-purchase, 7-8: searching, 9-10: browsing */
     private static final int GENERAL_MSG_START = 1;
     private static final int GENERAL_MSG_END = 3;
     private static final int PURCHASE_MSG_START = 4;
@@ -170,17 +135,43 @@ public class ShopBuyerEntity extends PathfinderMob {
     private static final int SEARCHING_MSG_START = 7;
     private static final int SEARCHING_MSG_END = 8;
     private static final int BROWSING_MSG_START = 9;
-    private static final int RAGE_CLICK_THRESHOLD = 3;
-    private static final int RAGE_CLICK_WINDOW_TICKS = 40; // 3 clicks within 2 seconds (40 ticks)
-    private static final double REVENGE_DETECTION_RADIUS = 16.0;
-
     private static final int BROWSING_MSG_END = 10;
+
+    private int budget = 0;
+    private BlockPos targetShop = null;
+    private int despawnDelay;
+    private final Set<BlockPos> visitedShops = new HashSet<>();
+    private long nextShopSearchTime = 0;
+    private long nextDrinkGameTick = 0L;
+    private int shopsToVisit;
+    private int successfulPurchases = 0;
+
+    private final List<ItemStack> purchasedItems = new ArrayList<>();
+    // Admin shop goods count as carried goods for behavior, but must never drop on death
+    private boolean carriesNonDroppableGoods = false;
+
+    private final Map<UUID, Long> lastDialogTimes = new HashMap<>();
+    private final Map<UUID, Long> lastRawInteractionTimes = new HashMap<>();
+    private final Map<UUID, List<Long>> clickTimestamps = new HashMap<>();
+    private long annoyedUntilGameTime = 0L;
+
+    private boolean isRaging = false;
+    private int rageWindupTicks = 0;
+    @Nullable
+    private UUID angryTargetUUID = null;
+    private int angryTargetCooldownTicks = 0;
+    private int rageIdleTicks = 0;
+
+    private int fleeCooldownTicks = 0;
+    private boolean interactingWithShop = false;
+    private int targetShopStuckTicks = 0;
+    private int idleWithoutTargetTicks = 0;
 
     public ShopBuyerEntity(EntityType<? extends PathfinderMob> entityType, Level level) {
         super(entityType, level);
         this.despawnDelay = TraderConfig.DESPAWN_TICKS.get();
-        int maxShops = TraderConfig.MAX_SHOPS_PER_VISIT.get();
-        this.shopsToVisit = maxShops > 1 ? 1 + this.random.nextInt(maxShops) : 1;
+        int maxShops = Math.max(1, TraderConfig.MAX_SHOPS_PER_VISIT.get());
+        this.shopsToVisit = maxShops >= 2 ? 2 + this.random.nextInt(maxShops - 1) : 1;
         if (this.getNavigation() instanceof GroundPathNavigation groundNavigation) {
             groundNavigation.setCanFloat(true);
         }
@@ -191,6 +182,13 @@ public class ShopBuyerEntity extends PathfinderMob {
                 .add(Attributes.MAX_HEALTH, 20.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.30D)
                 .add(Attributes.ATTACK_DAMAGE, 3.0D);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_TRADER_RANK, TraderRank.CITIZEN.ordinal());
+        builder.define(DATA_INTEREST_CATEGORY, InterestCategory.GENERAL.ordinal());
     }
 
     @Override
@@ -205,7 +203,6 @@ public class ShopBuyerEntity extends PathfinderMob {
                 SoundEvents.WANDERING_TRADER_REAPPEARED,
                 false));
 
-        // Melee attack goal when raging (continuous pathing)
         this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.25D, true) {
             @Override
             public boolean canUse() {
@@ -216,9 +213,29 @@ public class ShopBuyerEntity extends PathfinderMob {
             public boolean canContinueToUse() {
                 return ShopBuyerEntity.this.isRaging() && super.canContinueToUse();
             }
+
+            @Override
+            public void tick() {
+                if (ShopBuyerEntity.this.rageWindupTicks > 0) {
+                    ShopBuyerEntity.this.getNavigation().stop();
+                    LivingEntity target = ShopBuyerEntity.this.getTarget();
+                    if (target != null) {
+                        ShopBuyerEntity.this.getLookControl().setLookAt(target, 30.0F, 30.0F);
+                    }
+                    return;
+                }
+                super.tick();
+            }
+
+            @Override
+            protected void checkAndPerformAttack(LivingEntity enemy) {
+                if (ShopBuyerEntity.this.rageWindupTicks > 0) {
+                    return;
+                }
+                super.checkAndPerformAttack(enemy);
+            }
         });
 
-        // Panic goal when not raging (vanilla Wandering Trader / Villager flee speed ~0.36)
         this.goalSelector.addGoal(1, new PanicGoal(this, 1.2D) {
             @Override
             public boolean canUse() {
@@ -231,20 +248,15 @@ public class ShopBuyerEntity extends PathfinderMob {
             }
         });
 
-        // Flee from hostile mobs when not raging (matching vanilla flee distances & ~0.36 speed)
         this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Zombie.class, 14.0F, 1.2D, 1.2D));
-        this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Evoker.class, 16.0F, 1.2D, 1.2D));
-        this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Vindicator.class, 14.0F, 1.2D, 1.2D));
+        this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Raider.class, 16.0F, 1.2D, 1.2D));
         this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Vex.class, 12.0F, 1.2D, 1.2D));
-        this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Pillager.class, 16.0F, 1.2D, 1.2D));
-        this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Illusioner.class, 16.0F, 1.2D, 1.2D));
         this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Zoglin.class, 12.0F, 1.2D, 1.2D));
-        this.goalSelector.addGoal(1, new TraderAvoidGoal<>(Raider.class, 14.0F, 1.2D, 1.2D));
 
         this.goalSelector.addGoal(2, new LeaveAndDespawnGoal(this, 0.65D));
         this.goalSelector.addGoal(3, new TradeWithShopGoal(this, 3.5f));
         this.goalSelector.addGoal(4, new MoveToShopGoal(this, 0.65D, 0.35f));
-        this.goalSelector.addGoal(5, new FindShopGoal(this, 48));
+        this.goalSelector.addGoal(5, new FindShopGoal(this, 64));
         this.goalSelector.addGoal(8, new WaterAvoidingRandomStrollGoal(this, 0.5D));
         this.goalSelector.addGoal(9, new LookAtPlayerGoal(this, Player.class, 6.0F));
         this.goalSelector.addGoal(9, new LookAtPlayerGoal(this, Mob.class, 6.0F));
@@ -262,16 +274,25 @@ public class ShopBuyerEntity extends PathfinderMob {
         output.putString("TraderRank", this.getTraderRank().name());
         output.putString("InterestCategory", this.getInterestCategory().name());
         output.putBoolean("IsRaging", this.isRaging);
+        output.putBoolean("CarriesNonDroppableGoods", this.carriesNonDroppableGoods);
+        output.putInt("RageWindupTicks", this.rageWindupTicks);
         if (this.angryTargetUUID != null) {
             output.store("AngryTargetUUID", UUIDUtil.CODEC, this.angryTargetUUID);
         }
+        output.putInt("AngryTargetCooldownTicks", this.angryTargetCooldownTicks);
         if (this.targetShop != null) {
             output.store("TargetShop", BlockPos.CODEC, this.targetShop);
         }
 
-        // Persist visited shops
         if (!this.visitedShops.isEmpty()) {
             output.store("VisitedShops", BlockPos.CODEC.listOf(), new ArrayList<>(this.visitedShops));
+        }
+
+        if (!this.purchasedItems.isEmpty()) {
+            List<ItemStack> nonEmpty = this.purchasedItems.stream().filter(s -> !s.isEmpty()).toList();
+            if (!nonEmpty.isEmpty()) {
+                output.store("PurchasedItems", ItemStack.CODEC.listOf(), nonEmpty);
+            }
         }
     }
 
@@ -297,16 +318,27 @@ public class ShopBuyerEntity extends PathfinderMob {
         this.nextShopSearchTime = input.getLongOr("NextShopSearchTime", this.nextShopSearchTime);
         this.shopsToVisit = input.getIntOr("ShopsToVisit", this.shopsToVisit);
         this.successfulPurchases = input.getIntOr("SuccessfulPurchases", this.successfulPurchases);
+        this.carriesNonDroppableGoods = input.getBooleanOr("CarriesNonDroppableGoods", false);
         this.isRaging = input.getBooleanOr("IsRaging", false);
-        if (this.isRaging) {
+        if (this.isRaging && this.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
             equipRageWeapon();
         }
-        input.read("AngryTargetUUID", UUIDUtil.CODEC).ifPresent(uuid -> this.angryTargetUUID = uuid);
-        input.read("TargetShop", BlockPos.CODEC).ifPresent(pos -> this.targetShop = pos);
+        this.rageWindupTicks = input.getIntOr("RageWindupTicks", 0);
+        this.angryTargetUUID = input.read("AngryTargetUUID", UUIDUtil.CODEC).orElse(null);
+        this.angryTargetCooldownTicks = input.getIntOr("AngryTargetCooldownTicks", 0);
+        this.targetShop = input.read("TargetShop", BlockPos.CODEC).orElse(null);
 
-        // Load visited shops
         this.visitedShops.clear();
         input.read("VisitedShops", BlockPos.CODEC.listOf()).ifPresent(this.visitedShops::addAll);
+
+        this.purchasedItems.clear();
+        input.read("PurchasedItems", ItemStack.CODEC.listOf()).ifPresent(items -> {
+            for (ItemStack stack : items) {
+                if (!stack.isEmpty()) {
+                    this.purchasedItems.add(stack);
+                }
+            }
+        });
     }
 
     @Override
@@ -315,81 +347,274 @@ public class ShopBuyerEntity extends PathfinderMob {
     }
 
     @Override
-    public void remove(RemovalReason reason) {
-        super.remove(reason);
-        if (this.level() instanceof ServerLevel serverLevel) {
-            ShopBuyerSpawner.onTraderRemoved(serverLevel, this);
+    protected int getBaseExperienceReward(ServerLevel level) {
+        int baseExp = switch (this.getTraderRank()) {
+            case CITIZEN -> 5;
+            case WEALTHY -> 10;
+            case NOBLE -> 20;
+        };
+        return this.isRaging ? baseExp * 2 : baseExp;
+    }
+
+    @Override
+    public boolean hurtServer(ServerLevel level, DamageSource damageSource, float amount) {
+        boolean result = super.hurtServer(level, damageSource, amount);
+        if (result && this.isAlive()
+                && TraderConfig.RAGE_MODE_ENABLED.get() && !this.isRaging
+                && hasPurchasedGoods() && this.getHealth() <= (this.getMaxHealth() * 0.5F)) {
+            LivingEntity attacker = null;
+            if (damageSource.getEntity() instanceof LivingEntity living) {
+                attacker = living;
+            } else if (damageSource.getDirectEntity() instanceof LivingEntity direct) {
+                attacker = direct;
+            }
+            if (attacker != null && attacker != this && attacker.isAlive()
+                    && !(attacker instanceof Player p && (p.isCreative() || p.isSpectator()))) {
+                triggerRageMode(attacker);
+            }
         }
+        return result;
     }
 
     @Override
     public void die(DamageSource damageSource) {
-        // Ensure weapon is never dropped upon death
+        // Ensure equipped rage weapon or celebrated item never drops
         this.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         super.die(damageSource);
     }
 
-    private boolean addedToSpawner = false;
+    @Override
+    protected void dropCustomDeathLoot(ServerLevel level, DamageSource damageSource, boolean hitByPlayer) {
+        super.dropCustomDeathLoot(level, damageSource, hitByPlayer);
+
+        int dropChance = TraderConfig.PURCHASED_GOODS_DROP_CHANCE_PERCENT.get();
+        int maxPercent = TraderConfig.PURCHASED_GOODS_MAX_DROP_QUANTITY_PERCENT.get();
+        if (this.isRaging && dropChance > 0) {
+            dropChance = Math.max(dropChance, 15);
+            maxPercent = Math.max(maxPercent, 35);
+        }
+
+        if (dropChance > 0) {
+            for (ItemStack purchased : this.purchasedItems) {
+                if (!purchased.isEmpty() && this.random.nextInt(100) < dropChance) {
+                    int dropCount = Math.max(1, (int) Math.ceil(purchased.getCount() * (maxPercent / 100.0)));
+                    dropCount = Math.min(dropCount, purchased.getCount());
+                    this.spawnAtLocation(level, purchased.copyWithCount(dropCount));
+                }
+            }
+        }
+        this.purchasedItems.clear();
+
+        if (TraderConfig.DROP_RANK_LOOT.get()) {
+            dropRankLoot(level);
+        }
+
+        if (this.isRaging && this.random.nextInt(100) < 20) {
+            Holder<Potion> combatPotion = this.random.nextBoolean() ? Potions.HEALING : Potions.STRENGTH;
+            this.spawnAtLocation(level, PotionContents.createItemStack(Items.POTION, combatPotion));
+        }
+    }
+
+    private void dropRankLoot(ServerLevel level) {
+        switch (this.getTraderRank()) {
+            case CITIZEN -> {
+                if (this.random.nextInt(100) < 60) {
+                    this.spawnAtLocation(level, new ItemStack(Items.EMERALD, 1));
+                }
+                if (this.random.nextInt(100) < 50) {
+                    Item food = this.random.nextBoolean() ? Items.BREAD : Items.APPLE;
+                    this.spawnAtLocation(level, new ItemStack(food, 1 + this.random.nextInt(2)));
+                }
+                if (this.random.nextInt(100) < 50) {
+                    this.spawnAtLocation(level, new ItemStack(Items.IRON_NUGGET, 2 + this.random.nextInt(3)));
+                }
+            }
+            case WEALTHY -> {
+                if (this.random.nextInt(100) < 65) {
+                    this.spawnAtLocation(level, new ItemStack(Items.EMERALD, 1 + this.random.nextInt(4)));
+                }
+                if (this.random.nextInt(100) < 60) {
+                    if (this.random.nextInt(100) < 40) {
+                        this.spawnAtLocation(level, new ItemStack(Items.GOLD_INGOT, 1));
+                    } else {
+                        this.spawnAtLocation(level, new ItemStack(Items.GOLD_NUGGET, 2 + this.random.nextInt(4)));
+                    }
+                }
+                if (this.random.nextInt(100) < 35) {
+                    dropUtilityPotion(level);
+                }
+                if (this.random.nextInt(100) < 45) {
+                    this.spawnAtLocation(level, new ItemStack(Items.BAKED_POTATO, 1 + this.random.nextInt(2)));
+                }
+            }
+            case NOBLE -> {
+                if (this.random.nextInt(100) < 75) {
+                    this.spawnAtLocation(level, new ItemStack(Items.EMERALD, 2 + this.random.nextInt(7)));
+                }
+                if (this.random.nextInt(100) < 60) {
+                    this.spawnAtLocation(level, new ItemStack(Items.GOLD_INGOT, 1 + this.random.nextInt(3)));
+                }
+                if (this.random.nextInt(100) < 35) {
+                    dropUtilityPotion(level);
+                }
+                if (this.random.nextInt(100) < 20) {
+                    this.spawnAtLocation(level, new ItemStack(Items.DIAMOND, 1));
+                }
+                if (this.random.nextInt(100) < 25) {
+                    this.spawnAtLocation(level, new ItemStack(Items.ENDER_PEARL, 1));
+                }
+            }
+        }
+    }
+
+    private void dropUtilityPotion(ServerLevel level) {
+        int roll = this.random.nextInt(3);
+        Holder<Potion> potion = roll == 0 ? Potions.SWIFTNESS : (roll == 1 ? Potions.HEALING : Potions.INVISIBILITY);
+        this.spawnAtLocation(level, PotionContents.createItemStack(Items.POTION, potion));
+    }
 
     @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide()) {
-            if (!this.addedToSpawner && this.level() instanceof ServerLevel serverLevel) {
-                this.addedToSpawner = true;
-                ShopBuyerSpawner.onTraderAdded(serverLevel, this);
-            }
-            if (this.despawnDelay > 0) {
-                this.despawnDelay--;
-                if (this.despawnDelay <= 0) {
-                    this.budget = 0; // Force despawn via LeaveAndDespawnGoal
-                }
-            }
-            if (this.fleeCooldownTicks > 0) {
-                this.fleeCooldownTicks--;
-            }
+        if (this.level().isClientSide()) {
+            return;
+        }
 
-            // Handle Rage and Revenge logic
-            if (TraderConfig.RAGE_MODE_ENABLED.get()) {
-                if (this.isRaging) {
-                    LivingEntity currentTarget = this.getTarget();
-                    if (currentTarget == null || !currentTarget.isAlive()
-                            || (currentTarget instanceof Player p && (p.isDeadOrDying() || p.isRemoved()))) {
-                        if (currentTarget instanceof Player p) {
-                            this.angryTargetUUID = p.getUUID();
-                        }
-                        calmDown();
-                    }
-                } else if (this.angryTargetUUID != null) {
-                    double radius = REVENGE_DETECTION_RADIUS;
-                    Player player = this.level().getPlayerByUUID(this.angryTargetUUID);
-                    if (player != null && player.isAlive() && !player.isSpectator() && !player.isCreative()
-                            && this.distanceToSqr(player) < (radius * radius)) {
-                        triggerRevenge(player);
-                    }
-                }
-            }
-
-            // Anti-deadlock watchdog: if targetShop is set but trader is neither moving nor trading for > 40 ticks
-            if (this.targetShop != null) {
-                if (!this.interactingWithShop && this.getNavigation().isDone()) {
-                    this.targetShopStuckTicks++;
-                    if (this.targetShopStuckTicks >= 40) { // 2 seconds idle at/near shop without interaction
-                        this.addVisitedShop(this.targetShop);
-                        this.setTargetShop(null);
-                        this.targetShopStuckTicks = 0;
-                        Vec3 escapePos = DefaultRandomPos.getPos(this, 10, 4);
-                        if (escapePos != null) {
-                            this.getNavigation().moveTo(escapePos.x, escapePos.y, escapePos.z, 0.55D);
-                        }
-                    }
-                } else {
-                    this.targetShopStuckTicks = 0;
-                }
-            } else {
-                this.targetShopStuckTicks = 0;
+        if (this.despawnDelay > 0) {
+            this.despawnDelay--;
+            if (this.despawnDelay <= 0) {
+                this.shopsToVisit = 0;
             }
         }
+
+        if (this.shopsToVisit > 0 && !this.isRaging) {
+            boolean paused = this.isInvisible() || this.isScared();
+            if (paused) {
+                this.idleWithoutTargetTicks = 0;
+            } else {
+                if (this.targetShop == null) {
+                    this.idleWithoutTargetTicks++;
+                } else {
+                    this.idleWithoutTargetTicks = 0;
+                }
+                if (this.idleWithoutTargetTicks >= IDLE_TIMEOUT_TICKS
+                        || (this.visitedShops.isEmpty() && this.tickCount >= IDLE_TIMEOUT_TICKS)) {
+                    this.shopsToVisit = 0;
+                }
+            }
+        }
+
+        if (this.fleeCooldownTicks > 0) {
+            this.fleeCooldownTicks--;
+        }
+        if (this.rageWindupTicks > 0) {
+            this.rageWindupTicks--;
+        }
+
+        tickRageAndRevenge();
+        tickStuckWatchdog();
+    }
+
+    private void tickRageAndRevenge() {
+        if (!TraderConfig.RAGE_MODE_ENABLED.get()) {
+            if (this.isRaging) {
+                calmDown(true);
+            }
+            return;
+        }
+
+        if (this.isRaging) {
+            if (this.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) {
+                equipRageWeapon();
+            }
+
+            LivingEntity currentTarget = this.getTarget();
+            if (currentTarget == null || !currentTarget.isAlive()
+                    || currentTarget.isDeadOrDying() || currentTarget.isRemoved()) {
+                if (this.angryTargetUUID != null) {
+                    Player player = this.level().getPlayerByUUID(this.angryTargetUUID);
+                    if (player != null) {
+                        if (player.isAlive() && !player.isCreative() && !player.isSpectator()
+                                && this.distanceToSqr(player) <= RAGE_ESCAPE_DISTANCE_SQ) {
+                            this.setTarget(player);
+                            this.rageIdleTicks = 0;
+                        } else {
+                            calmDown(player.isCreative() || player.isSpectator());
+                        }
+                        return;
+                    }
+                }
+
+                LivingEntity nextThreat = findNearbyThreat();
+                if (nextThreat != null) {
+                    this.setTarget(nextThreat);
+                    this.angryTargetUUID = nextThreat.getUUID();
+                    this.rageIdleTicks = 0;
+                } else if (++this.rageIdleTicks >= RAGE_IDLE_TIMEOUT_TICKS) {
+                    this.rageIdleTicks = 0;
+                    calmDown(true);
+                }
+            } else if (currentTarget instanceof Player player
+                    && (player.isCreative() || player.isSpectator()
+                            || this.distanceToSqr(player) > RAGE_ESCAPE_DISTANCE_SQ)) {
+                calmDown(player.isCreative() || player.isSpectator());
+            } else if (this.distanceToSqr(currentTarget) > RAGE_ESCAPE_DISTANCE_SQ) {
+                calmDown(true);
+            } else {
+                this.rageIdleTicks = 0;
+            }
+        } else {
+            if (this.angryTargetCooldownTicks > 0 && --this.angryTargetCooldownTicks <= 0) {
+                this.angryTargetUUID = null;
+            }
+
+            if (this.angryTargetUUID != null) {
+                Player player = this.level().getPlayerByUUID(this.angryTargetUUID);
+                if (player != null && player.isAlive() && !player.isSpectator() && !player.isCreative()
+                        && this.distanceToSqr(player) < REVENGE_DETECTION_RADIUS_SQ) {
+                    triggerRevenge(player);
+                }
+            }
+        }
+    }
+
+    private void tickStuckWatchdog() {
+        // Watchdog breaks navigation deadlocks if targetShop is set but trader stays idle
+        if (this.targetShop == null || this.isScared() || this.isInvisible() || this.isRaging) {
+            this.targetShopStuckTicks = 0;
+            return;
+        }
+        if (!this.interactingWithShop && this.getNavigation().isDone()) {
+            if (++this.targetShopStuckTicks >= STUCK_WATCHDOG_TICKS) {
+                this.addVisitedShop(this.targetShop);
+                this.setTargetShop(null);
+                this.targetShopStuckTicks = 0;
+                Vec3 escapePos = DefaultRandomPos.getPos(this, 10, 4);
+                if (escapePos != null) {
+                    this.getNavigation().moveTo(escapePos.x, escapePos.y, escapePos.z, 0.55D);
+                }
+            }
+        } else {
+            this.targetShopStuckTicks = 0;
+        }
+    }
+
+    public void setInteractingWithShop(boolean interacting) {
+        this.interactingWithShop = interacting;
+    }
+
+    public void onFlee() {
+        this.fleeCooldownTicks = FLEE_COOLDOWN_TICKS;
+    }
+
+    public boolean isScared() {
+        if (this.isRaging) {
+            return false;
+        }
+        if (this.fleeCooldownTicks > 0 || this.isPanicking()) {
+            return true;
+        }
+        return this.getLastHurtByMob() != null && (this.tickCount - this.getLastHurtByMobTimestamp() < 100);
     }
 
     @Override
@@ -407,8 +632,6 @@ public class ShopBuyerEntity extends PathfinderMob {
 
     @Override
     public int getAmbientSoundInterval() {
-        // ~45-60 seconds (900 ticks) instead of rapid spam to keep wandering audio
-        // subtle and non-intrusive
         return 900;
     }
 
@@ -422,8 +645,6 @@ public class ShopBuyerEntity extends PathfinderMob {
         return SoundEvents.WANDERING_TRADER_DEATH;
     }
 
-    // --- Budget ---
-
     public int getBudget() {
         return budget;
     }
@@ -433,10 +654,11 @@ public class ShopBuyerEntity extends PathfinderMob {
     }
 
     public void reduceBudget(int amount) {
+        if (amount <= 0) {
+            return;
+        }
         this.budget = Math.max(0, this.budget - amount);
     }
-
-    // --- Target Shop ---
 
     public BlockPos getTargetShop() {
         return targetShop;
@@ -446,69 +668,70 @@ public class ShopBuyerEntity extends PathfinderMob {
         this.targetShop = targetShop;
     }
 
-    // --- Visited Shops ---
-
-    /**
-     * Marks a shop position as visited so the trader won't revisit it during this
-     * lifecycle.
-     */
     public void addVisitedShop(BlockPos pos) {
         this.visitedShops.add(pos);
     }
 
-    /**
-     * Checks whether a shop was already visited by this trader.
-     */
     public boolean hasVisited(BlockPos pos) {
         return this.visitedShops.contains(pos);
     }
 
-    /**
-     * Returns the number of shops this trader has visited.
-     */
     public int getVisitedShopCount() {
         return this.visitedShops.size();
     }
 
-    // --- Shopping Tour ---
-
-    /**
-     * Returns how many more shops this trader wants to visit.
-     */
     public int getShopsToVisit() {
         return shopsToVisit;
     }
 
-    /**
-     * Decrements the shops-to-visit counter after a successful trade.
-     * When it reaches 0, triggers the despawn by setting budget to 0.
-     */
+    public int getDespawnDelay() {
+        return this.despawnDelay;
+    }
+
     public void onShopVisitComplete() {
         this.shopsToVisit--;
-        if (this.shopsToVisit <= 0) {
-            this.budget = 0; // Trigger LeaveAndDespawnGoal
-        }
     }
 
-    /**
-     * Called when all available shops in the district have been visited and no more unvisited shops remain.
-     * Completes the visit and triggers LeaveAndDespawnGoal.
-     */
     public void onShoppingTourExhausted() {
-        this.budget = 0; // Trigger LeaveAndDespawnGoal
-    }
-
-    // --- Purchases ---
-
-    public int getSuccessfulPurchases() {
-        return successfulPurchases;
+        this.shopsToVisit = 0;
     }
 
     public void incrementSuccessfulPurchases() {
         this.successfulPurchases++;
     }
 
-    // --- Search Delay ---
+    public void addPurchasedItem(ItemStack toAdd) {
+        if (toAdd.isEmpty()) {
+            return;
+        }
+        ItemStack remaining = toAdd.copy();
+        for (ItemStack existing : this.purchasedItems) {
+            if (ItemStack.isSameItemSameComponents(existing, remaining)) {
+                int space = existing.getMaxStackSize() - existing.getCount();
+                if (space > 0) {
+                    int addAmount = Math.min(space, remaining.getCount());
+                    existing.grow(addAmount);
+                    remaining.shrink(addAmount);
+                    if (remaining.isEmpty()) {
+                        return;
+                    }
+                }
+            }
+        }
+        while (!remaining.isEmpty()) {
+            int countToAdd = Math.min(remaining.getMaxStackSize(), remaining.getCount());
+            this.purchasedItems.add(remaining.copyWithCount(countToAdd));
+            remaining.shrink(countToAdd);
+        }
+    }
+
+    public void markCarryingNonDroppableGoods() {
+        this.carriesNonDroppableGoods = true;
+    }
+
+    public boolean hasPurchasedGoods() {
+        return this.carriesNonDroppableGoods || !this.purchasedItems.isEmpty();
+    }
 
     public void delayNextShopSearch(long currentTime, int delayTicks) {
         this.nextShopSearchTime = currentTime + delayTicks;
@@ -518,67 +741,97 @@ public class ShopBuyerEntity extends PathfinderMob {
         return currentTime >= this.nextShopSearchTime;
     }
 
-    // --- Player Interaction & Rage Mode ---
-
     @Override
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND) {
+            return InteractionResult.PASS;
+        }
+
         if (!this.level().isClientSide()) {
             long gameTime = this.level().getGameTime();
             UUID playerUuid = player.getUUID();
 
-            // If already raging against this player, ignore peaceful interaction
             if (this.isRaging) {
-                return this.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+                return InteractionResult.SUCCESS_SERVER;
             }
 
-            // Track clicks for Rage Mode Easter Egg trigger
-            if (TraderConfig.RAGE_MODE_ENABLED.get()) {
-                List<Long> clicks = clickTimestamps.computeIfAbsent(playerUuid, k -> new ArrayList<>());
-                clicks.add(gameTime);
-                int windowTicks = RAGE_CLICK_WINDOW_TICKS;
-                clicks.removeIf(t -> (gameTime - t) > windowTicks);
+            // Filter continuous held right-clicks from deliberate rapid clicks
+            if (lastRawInteractionTimes.size() > 64) {
+                lastRawInteractionTimes.entrySet().removeIf(e -> (gameTime - e.getValue()) > 1200L);
+            }
+            Long lastRaw = lastRawInteractionTimes.put(playerUuid, gameTime);
+            if (lastRaw != null && (gameTime - lastRaw) <= HELD_CLICK_INTERVAL_TICKS) {
+                return InteractionResult.SUCCESS_SERVER;
+            }
 
-                int threshold = RAGE_CLICK_THRESHOLD;
-                if (clicks.size() >= threshold) {
-                    clicks.clear();
-                    triggerRageMode(player);
-                    return this.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+            if (gameTime < this.annoyedUntilGameTime) {
+                this.playSound(SoundEvents.WANDERING_TRADER_NO, this.getSoundVolume(), this.getVoicePitch());
+                this.getLookControl().setLookAt(player, 30.0F, 30.0F);
+                return InteractionResult.SUCCESS_SERVER;
+            }
+
+            if (clickTimestamps.size() > 64) {
+                clickTimestamps.entrySet().removeIf(e -> e.getValue().isEmpty()
+                        || (gameTime - e.getValue().get(e.getValue().size() - 1)) > ANNOYANCE_CLICK_WINDOW_TICKS);
+            }
+            List<Long> clicks = clickTimestamps.computeIfAbsent(playerUuid, k -> new ArrayList<>());
+            clicks.add(gameTime);
+            clicks.removeIf(t -> (gameTime - t) > ANNOYANCE_CLICK_WINDOW_TICKS);
+
+            if (clicks.size() >= ANNOYANCE_CLICK_THRESHOLD) {
+                clicks.clear();
+                this.annoyedUntilGameTime = gameTime + ANNOYED_COOLDOWN_TICKS;
+                this.playSound(SoundEvents.WANDERING_TRADER_NO, 1.0F, 0.9F);
+                if (this.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getEyeY(), this.getZ(),
+                            6, 0.2, 0.2, 0.2, 0.02);
                 }
+
+                if (hasPurchasedGoods()) {
+                    this.shopsToVisit = 0;
+                    this.setTargetShop(null);
+                    player.sendSystemMessage(Component.translatable(
+                            "message.marketblocks.shop_buyer.annoyed.leave", this.getName()));
+                } else {
+                    this.setTargetShop(null);
+                    this.delayNextShopSearch(gameTime, 200);
+                    player.sendSystemMessage(Component.translatable(
+                            "message.marketblocks.shop_buyer.annoyed.pause", this.getName()));
+                }
+                return InteractionResult.SUCCESS_SERVER;
             }
 
-            // Dialog cooldown (anti-spam): 30 ticks (1.5s) per player
+            if (lastDialogTimes.size() > 64) {
+                lastDialogTimes.entrySet().removeIf(e -> (gameTime - e.getValue()) > 1200L);
+            }
             Long lastTime = lastDialogTimes.get(playerUuid);
-            if (lastTime != null && (gameTime - lastTime) < 30) {
-                return this.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
+            if (lastTime != null && (gameTime - lastTime) < DIALOG_COOLDOWN_TICKS) {
+                this.getLookControl().setLookAt(player, 30.0F, 30.0F);
+                return InteractionResult.SUCCESS_SERVER;
             }
             lastDialogTimes.put(playerUuid, gameTime);
 
-            // Show rank and interest category so the player knows what this NPC is looking
-            // for
             Component rankInfo = Component.translatable(
                     "message.marketblocks.shop_buyer.info",
                     Component.translatable(
-                            "entity.marketblocks.shop_buyer.rank." + getTraderRank().name().toLowerCase()),
+                            "entity.marketblocks.shop_buyer.rank." + getTraderRank().name().toLowerCase(Locale.ROOT)),
                     Component.translatable(
-                            "entity.marketblocks.shop_buyer.category." + getInterestCategory().name().toLowerCase()))
+                            "entity.marketblocks.shop_buyer.category." + getInterestCategory().name().toLowerCase(Locale.ROOT)))
                     .withStyle(ChatFormatting.GRAY);
             player.sendSystemMessage(rankInfo);
 
-            int messageIndex = selectInteractMessage();
-            player.sendSystemMessage(Component
-                    .translatable("message.marketblocks.shop_buyer.interact." + messageIndex));
+            player.sendSystemMessage(Component.translatable(
+                    "message.marketblocks.shop_buyer.interact." + selectInteractMessage()));
             this.getLookControl().setLookAt(player, 30.0F, 30.0F);
-            this.playSound(SoundEvents.WANDERING_TRADER_NO, this.getSoundVolume(), this.getVoicePitch());
+            this.playSound(SoundEvents.WANDERING_TRADER_YES, this.getSoundVolume(), this.getVoicePitch());
         }
         return this.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.SUCCESS_SERVER;
     }
 
     @Override
     public boolean isWithinMeleeAttackRange(LivingEntity target) {
-        // Provide extended melee attack reach (~2.4 blocks) for sword combat
-        double reach = this.getBbWidth() * 2.0F + 1.2F;
-        double reachSqr = reach * reach + target.getBbWidth();
-        return this.distanceToSqr(target.getX(), target.getY(), target.getZ()) <= reachSqr;
+        double reach = this.getBbWidth() * 2.0F + 1.2F + target.getBbWidth() * 0.5D;
+        return this.distanceToSqr(target.getX(), target.getY(), target.getZ()) <= reach * reach;
     }
 
     @Override
@@ -595,51 +848,99 @@ public class ShopBuyerEntity extends PathfinderMob {
         return isRaging;
     }
 
-    public void setRaging(boolean raging) {
-        this.isRaging = raging;
+    private void triggerRageMode(@Nullable LivingEntity target) {
+        enterRageState(target);
+        if (target instanceof Player playerTarget) {
+            int msgIndex = 1 + this.random.nextInt(3);
+            playerTarget.sendSystemMessage(Component.translatable(
+                    "message.marketblocks.shop_buyer.rage." + msgIndex, this.getName()));
+        }
     }
 
-    public void triggerRageMode(Player target) {
+    private void triggerRevenge(Player player) {
+        enterRageState(player);
+        player.sendSystemMessage(Component.translatable(
+                "message.marketblocks.shop_buyer.revenge", this.getName()));
+    }
+
+    private void enterRageState(@Nullable LivingEntity target) {
         this.isRaging = true;
         this.targetShop = null;
-        this.angryTargetUUID = target.getUUID();
-        this.setTarget(target);
-
-        this.playSound(SoundEvents.VINDICATOR_CELEBRATE, 1.0F, 1.0F);
+        this.interactingWithShop = false;
+        this.rageIdleTicks = 0;
+        this.rageWindupTicks = RAGE_WINDUP_TICKS;
+        this.angryTargetCooldownTicks = 0;
+        this.getNavigation().stop();
+        this.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT);
+        this.playSound(SoundEvents.VINDICATOR_CELEBRATE, 1.0F, 1.1F);
+        this.playSound(SoundEvents.ARMOR_EQUIP_IRON.value(), 1.0F, 1.0F);
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.ANGRY_VILLAGER, this.getX(), this.getEyeY() + 0.3, this.getZ(),
+                    5, 0.25, 0.25, 0.25, 0.0);
+            sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY() + 1.0, this.getZ(),
+                    8, 0.3, 0.5, 0.3, 0.02);
+        }
         equipRageWeapon();
 
-        int msgIndex = 1 + this.random.nextInt(3);
-        String nameStr = this.hasCustomName() ? this.getCustomName().getString()
-                : Component.translatable("entity.marketblocks.shop_buyer").getString();
-        target.sendSystemMessage(Component.translatable("message.marketblocks.shop_buyer.rage." + msgIndex, nameStr));
+        if (target != null) {
+            this.angryTargetUUID = target.getUUID();
+            this.setTarget(target);
+            this.getLookControl().setLookAt(target, 100.0F, 100.0F);
+        } else {
+            this.angryTargetUUID = null;
+            this.setTarget(null);
+        }
     }
 
-    public void triggerRevenge(Player player) {
-        this.isRaging = true;
-        this.targetShop = null;
-        this.setTarget(player);
-        this.playSound(SoundEvents.VINDICATOR_CELEBRATE, 1.0F, 1.0F);
-        equipRageWeapon();
+    @Nullable
+    private LivingEntity findNearbyThreat() {
+        if (this.level().isClientSide()) {
+            return null;
+        }
+        List<LivingEntity> nearby = this.level().getEntitiesOfClass(
+                LivingEntity.class,
+                this.getBoundingBox().inflate(16.0D),
+                e -> e != this && e.isAlive() && !e.isDeadOrDying() && !e.isRemoved() && !e.isAlliedTo(this));
 
-        String nameStr = this.hasCustomName() ? this.getCustomName().getString()
-                : Component.translatable("entity.marketblocks.shop_buyer").getString();
-        player.sendSystemMessage(Component.translatable("message.marketblocks.shop_buyer.revenge", nameStr));
+        for (LivingEntity e : nearby) {
+            if (e instanceof Mob mob && mob.getTarget() == this) {
+                return e;
+            }
+        }
+        for (LivingEntity e : nearby) {
+            if (e instanceof Enemy) {
+                return e;
+            }
+        }
+        return null;
     }
 
-    public void calmDown() {
+    private void calmDown(boolean clearGrudge) {
         this.isRaging = false;
         this.setTarget(null);
+        this.rageWindupTicks = 0;
+        this.rageIdleTicks = 0;
         this.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        if (clearGrudge) {
+            this.angryTargetUUID = null;
+            this.angryTargetCooldownTicks = 0;
+        } else if (this.angryTargetUUID != null) {
+            this.angryTargetCooldownTicks = REVENGE_MEMORY_TICKS;
+        }
+        this.playSound(SoundEvents.WANDERING_TRADER_DISAPPEARED, 1.0F, 1.0F);
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY() + 1.0, this.getZ(),
+                    10, 0.3, 0.4, 0.3, 0.02);
+        }
+        this.delayNextShopSearch(this.level().getGameTime(), 40);
     }
 
     private void equipRageWeapon() {
-        ItemStack weapon;
-        switch (this.getTraderRank()) {
-            case NOBLE -> weapon = new ItemStack(Items.NETHERITE_SWORD);
-            case WEALTHY -> weapon = new ItemStack(Items.DIAMOND_SWORD);
-            case CITIZEN -> weapon = new ItemStack(Items.IRON_SWORD);
-            default -> weapon = new ItemStack(Items.IRON_SWORD);
-        }
+        ItemStack weapon = switch (this.getTraderRank()) {
+            case NOBLE -> new ItemStack(Items.NETHERITE_SWORD);
+            case WEALTHY -> new ItemStack(Items.DIAMOND_SWORD);
+            case CITIZEN -> new ItemStack(Items.IRON_SWORD);
+        };
 
         int enchantChance = switch (this.getTraderRank()) {
             case NOBLE -> 90;
@@ -647,53 +948,47 @@ public class ShopBuyerEntity extends PathfinderMob {
             case CITIZEN -> 30;
         };
 
-        if (this.random.nextInt(100) < enchantChance) {
-            var registry = this.level().registryAccess().lookup(Registries.ENCHANTMENT);
-            if (registry.isPresent()) {
-                var sharpnessHolder = registry.get().get(Enchantments.SHARPNESS);
-                if (sharpnessHolder.isPresent()) {
-                    int level;
-                    if (this.random.nextInt(100) == 0) {
-                        level = 10; // Super rare Sharpness X
-                    } else {
-                        int maxLvl = switch (this.getTraderRank()) {
-                            case NOBLE -> 5;
-                            case WEALTHY -> 4;
-                            case CITIZEN -> 3;
-                        };
-                        level = 1 + this.random.nextInt(maxLvl);
+        try {
+            if (this.random.nextInt(100) < enchantChance) {
+                var registry = this.level().registryAccess().lookup(Registries.ENCHANTMENT);
+                if (registry.isPresent()) {
+                    var sharpnessHolder = registry.get().get(Enchantments.SHARPNESS);
+                    if (sharpnessHolder.isPresent()) {
+                        int level;
+                        if (this.random.nextInt(100) == 0) {
+                            level = 10;
+                        } else {
+                            int maxLvl = switch (this.getTraderRank()) {
+                                case NOBLE -> 5;
+                                case WEALTHY -> 4;
+                                case CITIZEN -> 3;
+                            };
+                            level = 1 + this.random.nextInt(maxLvl);
+                        }
+                        weapon.enchant(sharpnessHolder.get(), level);
                     }
-                    weapon.enchant(sharpnessHolder.get(), level);
                 }
             }
+        } catch (Exception ignored) {
+            // Non-fatal: keep unenchanted weapon
         }
 
         this.setItemSlot(EquipmentSlot.MAINHAND, weapon);
         this.setDropChance(EquipmentSlot.MAINHAND, 0.0F);
     }
 
-    /**
-     * Selects a context-dependent interaction message index.
-     * Messages 1-3: general, 4-6: post-purchase, 7-8: searching, 9-10: browsing
-     */
     private int selectInteractMessage() {
         if (successfulPurchases > 0 && this.getRandom().nextInt(100) < 60) {
-            // 60% chance for a post-purchase message when the trader has bought something
             return PURCHASE_MSG_START + this.getRandom().nextInt(PURCHASE_MSG_END - PURCHASE_MSG_START + 1);
         }
         if (targetShop != null && this.getRandom().nextInt(100) < 70) {
-            // 70% chance for a searching message when the trader is heading to a shop
             return SEARCHING_MSG_START + this.getRandom().nextInt(SEARCHING_MSG_END - SEARCHING_MSG_START + 1);
         }
         if (successfulPurchases == 0 && this.getRandom().nextInt(100) < 30) {
-            // 30% chance for a browsing message when the trader hasn't bought anything yet
             return BROWSING_MSG_START + this.getRandom().nextInt(BROWSING_MSG_END - BROWSING_MSG_START + 1);
         }
-        // Default: general message
         return GENERAL_MSG_START + this.getRandom().nextInt(GENERAL_MSG_END - GENERAL_MSG_START + 1);
     }
-
-    // --- Ranks & Categories ---
 
     public TraderRank getTraderRank() {
         int ordinal = this.entityData.get(DATA_TRADER_RANK);
@@ -715,45 +1010,104 @@ public class ShopBuyerEntity extends PathfinderMob {
         this.entityData.set(DATA_INTEREST_CATEGORY, category.ordinal());
     }
 
-    public boolean isInterestedIn(ShopCategory category) {
-        if (category == ShopCategory.NONE) {
-            return false;
+    private boolean isInterestedIn(ShopCategory category) {
+        if (category == null || category == ShopCategory.GENERAL) {
+            return this.getInterestCategory() == InterestCategory.GENERAL;
         }
-        switch (this.getInterestCategory()) {
-            case FARMER:
-                return category == ShopCategory.FOOD_POTIONS || category == ShopCategory.BLOCKS
-                        || category == ShopCategory.MISC;
-            case ALCHEMIST:
-                return category == ShopCategory.FOOD_POTIONS || category == ShopCategory.VALUABLES;
-            case BLACKSMITH:
-                return category == ShopCategory.WEAPONS_ARMOR || category == ShopCategory.TOOLS
-                        || category == ShopCategory.BLOCKS;
-            case VALUABLES:
-                return category == ShopCategory.VALUABLES;
-            case GENERAL:
-            default:
-                return true;
-        }
+        return switch (this.getInterestCategory()) {
+            case FARMER -> category == ShopCategory.FOOD_POTIONS
+                    || category == ShopCategory.BLOCKS
+                    || category == ShopCategory.MISC;
+            case ALCHEMIST -> category == ShopCategory.FOOD_POTIONS
+                    || category == ShopCategory.VALUABLES;
+            case BLACKSMITH -> category == ShopCategory.WEAPONS_ARMOR
+                    || category == ShopCategory.TOOLS
+                    || category == ShopCategory.BLOCKS;
+            case VALUABLES -> category == ShopCategory.VALUABLES;
+            case GENERAL -> true;
+        };
     }
 
-    /**
-     * Determines whether this trader's social rank is interested in an item based
-     * on its category and value.
-     * NOBLE: Only buys valuable items or equipment/potions (ignores cheap junk
-     * under 5 coins).
-     * CITIZEN: Focuses on everyday basics (food, blocks, misc, tools) with lower
-     * budgets.
-     */
-    public boolean isRankInterested(ShopCategory category, double totalResultValue) {
+    private double getBudgetFactor(ShopCategory category) {
+        if (isInterestedIn(category)) {
+            return 1.0;
+        }
+        if (category == null || category == ShopCategory.GENERAL) {
+            return 0.50;
+        }
+        return 0.20;
+    }
+
+    private boolean isRankInterested(ShopCategory category, double totalResultValue) {
         if (this.getTraderRank() == TraderRank.NOBLE) {
-            // Nobles have high standards: ignore cheap junk items
             if (totalResultValue < 5.0) {
                 return false;
             }
-            return category == ShopCategory.VALUABLES || category == ShopCategory.WEAPONS_ARMOR
+            return category == null || category == ShopCategory.GENERAL
+                    || category == ShopCategory.VALUABLES || category == ShopCategory.WEAPONS_ARMOR
                     || category == ShopCategory.FOOD_POTIONS || category == ShopCategory.MISC;
         }
         return true;
+    }
+
+    private double getPriceTolerance() {
+        return switch (this.getTraderRank()) {
+            case CITIZEN -> 0.85;
+            case WEALTHY -> 0.95;
+            case NOBLE -> 1.0;
+        };
+    }
+
+    public OfferEvaluation evaluateOffer(ServerLevel level, ShopCategory category,
+            ItemStack result, ItemStack payment1, ItemStack payment2) {
+        if (result.isEmpty() || (payment1.isEmpty() && payment2.isEmpty())) {
+            return OfferEvaluation.INVALID;
+        }
+
+        TraderEconomyManager eco = TraderEconomyManager.get();
+        var recipes = level.recipeAccess();
+
+        Double resultVal = eco.evaluateItem(result.getItem(), recipes, level);
+        if (resultVal == null || !Double.isFinite(resultVal) || resultVal <= 0.0) {
+            return OfferEvaluation.INVALID;
+        }
+        double effectiveResultVal = resultVal;
+        if (result.isDamageableItem() && result.isDamaged() && result.getMaxDamage() > 0) {
+            double durabilityRatio = (double) (result.getMaxDamage() - result.getDamageValue()) / result.getMaxDamage();
+            if (durabilityRatio <= 0.0) {
+                return OfferEvaluation.INVALID;
+            }
+            effectiveResultVal *= durabilityRatio;
+        }
+        double totalResultValue = effectiveResultVal * result.getCount();
+
+        double totalPaymentValue = 0.0;
+        if (!payment1.isEmpty()) {
+            Double p1Val = eco.evaluateItem(payment1.getItem(), recipes, level);
+            if (p1Val == null || !Double.isFinite(p1Val) || p1Val <= 0.0) {
+                return OfferEvaluation.INVALID;
+            }
+            totalPaymentValue += p1Val * payment1.getCount();
+        }
+        if (!payment2.isEmpty()) {
+            Double p2Val = eco.evaluateItem(payment2.getItem(), recipes, level);
+            if (p2Val == null || !Double.isFinite(p2Val) || p2Val <= 0.0) {
+                return OfferEvaluation.INVALID;
+            }
+            totalPaymentValue += p2Val * payment2.getCount();
+        }
+        if (!Double.isFinite(totalPaymentValue) || totalPaymentValue <= 0.0) {
+            return OfferEvaluation.INVALID;
+        }
+
+        boolean categoryInterested = isInterestedIn(category);
+        boolean rankInterested = isRankInterested(category, totalResultValue);
+        boolean goodDeal = totalResultValue >= totalPaymentValue * getPriceTolerance() && rankInterested;
+        double allowedBudget = this.budget * getBudgetFactor(category);
+        int budgetCost = (int) Math.ceil(totalPaymentValue);
+        boolean affordable = goodDeal && allowedBudget >= budgetCost;
+
+        return new OfferEvaluation(goodDeal, affordable, categoryInterested, allowedBudget, budgetCost);
     }
 
     @Nullable
@@ -763,47 +1117,42 @@ public class ShopBuyerEntity extends PathfinderMob {
         RandomSource random = level.getRandom();
 
         int roll = random.nextInt(100);
-        ShopBuyerEntity.TraderRank rank;
+        TraderRank rank;
         int minB;
         int maxB;
         if (roll < 5) {
-            rank = ShopBuyerEntity.TraderRank.NOBLE;
+            rank = TraderRank.NOBLE;
             minB = TraderConfig.NOBLE_MIN_BUDGET.get();
             maxB = Math.max(minB, TraderConfig.NOBLE_MAX_BUDGET.get());
         } else if (roll < 30) {
-            rank = ShopBuyerEntity.TraderRank.WEALTHY;
+            rank = TraderRank.WEALTHY;
             minB = TraderConfig.WEALTHY_MIN_BUDGET.get();
             maxB = Math.max(minB, TraderConfig.WEALTHY_MAX_BUDGET.get());
         } else {
-            rank = ShopBuyerEntity.TraderRank.CITIZEN;
+            rank = TraderRank.CITIZEN;
             minB = TraderConfig.CITIZEN_MIN_BUDGET.get();
             maxB = Math.max(minB, TraderConfig.CITIZEN_MAX_BUDGET.get());
         }
         int range = maxB - minB + 1;
-        int budget = range > 1 ? minB + random.nextInt(range) : minB;
+        int rolledBudget = range > 1 ? minB + random.nextInt(range) : minB;
 
-        ShopBuyerEntity.InterestCategory category = ShopBuyerEntity.InterestCategory.values()[random
-                .nextInt(ShopBuyerEntity.InterestCategory.values().length)];
+        InterestCategory category = InterestCategory.values()[random.nextInt(InterestCategory.values().length)];
 
         this.setTraderRank(rank);
         this.setInterestCategory(category);
-        this.setBudget(budget);
+        this.setBudget(rolledBudget);
 
         if (TraderConfig.NAMES_ENABLED.get()) {
             String name = TraderEconomyManager.get().getRandomName(random);
             if (name != null) {
                 this.setCustomName(Component.literal(name));
-                this.setCustomNameVisible(true);
+                this.setCustomNameVisible(false);
             }
         }
 
         return super.finalizeSpawn(level, difficulty, reason, spawnData);
     }
 
-    /**
-     * Avoid goal that marks the trader as actively fleeing and refreshes the fear
-     * cooldown.
-     */
     private class TraderAvoidGoal<T extends LivingEntity> extends AvoidEntityGoal<T> {
         TraderAvoidGoal(Class<T> entityClass, float maxDist, double walkSpeed, double sprintSpeed) {
             super(ShopBuyerEntity.this, entityClass, maxDist, walkSpeed, sprintSpeed);
@@ -833,34 +1182,37 @@ public class ShopBuyerEntity extends PathfinderMob {
     }
 
     /**
-     * Prevents the vanilla/AI double-drinking bug where mobs drink potion or milk
-     * twice
-     * consecutively due to delayed update of the isInvisible flag.
+     * Prevents double-drinking caused by delayed invisibility flag updates between ticks.
      */
     private class DrinkPotionGoal extends UseItemGoal<ShopBuyerEntity> {
-
         DrinkPotionGoal(ItemStack stack, SoundEvent sound, boolean isNightPotion) {
             super(ShopBuyerEntity.this, stack, sound, mob -> {
-                if (ShopBuyerEntity.this.level() instanceof ServerLevel sl) {
-                    if (sl.getGameTime() < ShopBuyerEntity.this.nextDrinkGameTick) {
-                        return false;
-                    }
+                if (ShopBuyerEntity.this.isRaging() || ShopBuyerEntity.this.interactingWithShop) {
+                    return false;
+                }
+                if (ShopBuyerEntity.this.level() instanceof ServerLevel sl
+                        && sl.getGameTime() < ShopBuyerEntity.this.nextDrinkGameTick) {
+                    return false;
                 }
                 if (isNightPotion) {
                     return ShopBuyerEntity.this.level().isDarkOutside()
                             && !ShopBuyerEntity.this.hasEffect(MobEffects.INVISIBILITY);
-                } else {
-                    return ShopBuyerEntity.this.level().isBrightOutside()
-                            && ShopBuyerEntity.this.hasEffect(MobEffects.INVISIBILITY);
                 }
+                return ShopBuyerEntity.this.level().isBrightOutside()
+                        && ShopBuyerEntity.this.hasEffect(MobEffects.INVISIBILITY);
             });
+        }
+
+        @Override
+        public boolean canContinueToUse() {
+            return !ShopBuyerEntity.this.isRaging() && super.canContinueToUse();
         }
 
         @Override
         public void stop() {
             super.stop();
             if (ShopBuyerEntity.this.level() instanceof ServerLevel sl) {
-                ShopBuyerEntity.this.nextDrinkGameTick = sl.getGameTime() + 100L; // 5s cooldown
+                ShopBuyerEntity.this.nextDrinkGameTick = sl.getGameTime() + 100L;
             }
             ShopBuyerEntity.this.updateInvisibilityStatus();
         }

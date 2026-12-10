@@ -1,11 +1,12 @@
 package de.bigbull.marketblocks.feature.singleoffer.block;
 
+import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -36,6 +37,11 @@ public class TradeStandTopBlock extends Block {
 
     public TradeStandTopBlock(BlockBehaviour.Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public float getExplosionResistance() {
+        return SingleOfferConfig.SHOP_BLAST_RESISTANCE.get().floatValue();
     }
 
     @Override

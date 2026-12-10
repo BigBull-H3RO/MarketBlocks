@@ -1,26 +1,31 @@
 package de.bigbull.marketblocks.feature.trader.client.tradebook.elements;
 
-import java.util.UUID;
-
-import de.bigbull.marketblocks.feature.trader.network.TeleportRequestPacket;
-import de.bigbull.marketblocks.network.NetworkHandler;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.LodestoneTracker;
-import net.minecraft.core.GlobalPos;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.Identifier;
-import net.minecraft.core.component.DataComponents;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.InteractiveZone;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
+import de.bigbull.marketblocks.feature.trader.network.TeleportRequestPacket;
+import de.bigbull.marketblocks.network.NetworkHandler;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.LodestoneTracker;
 
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Renders a shop directory entry row inside the Trade Book.
+ */
 public class ShopEntryElement implements ITradeBookElement {
 
     @Override
@@ -36,9 +41,21 @@ public class ShopEntryElement implements ITradeBookElement {
     @Override
     public void render(GuiGraphicsExtractor graphics, String insertion, int startX, int startY, int mouseX, int mouseY,
             float scale, TradeBookRenderContext context) {
-        String[] parts = insertion.split("\\|\\|");
-        if (parts.length < 14)
+        String[] parts = insertion.split("\\|\\|", -1);
+        if (parts.length < 14) {
             return;
+        }
+
+        int px;
+        int py;
+        int pz;
+        try {
+            px = Integer.parseInt(parts[8]);
+            py = Integer.parseInt(parts[9]);
+            pz = Integer.parseInt(parts[10]);
+        } catch (NumberFormatException e) {
+            return;
+        }
 
         String prefix = parts[1];
         String shopNameFull = parts[2];
@@ -47,9 +64,6 @@ public class ShopEntryElement implements ITradeBookElement {
         boolean isClosed = Boolean.parseBoolean(parts[5]);
         String offerId = parts[6];
         String finalStatus = parts[7];
-        int px = Integer.parseInt(parts[8]);
-        int py = Integer.parseInt(parts[9]);
-        int pz = Integer.parseInt(parts[10]);
         String dim = parts[11];
         boolean canTeleport = Boolean.parseBoolean(parts[12]);
         String shopId = parts[13];
@@ -57,39 +71,40 @@ public class ShopEntryElement implements ITradeBookElement {
         if (parts.length > 14 && !parts[14].isEmpty()) {
             try {
                 ownerUuid = UUID.fromString(parts[14]);
-            } catch (Exception ignored) {}
+            } catch (IllegalArgumentException ignored) {
+            }
         }
 
-        // Render Icon / Status
         String statusIcon = isClosed ? "§c✖" : "§a✔";
         graphics.text(context.getFont(), statusIcon, startX, startY, 0xFF000000, false);
 
-        // Render Shop Name
-        String shopName = TradeBookLayoutUtils.truncate(shopNameFull, 18);
-        graphics.text(context.getFont(), shopName, startX + 12, startY, 0xFFFFAA00, false);
+        int lineWidth = (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
+        String salesText = Component.translatable("gui.marketblocks.trade_book.shop.sales", compactSales).getString();
+        int salesWidth = context.getFont().width(salesText);
+        TradeBookLayoutUtils.drawRightAlignedString(graphics, context, salesText, startX, startY,
+                lineWidth, 0xFF555555, false);
 
-        if (shopNameFull.length() > 18) {
+        int nameX = startX + 12;
+        int maxNameWidth = lineWidth - 12 - salesWidth - 6;
+        String shopName = TradeBookLayoutUtils.truncateByWidth(context.getFont(), shopNameFull, maxNameWidth);
+        graphics.text(context.getFont(), shopName, nameX, startY, 0xFFFFAA00, false);
+
+        if (!shopName.equals(shopNameFull)) {
             int nameWidth = context.getFont().width(shopName);
-            int scaledX = (int) (startX * scale);
+            int scaledX = (int) (nameX * scale);
             int scaledY = (int) (startY * scale);
             int scaledW = (int) (nameWidth * scale);
-            int scaledH = (int) (9 * scale);
-            context.addActiveZone(new InteractiveZone(scaledX + (int) (12 * scale), scaledY, scaledW, scaledH, () -> {
+            int scaledH = Math.max(1, (int) (9 * scale));
+            context.addActiveZone(new InteractiveZone(scaledX, scaledY, scaledW, scaledH, () -> {
                 context.setNextHoveredObject("shop_name_" + shopNameFull);
                 context.addTooltip(() -> graphics.setTooltipForNextFrame(context.getFont(), Component.literal(shopNameFull),
                         mouseX, mouseY));
             }, null));
         }
 
-        // Render Sales
-        String salesText = "Sales: " + compactSales;
-        TradeBookLayoutUtils.drawRightAlignedString(graphics, context, salesText, startX, startY,
-                (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale), 0xFF555555, false);
-
         int currentY = startY + 18;
 
-        // Render Head (Left) with 1px border and tooltip for player shops
-        if (!prefix.equals("my_shop")) {
+        if (!"my_shop".equals(prefix)) {
             TradeBookLayoutUtils.renderPlayerHead(graphics, ownerUuid, ownerFull, startX + 5, currentY + 3, scale, 10, true);
 
             int headScreenX = (int) ((startX + 5) * scale);
@@ -101,11 +116,10 @@ public class ShopEntryElement implements ITradeBookElement {
             }, null));
         }
 
-        // Render Offer (Center), Compass (Right)
-        if (!offerId.equals("NO_OFFER")) {
+        if (!"NO_OFFER".equals(offerId)) {
             var offer = context.getOffers().get(offerId);
             if (offer != null) {
-                int offerX = startX + 30; // Centered roughly
+                int offerX = startX + 30;
                 TradeBookLayoutUtils.renderInlineOffer(graphics, offer, offerX, currentY + 6, finalStatus, mouseX,
                         mouseY, scale, context);
 
@@ -113,7 +127,6 @@ public class ShopEntryElement implements ITradeBookElement {
             }
             currentY += 21;
         } else {
-            // No offer background
             int offerX = startX + 30;
             int frameX = offerX - 3;
             int frameY = currentY - 5;
@@ -121,7 +134,7 @@ public class ShopEntryElement implements ITradeBookElement {
 
             String noOfferStr = Component.translatable("gui.marketblocks.trade_book.active.no_offer").getString();
             int noOfferWidth = context.getFont().width(noOfferStr);
-            int noOfferX = frameX + (96 - noOfferWidth) / 2; // Centered inside the frame
+            int noOfferX = frameX + (96 - noOfferWidth) / 2;
 
             graphics.text(context.getFont(), noOfferStr, noOfferX, currentY + 6, 0xFFAAAAAA, false);
 
@@ -129,11 +142,10 @@ public class ShopEntryElement implements ITradeBookElement {
             currentY += 21;
         }
 
-        // Coordinates
         currentY += 4;
         String coords = px + ", " + py + ", " + pz;
         int coordsWidth = context.getFont().width(coords);
-        int coordsX = startX + ((int) (TradeBookLayoutUtils.TEXT_WIDTH / scale) - coordsWidth) / 2;
+        int coordsX = startX + (lineWidth - coordsWidth) / 2;
 
         if (canTeleport) {
             graphics.text(context.getFont(), coords, coordsX, currentY, 0xFF5555FF, false);
@@ -141,7 +153,7 @@ public class ShopEntryElement implements ITradeBookElement {
             int scaledX = (int) (coordsX * scale);
             int scaledY = (int) (currentY * scale);
             int scaledW = (int) (coordsWidth * scale);
-            int scaledH = (int) (9 * scale);
+            int scaledH = Math.max(1, (int) (9 * scale));
 
             context.addActiveZone(new InteractiveZone(scaledX, scaledY, scaledW, scaledH, () -> {
                 context.setNextHoveredObject("tp_" + px + "_" + py + "_" + pz);
@@ -149,15 +161,15 @@ public class ShopEntryElement implements ITradeBookElement {
                         Component.translatable("gui.marketblocks.trade_book.active.hover_tp"), mouseX, mouseY));
             }, () -> {
                 NetworkHandler.sendToServer(new TeleportRequestPacket(shopId));
+                Minecraft.getInstance().gui.setScreen(null);
             }));
         } else {
             graphics.text(context.getFont(), coords, coordsX, currentY, 0xFF555555, false);
         }
 
-        if (currentY < 170) {
-            int lineY = currentY + 9;
-            graphics.fill(startX, lineY, startX + (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale), lineY + 1,
-                    0x33000000);
+        int lineY = currentY + 9;
+        if (lineY <= (int) (156 / scale)) {
+            graphics.fill(startX, lineY, startX + lineWidth, lineY + 1, 0x33000000);
         }
     }
 
@@ -167,7 +179,7 @@ public class ShopEntryElement implements ITradeBookElement {
         try {
             GlobalPos globalPos = GlobalPos.of(ResourceKey.create(Registries.DIMENSION, Identifier.parse(dim)),
                     new BlockPos(px, py, pz));
-            compass.set(DataComponents.LODESTONE_TRACKER, new LodestoneTracker(java.util.Optional.of(globalPos), true));
+            compass.set(DataComponents.LODESTONE_TRACKER, new LodestoneTracker(Optional.of(globalPos), true));
         } catch (Exception ignored) {
         }
 

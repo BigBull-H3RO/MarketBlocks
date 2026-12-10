@@ -1,7 +1,7 @@
 
 # Marketplace Overview
 
-The **Marketplace** is the centralized, server-wide trading hub in MarketBlocks. Unlike block-bound player shops ([SingleOfferShop](SingleOfferShop)), the Marketplace operates as an economy hub accessible from anywhere, with optional physical world integration.
+The **Marketplace** is the centralized, server-wide trading hub in MarketBlocks. Unlike block-bound [Player Shops](SingleOfferShop), the Marketplace operates as an economy hub accessible from anywhere, with optional physical world integration.
 
 ---
 

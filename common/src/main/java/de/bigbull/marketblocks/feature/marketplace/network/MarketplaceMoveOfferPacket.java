@@ -2,14 +2,13 @@ package de.bigbull.marketblocks.feature.marketplace.network;
 
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
+import de.bigbull.marketblocks.platform.network.PacketContext;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
-import net.minecraft.server.level.ServerPlayer;
-import de.bigbull.marketblocks.platform.network.PacketContext;
 
 import java.util.UUID;
 
@@ -33,11 +32,10 @@ public record MarketplaceMoveOfferPacket(UUID offerId, String targetPage, int di
     }
 
     public static void handle(MarketplaceMoveOfferPacket packet, PacketContext context) {
-        context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player && MarketplaceManager.get().canEdit(player) &&
-                    MarketplaceManager.get().moveOffer(packet.offerId(), packet.targetPage(), packet.direction())) {
-                MarketplaceManager.get().syncOpenViewers(player);
-            }
-        });
+        if (packet.direction() != -1 && packet.direction() != 1) {
+            return;
+        }
+        MarketplacePacketHelper.handleBooleanMutation(context, player ->
+                MarketplaceManager.get().moveOffer(packet.offerId(), packet.targetPage(), packet.direction()));
     }
 }
