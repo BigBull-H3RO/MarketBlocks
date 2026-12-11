@@ -1,5 +1,7 @@
 package de.bigbull.marketblocks.feature.singleoffer.client.screen;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.client.gui.CompactCheckbox;
 import de.bigbull.marketblocks.client.gui.CompactNumberBox;
 import de.bigbull.marketblocks.client.gui.CustomSlider;
@@ -45,6 +47,8 @@ public final class SingleOfferSettingsSections {
     private static final int SETTINGS_CATEGORY_BUTTON_WIDTH = 26;
     private static final int SETTINGS_CATEGORY_BUTTON_HEIGHT = 32;
     private static final int SETTINGS_CATEGORY_BUTTON_GAP = 1;
+    private static final ResourceLocation IO_CENTER_BLOCK_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/singleoffer/io_center_block.png");
 
     private SingleOfferSettingsSections() {
     }
@@ -295,10 +299,8 @@ public final class SingleOfferSettingsSections {
         int cx = leftPos + 47;
         int cy = b1Y + 24;
 
-        graphics.fill(cx, cy, cx + 16, cy + 16, 0xFF2A2A2A);
-        graphics.fill(cx + 1, cy + 1, cx + 15, cy + 15, 0xFF181818);
-        graphics.fill(cx + 3, cy + 3, cx + 13, cy + 13, 0xFF654321);
-        graphics.renderOutline(cx + 4, cy + 4, 8, 8, 0xFF9A6F3C);
+        RenderSystem.enableBlend();
+        graphics.blit(IO_CENTER_BLOCK_ICON, cx, cy, 16, 16, 0.0f, 0.0f, 1, 1, 1, 1);
 
         int microColor = enabled ? 0x404040 : 0x888888;
         Component backLbl = GuiConstants.compact(Component.translatable("gui.marketblocks.side.back.letter"));

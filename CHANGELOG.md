@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+- Redesign the Admin Shop star icon without the dark frame and display it instead of a default player head in the Trade Book
+- Remove the /marketblocks admin traderdebug command
+
 ## [1.2.0] - 2026-12-10 - "The Admin Economy and Trader Overhaul Update"
 
 ### Added

@@ -1124,8 +1124,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void renderAdminIcon(GuiGraphics graphics, int x, int y) {
-        graphics.fill(x - 1, y - 1, x + 9, y + 9, 0xFF2A2A2A);
-        graphics.fill(x, y, x + 8, y + 8, 0xFF231630);
         AdminModeToggleButton.drawAdminStar(graphics, x, y, true, false);
     }
 

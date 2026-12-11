@@ -1,5 +1,7 @@
 package de.bigbull.marketblocks.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import de.bigbull.marketblocks.Constants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -18,9 +20,16 @@ public class MiniArrowButton extends AbstractWidget {
             ResourceLocation.withDefaultNamespace("widget/button"),
             ResourceLocation.withDefaultNamespace("widget/button_disabled"),
             ResourceLocation.withDefaultNamespace("widget/button_highlighted"));
-    private static final int ARROW_COLOR = 0xFFFFFFFF;
-    private static final int ARROW_COLOR_DISABLED = 0xFFA0A0A0;
-    private static final int ARROW_SHADOW = 0xFF181818;
+    private static final ResourceLocation ARROW_UP_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/mini_arrow_up.png");
+    private static final ResourceLocation ARROW_DOWN_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/mini_arrow_down.png");
+    private static final ResourceLocation ARROW_UP_DISABLED_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/mini_arrow_up_disabled.png");
+    private static final ResourceLocation ARROW_DOWN_DISABLED_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/mini_arrow_down_disabled.png");
+    private static final int ARROW_WIDTH = 6;
+    private static final int ARROW_HEIGHT = 4;
 
     private final Runnable onUp;
     private final Runnable onDown;
@@ -81,8 +90,6 @@ public class MiniArrowButton extends AbstractWidget {
         boolean upHovered = this.active && (this.isFocused() || (mouseInWidget && mouseY < midY));
         boolean downHovered = this.active && (this.isFocused() || (mouseInWidget && mouseY >= midY));
 
-        int arrow = !this.active ? ARROW_COLOR_DISABLED : ARROW_COLOR;
-
         // Overlap both halves by 1px so their borders share a single seam.
         int btnH = (h + 1) / 2;
         int btn2Y = y + h - btnH;
@@ -100,16 +107,12 @@ public class MiniArrowButton extends AbstractWidget {
 
         int cx = x + (w / 2);
         int cy1 = y + (btnH - 2) / 2;
-        graphics.fill(cx - 1, cy1 - 1, cx + 1, cy1, arrow);
-        graphics.fill(cx - 2, cy1, cx + 2, cy1 + 1, arrow);
-        graphics.fill(cx - 3, cy1 + 1, cx + 3, cy1 + 2, arrow);
-        graphics.fill(cx - 3, cy1 + 2, cx + 3, cy1 + 3, ARROW_SHADOW);
-
         int cy2 = btn2Y + (btnH + 1) / 2;
-        graphics.fill(cx - 3, cy2 - 1, cx + 3, cy2, arrow);
-        graphics.fill(cx - 2, cy2, cx + 2, cy2 + 1, arrow);
-        graphics.fill(cx - 1, cy2 + 1, cx + 1, cy2 + 2, arrow);
-        graphics.fill(cx - 1, cy2 + 2, cx + 1, cy2 + 3, ARROW_SHADOW);
+        RenderSystem.enableBlend();
+        graphics.blit(this.active ? ARROW_UP_ICON : ARROW_UP_DISABLED_ICON,
+                cx - 3, cy1 - 1, ARROW_WIDTH, ARROW_HEIGHT, 0.0f, 0.0f, 1, 1, 1, 1);
+        graphics.blit(this.active ? ARROW_DOWN_ICON : ARROW_DOWN_DISABLED_ICON,
+                cx - 3, cy2 - 1, ARROW_WIDTH, ARROW_HEIGHT, 0.0f, 0.0f, 1, 1, 1, 1);
     }
 
     @Override

@@ -270,7 +270,8 @@ public class TradeBookItem extends Item {
                 dim,
                 String.valueOf(canTeleport),
                 shopId,
-                shop.ownerUUID() != null ? shop.ownerUUID().toString() : "");
+                shop.ownerUUID() != null ? shop.ownerUUID().toString() : "",
+                String.valueOf(shop.isAdminShop()));
 
         page.append(Component.literal("\u00A0")
                 .withStyle(style -> style.withInsertion("BLOCK_START")));

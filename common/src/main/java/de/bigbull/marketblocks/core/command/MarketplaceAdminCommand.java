@@ -212,7 +212,6 @@ public final class MarketplaceAdminCommand {
                                     () -> Component.translatable("command.marketblocks.reload.success"), true);
                             return 1;
                         }))
-                .then(TraderDebugCommand.build())
                 .then(Commands.literal("resetlimits")
                         .executes(MarketplaceAdminCommand::executeResetAllLimits)
                         .then(Commands.literal("daily")

@@ -73,6 +73,7 @@ public class ShopEntryElement implements ITradeBookElement {
             } catch (IllegalArgumentException ignored) {
             }
         }
+        boolean isAdminShop = parts.length > 15 && Boolean.parseBoolean(parts[15]);
 
         String statusIcon = isClosed ? "§c✖" : "§a✔";
         graphics.drawString(context.getFont(), statusIcon, startX, startY, 0, false);
@@ -104,14 +105,20 @@ public class ShopEntryElement implements ITradeBookElement {
         int currentY = startY + 18;
 
         if (!"my_shop".equals(prefix)) {
-            TradeBookLayoutUtils.renderPlayerHead(graphics, ownerUuid, ownerFull, startX + 5, currentY + 3, scale, 10, true);
+            if (isAdminShop) {
+                TradeBookLayoutUtils.renderAdminStar(graphics, startX + 5, currentY + 3, scale, 10);
+            } else {
+                TradeBookLayoutUtils.renderPlayerHead(graphics, ownerUuid, ownerFull, startX + 5, currentY + 3, scale, 10, true);
+            }
 
             int headScreenX = (int) ((startX + 5) * scale);
             int headScreenY = (int) ((currentY + 2) * scale);
+            Component badgeTooltip = isAdminShop
+                    ? Component.translatable("gui.marketblocks.admin_shop.tooltip")
+                    : Component.translatable("gui.marketblocks.owner", ownerFull);
             context.addActiveZone(new InteractiveZone(headScreenX - 1, headScreenY - 1, 12, 12, () -> {
                 context.setNextHoveredObject("owner_head_" + ownerFull + "_" + shopId);
-                context.addTooltip(() -> graphics.renderTooltip(context.getFont(),
-                        Component.translatable("gui.marketblocks.owner", ownerFull), mouseX, mouseY));
+                context.addTooltip(() -> graphics.renderTooltip(context.getFont(), badgeTooltip, mouseX, mouseY));
             }, null));
         }
 

@@ -2,6 +2,7 @@ package de.bigbull.marketblocks.feature.trader.client.tradebook;
 
 import com.mojang.authlib.GameProfile;
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.client.gui.AdminModeToggleButton;
 import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
 import de.bigbull.marketblocks.feature.trader.network.TradeBookOpenPacket.ShopOfferData;
 import net.minecraft.ChatFormatting;
@@ -60,6 +61,15 @@ public class TradeBookLayoutUtils {
 
         PlayerFaceRenderer.draw(graphics, skin.texture(), 0, 0, size);
 
+        graphics.pose().popPose();
+    }
+
+    public static void renderAdminStar(GuiGraphics graphics, int x, int y, float scale, int size) {
+        graphics.pose().pushPose();
+        float starScale = (size / 8.0f) / scale;
+        graphics.pose().translate(x, y - 1, 0);
+        graphics.pose().scale(starScale, starScale, 1.0f);
+        AdminModeToggleButton.drawAdminStar(graphics, 0, 0, true, false);
         graphics.pose().popPose();
     }
 

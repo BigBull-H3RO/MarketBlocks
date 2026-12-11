@@ -1,5 +1,7 @@
 package de.bigbull.marketblocks.client.gui;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import de.bigbull.marketblocks.Constants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
@@ -19,6 +21,13 @@ public class AdminModeToggleButton extends AbstractButton {
             ResourceLocation.withDefaultNamespace("widget/button"),
             ResourceLocation.withDefaultNamespace("widget/button_disabled"),
             ResourceLocation.withDefaultNamespace("widget/button_highlighted"));
+
+    private static final ResourceLocation ADMIN_STAR_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/admin_star.png");
+    private static final ResourceLocation ADMIN_STAR_INACTIVE_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/admin_star_inactive.png");
+    private static final ResourceLocation ADMIN_STAR_DISABLED_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/admin_star_disabled.png");
 
     private static final int STAR_SIZE = 8;
     private static final int STAR_GAP = 4;
@@ -51,15 +60,10 @@ public class AdminModeToggleButton extends AbstractButton {
     }
 
     public static void drawAdminStar(GuiGraphics graphics, int x, int y, boolean highlighted, boolean disabled) {
-        int primary = disabled ? 0xFF7A7A7A : (highlighted ? 0xFFFFE57F : 0xFFB0B0B0);
-        int secondary = disabled ? 0xFF5A5A5A : (highlighted ? 0xFFE5A93B : 0xFF808080);
-        graphics.fill(x + 3, y + 1, x + 5, y + 3, primary);
-        graphics.fill(x + 1, y + 3, x + 7, y + 4, primary);
-        graphics.fill(x + 2, y + 4, x + 6, y + 5, primary);
-        graphics.fill(x + 2, y + 5, x + 4, y + 6, secondary);
-        graphics.fill(x + 4, y + 5, x + 6, y + 6, secondary);
-        graphics.fill(x + 1, y + 6, x + 3, y + 7, secondary);
-        graphics.fill(x + 5, y + 6, x + 7, y + 7, secondary);
+        ResourceLocation texture = disabled ? ADMIN_STAR_DISABLED_ICON
+                : (highlighted ? ADMIN_STAR_ICON : ADMIN_STAR_INACTIVE_ICON);
+        RenderSystem.enableBlend();
+        graphics.blit(texture, x, y, STAR_SIZE, STAR_SIZE, 0.0f, 0.0f, 1, 1, 1, 1);
     }
 
     @Override
