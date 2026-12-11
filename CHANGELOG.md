@@ -5,6 +5,8 @@
 ### Changed
 - Redesign the Admin Shop star icon without the dark frame and display it instead of a default player head in the Trade Book
 - Remove the /marketblocks admin traderdebug command
+- Persist admin edit mode across world rejoins and server restarts for operators
+- Switch /marketblocks admin sale shop commands to Admin Shop IDs and show slot number and price in marketplace sale suggestions
 
 ## [1.2.0] - 2026-12-10 - "The Admin Economy and Trader Overhaul Update"
 

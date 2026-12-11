@@ -69,6 +69,7 @@ public final class MarketplaceManager {
     private static final int AUTO_SAVE_TICKS = 20 * 60;
     private static final int RUNTIME_UPKEEP_INTERVAL_TICKS = 20;
     private static final double MIN_DECAY_DELTA = 1e-4;
+    private static final String EDIT_MODE_TAG = "marketblocks.edit_mode";
     public static final int MAX_PAGE_NAME_LENGTH = NameValidator.MAX_PAGE_NAME_LENGTH;
     public static final int MAX_PAGES = 100;
     public static final int MAX_OFFERS_PER_PAGE = 50;
@@ -462,12 +463,15 @@ public final class MarketplaceManager {
         if (player == null) {
             return;
         }
-        if (enabled) {
+        boolean effective = enabled && canEdit(player);
+        if (effective) {
             activeEditModePlayers.add(player.getUUID());
+            player.addTag(EDIT_MODE_TAG);
         } else {
             activeEditModePlayers.remove(player.getUUID());
+            player.removeTag(EDIT_MODE_TAG);
         }
-        onPlayerEditModeChanged(player, enabled);
+        onPlayerEditModeChanged(player, effective);
     }
 
     private void onPlayerEditModeChanged(ServerPlayer player, boolean enabled) {
@@ -812,6 +816,13 @@ public final class MarketplaceManager {
     public void onPlayerLogin(ServerPlayer player) {
         if (player == null) {
             return;
+        }
+        if (player.getTags().contains(EDIT_MODE_TAG)) {
+            if (canEdit(player)) {
+                activeEditModePlayers.add(player.getUUID());
+            } else {
+                player.removeTag(EDIT_MODE_TAG);
+            }
         }
         if (MarketplaceConfig.ENABLE_MARKETPLACE.get()
                 && MarketplaceConfig.SHOW_FIRST_JOIN_HINT.get()
