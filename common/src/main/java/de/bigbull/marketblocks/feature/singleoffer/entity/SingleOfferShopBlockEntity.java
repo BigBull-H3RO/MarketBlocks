@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.feature.singleoffer.entity;
 
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
@@ -321,10 +322,13 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             String oldId = this.shopId;
             UUID dirOwnerUUID = isAdminShopEnabled() ? null : getOwnerId();
             String dirOwnerName = isAdminShopEnabled() ? "" : getOwnerName();
+            boolean saleActive = isSaleActive();
+            Double dirSalePercent = saleActive ? this.salePercent : null;
+            long dirSaleEndTick = saleActive ? this.saleEndGameTick : 0L;
             this.shopId = data.registerOrUpdateShop(globalPos, dirOwnerUUID, dirOwnerName, getShopName(),
                     getGeneralSettings().isClosed(), settingsManager.getShopCategory(), getOfferPayment1(),
                     getOfferPayment2(), getOfferResult(), totalSales, isAdminShopEnabled(),
-                    currentOutOfStock, currentOutputFull, this.shopId);
+                    currentOutOfStock, currentOutputFull, this.shopId, dirSalePercent, dirSaleEndTick);
             if (!Objects.equals(oldId, this.shopId)) {
                 setChanged();
                 sync();
@@ -750,7 +754,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     }
 
     public boolean isSaleActive() {
-        if (!isAdminShopEnabled() || salePercent == null) {
+        if (!Config.ENABLE_SALES.get() || !isAdminShopEnabled() || salePercent == null) {
             return false;
         }
         if (level != null && level.isClientSide) {
@@ -761,6 +765,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             saleEndGameTick = 0L;
             setChanged();
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            updateShopDirectory();
             return false;
         }
         return true;

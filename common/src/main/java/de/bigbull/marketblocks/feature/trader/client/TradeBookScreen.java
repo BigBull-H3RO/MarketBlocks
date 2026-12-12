@@ -5,9 +5,9 @@ import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement
 import de.bigbull.marketblocks.feature.trader.client.tradebook.InteractiveZone;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
-import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.MarketTopElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.MiscIconElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.RecipeElement;
+import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.SaleEntryElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.ShopEntryElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.TopSellerElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.TrendElement;
@@ -77,7 +77,7 @@ public class TradeBookScreen extends Screen {
 
         elements.add(new ShopEntryElement());
         elements.add(new TopSellerElement());
-        elements.add(new MarketTopElement());
+        elements.add(new SaleEntryElement());
         elements.add(new TrendElement());
         elements.add(new RecipeElement());
         elements.add(new MiscIconElement());
@@ -109,7 +109,8 @@ public class TradeBookScreen extends Screen {
                 Component.translatable("gui.marketblocks.trade_book.my_shops.title").getString(),
                 Component.translatable("gui.marketblocks.trade_book.active.title").getString(),
                 Component.translatable("gui.marketblocks.trade_book.shops.title").getString(),
-                Component.translatable("gui.marketblocks.trade_book.marketplace.title").getString(),
+                Component.translatable("gui.marketblocks.trade_book.trends_sales.title").getString(),
+                Component.translatable("gui.marketblocks.trade_book.sales.title").getString(),
                 Component.translatable("gui.marketblocks.trade_book.trends.title").getString()
         };
         for (String title : titles) {
@@ -385,9 +386,18 @@ public class TradeBookScreen extends Screen {
             Component sectionLabel = Component.literal(sectionName).withStyle(ChatFormatting.DARK_GRAY,
                     ChatFormatting.BOLD);
             int sectionWidth = this.font.width(sectionLabel);
-            int headerX = textX + (TradeBookLayoutUtils.TEXT_WIDTH - sectionWidth) / 2;
             int headerY = topPos + 14;
-            guiGraphics.drawString(this.font, sectionLabel, headerX, headerY, 0x383838, false);
+            if (sectionWidth > TradeBookLayoutUtils.TEXT_WIDTH) {
+                float headerScale = (float) TradeBookLayoutUtils.TEXT_WIDTH / sectionWidth;
+                guiGraphics.pose().pushPose();
+                guiGraphics.pose().translate(textX, headerY + (9 * (1.0f - headerScale)) * 0.5f, 0);
+                guiGraphics.pose().scale(headerScale, headerScale, 1.0f);
+                guiGraphics.drawString(this.font, sectionLabel, 0, 0, 0x383838, false);
+                guiGraphics.pose().popPose();
+            } else {
+                int headerX = textX + (TradeBookLayoutUtils.TEXT_WIDTH - sectionWidth) / 2;
+                guiGraphics.drawString(this.font, sectionLabel, headerX, headerY, 0x383838, false);
+            }
             int lineY = headerY + 10;
             guiGraphics.fill(textX + 2, lineY, textX + TradeBookLayoutUtils.TEXT_WIDTH - 2, lineY + 1, 0x44000000);
         }
@@ -427,7 +437,12 @@ public class TradeBookScreen extends Screen {
                     return true;
                 });
 
-                guiGraphics.drawString(this.font, line, scaledTextX, lineY, 0, false);
+                int drawX = scaledTextX;
+                if (hasInsertion(line, "CENTER_LINE")) {
+                    int scaledLineWidth = (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
+                    drawX = scaledTextX + Math.max(0, (scaledLineWidth - this.font.width(line)) / 2);
+                }
+                guiGraphics.drawString(this.font, line, drawX, lineY, 0, false);
 
                 int extraHeight = getLineExtraHeight(line);
                 lineY += 9 + extraHeight;

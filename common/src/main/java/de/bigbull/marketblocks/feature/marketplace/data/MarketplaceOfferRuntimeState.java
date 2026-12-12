@@ -2,6 +2,7 @@ package de.bigbull.marketblocks.feature.marketplace.data;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import de.bigbull.marketblocks.core.config.Config;
 import net.minecraft.core.UUIDUtil;
 
 import java.util.Collections;
@@ -162,7 +163,7 @@ public final class MarketplaceOfferRuntimeState {
     }
 
     public boolean isSaleActive() {
-        if (salePercent.isEmpty()) {
+        if (!Config.ENABLE_SALES.get() || salePercent.isEmpty()) {
             return false;
         }
         if (saleEndTimestamp <= 0L) {

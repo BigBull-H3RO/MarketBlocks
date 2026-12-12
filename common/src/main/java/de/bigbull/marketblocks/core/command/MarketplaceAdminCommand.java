@@ -19,6 +19,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.data.MarketplaceLinkSavedData;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
@@ -441,6 +442,10 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeMarketplaceSaleRemove(CommandContext<CommandSourceStack> context) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         String offerStr = StringArgumentType.getString(context, "offer");
         UUID offerId = resolveOfferId(offerStr);
         MarketplaceOffer offer = offerId != null ? MarketplaceManager.get().findOffer(offerId) : null;
@@ -461,6 +466,10 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeShopSaleRemove(CommandContext<CommandSourceStack> context) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         String shopId = StringArgumentType.getString(context, "shop_id");
         ShopDirectorySavedData.ShopEntry entry = ShopDirectorySavedData.get(context.getSource().getLevel())
                 .getAdminShopById(shopId);
@@ -486,6 +495,10 @@ public final class MarketplaceAdminCommand {
 
     private static int executeShopSaleSet(CommandContext<CommandSourceStack> context, String shopId,
             double percent, int durationMinutes) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         if (!Double.isFinite(percent) || percent == 0.0) {
             context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.failed"));
             return 0;
@@ -519,6 +532,10 @@ public final class MarketplaceAdminCommand {
 
     private static int executeSaleSet(CommandContext<CommandSourceStack> context, String offerStr,
             double percent, int durationMinutes) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         if (!Double.isFinite(percent) || percent == 0.0) {
             context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.failed"));
             return 0;

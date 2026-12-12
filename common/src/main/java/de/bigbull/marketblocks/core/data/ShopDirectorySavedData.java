@@ -52,7 +52,16 @@ public class ShopDirectorySavedData extends SavedData {
             int totalSales,
             boolean isAdminShop,
             boolean isOutOfStock,
-            boolean isOutputFull) {
+            boolean isOutputFull,
+            Double salePercent,
+            long saleEndGameTick) {
+
+        public boolean isSaleActive(long currentGameTime) {
+            if (!Config.ENABLE_SALES.get() || !isAdminShop || salePercent == null) {
+                return false;
+            }
+            return saleEndGameTick <= 0L || currentGameTime < saleEndGameTick;
+        }
     }
 
     public static ShopDirectorySavedData get(ServerLevel level) {
@@ -112,7 +121,9 @@ public class ShopDirectorySavedData extends SavedData {
             boolean isAdminShop,
             boolean isOutOfStock,
             boolean isOutputFull,
-            String preferredShopId) {
+            String preferredShopId,
+            Double salePercent,
+            long saleEndGameTick) {
         ShopEntry existing = shopsByPos.get(pos);
         String shopId;
         if (existing != null && existing.shopId() != null && !existing.shopId().isEmpty()) {
@@ -137,7 +148,9 @@ public class ShopDirectorySavedData extends SavedData {
                 totalSales,
                 isAdminShop,
                 isOutOfStock,
-                isOutputFull));
+                isOutputFull,
+                isAdminShop ? salePercent : null,
+                isAdminShop && salePercent != null ? saleEndGameTick : 0L));
         setDirty();
         return shopId;
     }
@@ -291,6 +304,12 @@ public class ShopDirectorySavedData extends SavedData {
             shopTag.putBoolean("IsAdminShop", entry.isAdminShop());
             shopTag.putBoolean("IsOutOfStock", entry.isOutOfStock());
             shopTag.putBoolean("IsOutputFull", entry.isOutputFull());
+            if (entry.isAdminShop() && entry.salePercent() != null) {
+                shopTag.putDouble("SalePercent", entry.salePercent());
+                if (entry.saleEndGameTick() > 0L) {
+                    shopTag.putLong("SaleEndGameTick", entry.saleEndGameTick());
+                }
+            }
 
             if (!entry.payment1().isEmpty()) {
                 shopTag.put("Payment1", entry.payment1().save(registries));
@@ -387,6 +406,8 @@ public class ShopDirectorySavedData extends SavedData {
                     ItemStack payment2 = shopTag.contains("Payment2") ? ItemStack.parseOptional(registries, shopTag.getCompound("Payment2")) : ItemStack.EMPTY;
                     ItemStack result = shopTag.contains("Result") ? ItemStack.parseOptional(registries, shopTag.getCompound("Result")) : ItemStack.EMPTY;
                     int totalSales = shopTag.getInt("TotalSales");
+                    Double salePercent = shopTag.contains("SalePercent", Tag.TAG_DOUBLE) ? shopTag.getDouble("SalePercent") : null;
+                    long saleEndGameTick = shopTag.contains("SaleEndGameTick", Tag.TAG_LONG) ? shopTag.getLong("SaleEndGameTick") : 0L;
 
                     data.shopsByPos.put(pos, new ShopEntry(
                             pos,
@@ -402,7 +423,9 @@ public class ShopDirectorySavedData extends SavedData {
                             totalSales,
                             isAdminShop,
                             isOutOfStock,
-                            isOutputFull));
+                            isOutputFull,
+                            salePercent,
+                            saleEndGameTick));
                 });
             }
         }
