@@ -1,92 +1,55 @@
 # Marketplace: Dynamic Pricing & Limits
 
-The Marketplace in MarketBlocks features a server-authoritative economics engine that combines **scarcity controls** (stock pools & daily limits) with an **algorithmic market temperature model** (supply & demand pricing).
+Both **Marketplace offers** and **Admin Shops** share the same purchase limit and dynamic demand pricing engine.
 
 ---
 
-## 🛑 Purchase Limits (Scarcity Controls)
+## Purchase Limits
 
-Each Marketplace trade offer can combine three independent limiting parameters configured via the in-game editor (Limits modal) or JSON:
+Configured per offer via the in-game **Limits Editor** (or `marketplace.json` for Marketplace offers):
 
-| Parameter | Unit | In-Game Default | Description |
-|---|:---:|:---:|---|
-| **`daily_limit`** | Purchases / Day | *Unlimited* | Maximum purchases allowed within a 24-hour cycle. Resets at midnight. |
-| **`stock_limit`** | Items in Pool | *Unlimited* | Maximum available inventory pool before the offer becomes temporarily out of stock. |
-| **`restock_seconds`** | Seconds | *Disabled* | Timer interval in seconds. Once elapsed, the available stock is restored back to the `stock_limit`. |
+| Parameter | Description |
+|---|---|
+| **`daily_limit`** | Maximum purchases per day before locking until reset. Leave blank (`null`) for unlimited. |
+| **Daily Scope (`global_daily_limit`)** | `false` = per-player daily limit (default). `true` = shared server-wide daily pool. |
+| **`stock_limit`** | Maximum available stock before the offer enters restock cooldown. |
+| **`restock_seconds`** | Real-time seconds (while the server is running) until stock refills. |
+| **Restock Amount (`restock_amount` / `restock_full`)** | Amount restored per restock tick: `+1`, `+10`, `+64`, `+100`, `+1000`, `Full` (`restock_full = true`), or any custom integer. |
 
-> ℹ️ Any value left blank in the GUI (or set to `<= 0` in JSON) is treated as unlimited / disabled.
+### Daily Reset Mode
+Controlled via `dailyResetMode` in `config/marketblocks/marketplace.toml` (for the Marketplace) and `config/marketblocks/singleoffer/general.toml` (for Admin Shops):
+- **`MINECRAFT_DAY`** *(default)*: Resets every in-game Minecraft day (`24000` `dayTime` ticks).
+- **`REAL_DAY`**: Resets once every 24 real-world hours at UTC midnight.
 
----
-
-## 🌐 Daily Limit Scope: Global vs. Per-Player
-
-In `config/marketblocks/marketplace.toml`, administrators configure whether daily limits apply individually or server-wide:
-
-```toml
-[Economy]
-# false = Limits apply per individual player (Default)
-# true  = Limits are shared globally across the entire server
-sharedDailyLimits = false
-```
-
-> [!TIP]
-> Administrators can reset a player's daily purchase counters at any time using:
-> ```
-> /mb admin resetlimits <player>
-> ```
+Operators can reset limits anytime via `/mb admin resetlimits`.
 
 ---
 
-## 📈 The Dynamic Demand Pricing Engine
+## Dynamic Demand Pricing
 
-MarketBlocks uses a continuous **Market Temperature Model** (ranging from `-1.0` to `+1.0`) with real-world exponential decay:
+Each offer with dynamic pricing tracks two internal values:
+1. **`demandLevel` (`-1.0` to `+1.0`)**: Determines the long-term price multiplier between `min_multiplier` (`-1.0`), `1.0x * base_multiplier` (`0.0`), and `max_multiplier` (`+1.0`).
+2. **`temperature` (`0.0` to `1.0`)**: Short-term rapid-purchase heat. Consecutive buys raise temperature and accelerate how fast `demandLevel` climbs toward `max_multiplier` (up to `temperatureMaxBoost`, default `4.0x`).
 
-```
-Cold Market (Discounts)           Neutral Zone               Hot Market (Surges)
-      [-1.0  ..  -0.2]          [-0.2  ..  +0.2]              [+0.2  ..  +1.0]
-◄───────────────────────────────┼──────────────┼───────────────────────────────►
- Price approaches minMultiplier   Base Price (1.0x)    Price approaches maxMultiplier
-```
+### Price Scaling & Decay
+- **Stepped Multiplier**: Displayed prices snap in `0.10x` steps with `0.09` hysteresis to prevent flickering between purchases. Payment counts are rounded (minimum `1` item).
+- **Rapid-Purchase Cooling**: When no purchases occur, `temperature` cools linearly back to `0.0` over `temperatureCooldownSeconds` real-time seconds (default `120`s).
+- **Long-Term Demand Decay**: Over elapsed **Minecraft days**, `demandLevel` decays linearly downward toward `-1.0` (`min_multiplier`) based on `baseDaysToMin` (default `24.0` Minecraft days at `normal` volatility).
 
-### 1. Market Zones
-- **Neutral Zone (`-0.2` to `+0.2`)**: The market is stable. Offers sell at their standard base price (`1.0x` $\times$ `base_multiplier`).
-- **Surge / Hot Zone (`+0.2` to `+1.0`)**: High purchase frequency heats up the market. Prices scale proportionally up toward `max_multiplier`.
-- **Discount / Cold Zone (`-1.0` to `-0.2`)**: Long periods without purchases cool down the market. Prices scale downward toward `min_multiplier`.
+### Volatility Presets
 
----
+With default settings in `marketplace.toml` / `singleoffer/general.toml`:
 
-### 2. Volatility Settings (`volatility`)
+| Volatility | Purchases to Max Demand (at 0% temp) | Purchases to 100% Temp | Minecraft Days to Min Demand |
+|:---:|:---:|:---:|:---:|
+| **`slow`** | `2x` base (`600`) | `1.5x` base (`30`) | `2x` base (`48.0` days) |
+| **`normal`** | `1x` base (`300`) | `1x` base (`20`) | `1x` base (`24.0` days) |
+| **`fast`** | `0.5x` base (`150`) | `0.6x` base (`12`) | `0.5x` base (`12.0` days) |
 
-The volatility setting determines how fast prices heat up on purchases and how quickly they cool down over time:
+### Per-Offer Parameters
 
-| Volatility | Heat per Purchase | Real-Time Cooling Half-Life | Recommended Use Case |
-|:---:|:---:|:---:|---|
-| **`slow`** | `+0.02` | **~7 days** | High-volume staples (Cobblestone, Logs, Iron, Food) |
-| **`normal`** | `+0.05` | **~3 days** | Mid-tier commodities, potions, enchanted gear, tools |
-| **`fast`** | `+0.10` | **~1 day** | High-value exotics (Netherite, Elytra, Beacon, Totems) |
-
----
-
-### 3. Multiplier Parameters
-
-Configured via the **Pricing Editor** modal or JSON:
-
-- **`enabled`**: Toggles dynamic pricing on or off for this specific offer.
-- **`base_multiplier`**: Baseline price multiplier (default: `1.0`).
-- **`min_multiplier`**: Price floor (minimum factor, default: `0.25` = 25% minimum cost).
-- **`max_multiplier`**: Price ceiling (maximum factor, default: `4.0` = 400% maximum cost).
-
-*(Prices are always rounded up to whole items, with a minimum of 1 item).*
-
----
-
-## ⚙️ Server Runtime Upkeep & Synchronization
-
-The server evaluates active limits and pricing in a lightweight 1-second heartbeat loop (every 20 ticks):
-
-1. **Restock Timers**: Depleted stock refills back up to `stock_limit` once `restock_seconds` have elapsed.
-2. **Midnight Reset**: Daily purchase records reset automatically at each new game day.
-3. **Exponential Cooling**: Real-world elapsed time decays market temperature back toward discounts when items sit unbought.
-4. **Live Synchronization**: Any price or stock changes are pushed in real-time to all players currently browsing the Marketplace GUI.
-
-
+- **`enabled`**: Enables or disables dynamic pricing for this offer.
+- **`base_multiplier`**: Baseline factor (default `1.0`).
+- **`min_multiplier`**: Minimum factor (default `0.25`).
+- **`max_multiplier`**: Maximum factor (default `4.0`).
+- **`volatility`**: `slow`, `normal`, or `fast`.
