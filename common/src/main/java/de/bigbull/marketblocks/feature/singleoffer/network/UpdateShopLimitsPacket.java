@@ -3,7 +3,6 @@ package de.bigbull.marketblocks.feature.singleoffer.network;
 import de.bigbull.marketblocks.Constants;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.OfferLimit;
-import de.bigbull.marketblocks.feature.singleoffer.entity.ShopEconomyManager;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.singleoffer.menu.SingleOfferShopMenu;
 import de.bigbull.marketblocks.platform.network.PacketContext;
