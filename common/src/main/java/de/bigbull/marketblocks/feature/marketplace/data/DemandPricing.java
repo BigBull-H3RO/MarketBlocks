@@ -42,4 +42,12 @@ public record DemandPricing(
     public static DemandPricing disabled() {
         return new DemandPricing(false, 1.0d, Volatility.NORMAL, 0.25d, 4.0d);
     }
+
+    public boolean isDefaultDisabled() {
+        return !enabled
+                && Double.compare(baseMultiplier, 1.0d) == 0
+                && volatility == Volatility.NORMAL
+                && Double.compare(minMultiplier, 0.25d) == 0
+                && Double.compare(maxMultiplier, 4.0d) == 0;
+    }
 }

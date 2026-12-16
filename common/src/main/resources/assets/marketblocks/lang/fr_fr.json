@@ -51,6 +51,8 @@
   "command.marketblocks.list.tp": "[Téléportation]",
   "command.marketblocks.list.waypoint": "[Waypoint]",
   "command.marketblocks.marketplacelist.entry": "§8▪ §6Place du marché §e%s",
+  "command.marketblocks.reload.marketplace_failed": "§cImpossible de charger marketplace.json (%s). Les données précédentes de la place du marché ont été conservées.",
+  "command.marketblocks.reload.marketplace_warnings": "§ePlace du marché chargée, mais %s page(s) et %s offre(s) ont été ignorées suite à des erreurs (voir le journal du serveur).",
   "command.marketblocks.reload.success": "§aConfiguration de MarketBlocks rechargée avec succès !",
   "command.marketblocks.resetlimits.all.success": "§aToutes les limites journalières et de stock réinitialisées avec succès.",
   "command.marketblocks.resetlimits.daily.all.success": "§aToutes les limites journalières réinitialisées avec succès.",

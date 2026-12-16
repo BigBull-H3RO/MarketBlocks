@@ -2,6 +2,7 @@ package de.bigbull.marketblocks.feature.marketplace.data;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -48,14 +49,18 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Central server-side manager for marketplace data, purchases, and viewer synchronization.
@@ -64,8 +69,10 @@ public final class MarketplaceManager {
     private static final Logger LOGGER = Constants.LOG;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final String FILE_NAME = "marketplace.json";
+    private static final String DEFAULT_TEMPLATE_FILE_NAME = "marketplace_default.json";
     private static final String BACKUP_FILE_SUFFIX = ".bak";
     private static final String TEMP_FILE_SUFFIX = ".tmp";
+    private static final String CORRUPT_FILE_SUFFIX = ".corrupt";
     private static final int AUTO_SAVE_TICKS = 20 * 60;
     private static final int RUNTIME_UPKEEP_INTERVAL_TICKS = 20;
     private static final double MIN_DECAY_DELTA = 1e-4;
@@ -82,6 +89,7 @@ public final class MarketplaceManager {
 
     private final Object lock = new Object();
     private ExecutorService ioExecutor;
+    private volatile Future<?> lastSaveFuture;
     private MarketplaceData data = MarketplaceData.empty();
     private RegistryAccess registryAccess;
     private volatile MinecraftServer server;
@@ -132,6 +140,26 @@ public final class MarketplaceManager {
     private MarketplaceManager() {
     }
 
+    public record ReloadResult(boolean success, int skippedPages, int skippedOffers, String errorMessage) {
+        public boolean hasWarnings() {
+            return skippedPages > 0 || skippedOffers > 0;
+        }
+    }
+
+    private record ParseOutcome(MarketplaceData data, int skippedPages, int skippedOffers, String errorMessage) {
+        boolean success() {
+            return data != null;
+        }
+
+        static ParseOutcome success(MarketplaceData data, int skippedPages, int skippedOffers) {
+            return new ParseOutcome(data, skippedPages, skippedOffers, null);
+        }
+
+        static ParseOutcome failure(String errorMessage) {
+            return new ParseOutcome(null, 0, 0, errorMessage);
+        }
+    }
+
     public void initialize(MinecraftServer server) {
         synchronized (lock) {
             if (initialized) {
@@ -145,18 +173,17 @@ public final class MarketplaceManager {
             this.registryAccess = server.registryAccess();
             Path dir = server.getWorldPath(LevelResource.ROOT).resolve("marketblocks");
             this.configFile = dir.resolve(FILE_NAME);
-            if (!Files.exists(dir)) {
-                try {
-                    Files.createDirectories(dir);
-                } catch (IOException e) {
-                    LOGGER.error("Could not create directory {}", dir, e);
-                }
-            }
-            loadFromDisk();
             initialized = true;
             ticksSinceSave = 0;
             ticksSinceRuntimeUpkeep = 0;
             resetRuntimeUpkeepMarkers();
+            if (MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
+                ensureStorageDirectory();
+                loadFromDisk(true);
+            } else {
+                data = MarketplaceData.empty();
+                dirty = false;
+            }
         }
     }
 
@@ -170,7 +197,9 @@ public final class MarketplaceManager {
                     pendingToFlush = new ArrayList<>(pendingBuyerPurchases.values());
                     pendingBuyerPurchases.clear();
                 }
-                saveNow();
+                if (dirty) {
+                    saveNow();
+                }
                 if (ioExecutor != null) {
                     ioExecutor.shutdown();
                     try {
@@ -182,6 +211,7 @@ public final class MarketplaceManager {
                         Thread.currentThread().interrupt();
                     }
                 }
+                lastSaveFuture = null;
                 data = MarketplaceData.empty();
                 registryAccess = null;
                 server = null;
@@ -209,21 +239,23 @@ public final class MarketplaceManager {
                 return;
             }
 
-            ticksSinceRuntimeUpkeep++;
-            if (ticksSinceRuntimeUpkeep >= RUNTIME_UPKEEP_INTERVAL_TICKS) {
-                ticksSinceRuntimeUpkeep = 0;
-                long gameTime = currentGameTime();
-                boolean runtimeChanged = applyRuntimeUpkeepIfNeeded(gameTime, currentDay());
-                if (runtimeChanged) {
-                    markDirty();
-                    viewerSyncBatch = collectOpenViewerSyncBatchLocked(gameTime);
+            if (MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
+                ticksSinceRuntimeUpkeep++;
+                if (ticksSinceRuntimeUpkeep >= RUNTIME_UPKEEP_INTERVAL_TICKS) {
+                    ticksSinceRuntimeUpkeep = 0;
+                    long gameTime = currentGameTime();
+                    boolean runtimeChanged = applyRuntimeUpkeepIfNeeded(gameTime, currentDay());
+                    if (runtimeChanged) {
+                        markDirty();
+                        viewerSyncBatch = collectOpenViewerSyncBatchLocked(gameTime);
+                    }
                 }
-            }
 
-            if (dirty) {
-                ticksSinceSave++;
-                if (ticksSinceSave >= AUTO_SAVE_TICKS) {
-                    saveNow();
+                if (dirty) {
+                    ticksSinceSave++;
+                    if (ticksSinceSave >= AUTO_SAVE_TICKS) {
+                        saveNow();
+                    }
                 }
             }
 
@@ -420,7 +452,7 @@ public final class MarketplaceManager {
             String normalizedNewName = validation.value();
             if (!page.name().equals(normalizedNewName)) {
                 page.rename(normalizedNewName);
-                markDirty();
+                markDirtyAndSaveNow();
             }
             return MutationResult.success(null);
         }
@@ -508,7 +540,7 @@ public final class MarketplaceManager {
 
             MarketplacePage page = new MarketplacePage(validation.value(), Collections.emptyList());
             data.internalPages().add(page);
-            markDirty();
+            markDirtyAndSaveNow();
             return MutationResult.success(page.copy());
         }
     }
@@ -521,7 +553,7 @@ public final class MarketplaceManager {
                 return MutationResult.failure(Component.translatable("message.marketblocks.marketplace.page_not_found"));
             }
             data.internalPages().remove(index);
-            markDirty();
+            markDirtyAndSaveNow();
             return MutationResult.success(null);
         }
     }
@@ -553,7 +585,7 @@ public final class MarketplaceManager {
                 return MutationResult.failure(Component.translatable("gui.marketblocks.error.invalid_offer"));
             }
             page.internalOffers().add(offer.copy());
-            markDirty();
+            markDirtyAndSaveNow();
             return MutationResult.success(offer.copy());
         }
     }
@@ -590,7 +622,7 @@ public final class MarketplaceManager {
             }
 
             Collections.swap(sourcePage.internalOffers(), oldIndex, newIndex);
-            markDirty();
+            markDirtyAndSaveNow();
             return true;
         }
     }
@@ -605,7 +637,7 @@ public final class MarketplaceManager {
                 int idx = page.findOfferIndex(offerId);
                 if (idx >= 0) {
                     page.internalOffers().remove(idx);
-                    markDirty();
+                    markDirtyAndSaveNow();
                     return true;
                 }
             }
@@ -622,7 +654,7 @@ public final class MarketplaceManager {
             }
             offer.setLimits(limit);
             applyRuntimeUpkeep(offer, currentGameTime(), currentDay());
-            markDirty();
+            markDirtyAndSaveNow();
             return true;
         }
     }
@@ -637,7 +669,7 @@ public final class MarketplaceManager {
             offer.setPricing(pricing);
             offer.setRuntimeState(offer.runtimeState().toBuilder().lockedMultiplier(null).build());
             applyRuntimeUpkeep(offer, currentGameTime(), currentDay());
-            markDirty();
+            markDirtyAndSaveNow();
             return true;
         }
     }
@@ -652,7 +684,7 @@ public final class MarketplaceManager {
             }
             long endTimestamp = durationMillis > 0 ? System.currentTimeMillis() + durationMillis : 0L;
             offer.setRuntimeState(offer.runtimeState().withSale(salePercent, endTimestamp));
-            markDirty();
+            markDirtyAndSaveNow();
             viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
         }
         dispatchViewerSyncBatch(viewerSyncBatch);
@@ -681,7 +713,7 @@ public final class MarketplaceManager {
                 }
             }
             if (changed) {
-                markDirty();
+                markDirtyAndSaveNow();
                 viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
             }
         }
@@ -741,7 +773,7 @@ public final class MarketplaceManager {
                 }
             }
             if (changed) {
-                markDirty();
+                markDirtyAndSaveNow();
                 viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
             }
         }
@@ -1041,74 +1073,182 @@ public final class MarketplaceManager {
         return -1;
     }
 
+    private void awaitPendingSave() {
+        Future<?> pending = this.lastSaveFuture;
+        if (pending == null || pending.isDone()) {
+            return;
+        }
+        try {
+            pending.get(5, TimeUnit.SECONDS);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException | TimeoutException ex) {
+            LOGGER.warn("Timed out waiting for pending marketplace save", ex);
+        }
+    }
+
     public void onDatapackReload() {
         synchronized (lock) {
-            if (!initialized) {
+            if (!initialized || !MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
                 return;
             }
             if (dirty) {
                 saveNow();
             }
         }
+        awaitPendingSave();
         reload();
     }
 
-    public void reload() {
-        ViewerSyncBatch viewerSyncBatch;
+    public ReloadResult reload() {
+        awaitPendingSave();
+        ViewerSyncBatch viewerSyncBatch = ViewerSyncBatch.empty();
+        List<ServerPlayer> viewersToClose = Collections.emptyList();
+        ReloadResult result;
         synchronized (lock) {
-            loadFromDisk();
-            long gameTime = currentGameTime();
-            if (applyRuntimeUpkeepIfNeeded(gameTime, currentDay())) {
-                markDirty();
+            if (!initialized) {
+                return new ReloadResult(true, 0, 0, null);
             }
-            viewerSyncBatch = collectOpenViewerSyncBatchLocked(gameTime);
+            if (!MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
+                data = MarketplaceData.empty();
+                dirty = false;
+                resetRuntimeUpkeepMarkers();
+                if (this.server != null) {
+                    List<ServerPlayer> openViewers = new ArrayList<>();
+                    for (ServerPlayer player : this.server.getPlayerList().getPlayers()) {
+                        if (player.containerMenu instanceof MarketplaceMenu) {
+                            openViewers.add(player);
+                        }
+                    }
+                    viewersToClose = openViewers;
+                }
+                result = new ReloadResult(true, 0, 0, null);
+            } else {
+                ensureStorageDirectory();
+                result = loadFromDisk(false);
+                if (result.success()) {
+                    long gameTime = currentGameTime();
+                    if (applyRuntimeUpkeepIfNeeded(gameTime, currentDay())) {
+                        markDirty();
+                    }
+                    viewerSyncBatch = collectOpenViewerSyncBatchLocked(gameTime);
+                }
+            }
+        }
+        for (ServerPlayer player : viewersToClose) {
+            player.closeContainer();
+            player.sendSystemMessage(Component.translatable("message.marketblocks.marketplace.disabled")
+                    .withStyle(ChatFormatting.RED));
         }
         dispatchViewerSyncBatch(viewerSyncBatch);
+        return result;
     }
 
-    private void loadFromDisk() {
+    private ReloadResult loadFromDisk(boolean initialLoad) {
         if (configFile == null || registryAccess == null) {
-            return;
+            return new ReloadResult(false, 0, 0, "Marketplace storage not initialized");
         }
         resetRuntimeUpkeepMarkers();
 
         Path backupFile = backupFile();
         if (!Files.exists(configFile) && !Files.exists(backupFile)) {
-            data = MarketplaceData.empty();
-            return;
+            return initializeMissingMarketplaceFile(initialLoad);
         }
 
         if (Files.exists(configFile)) {
-            Optional<MarketplaceData> primary = parseDataFile(configFile);
-            if (primary.isPresent()) {
-                data = primary.get();
+            ParseOutcome primary = parseDataFile(configFile);
+            if (primary.success()) {
+                data = primary.data();
                 dirty = false;
-                return;
+                return new ReloadResult(true, primary.skippedPages(), primary.skippedOffers(), null);
             }
+            // Never overwrite a manually edited file with .bak on /mb admin reload.
+            if (!initialLoad) {
+                return new ReloadResult(false, 0, 0, primary.errorMessage());
+            }
+            preserveCorruptPrimaryFile();
         }
 
         if (Files.exists(backupFile)) {
-            Optional<MarketplaceData> backup = parseDataFile(backupFile);
-            if (backup.isPresent()) {
+            ParseOutcome backup = parseDataFile(backupFile);
+            if (backup.success()) {
                 LOGGER.warn("Primary marketplace file is invalid. Restoring from backup {}", backupFile);
-                data = backup.get();
+                data = backup.data();
                 dirty = false;
                 try {
                     Files.copy(backupFile, configFile, StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException ex) {
                     LOGGER.error("Could not restore backup {} to {}", backupFile, configFile, ex);
                 }
-                return;
+                return new ReloadResult(true, backup.skippedPages(), backup.skippedOffers(), null);
             }
         }
 
         LOGGER.error("No valid marketplace data found. Starting with empty data.");
         data = MarketplaceData.empty();
+        dirty = false;
+        return new ReloadResult(false, 0, 0, "No valid marketplace data found");
     }
 
-    private void saveNow() {
-        if (configFile == null || registryAccess == null) {
+    private ReloadResult initializeMissingMarketplaceFile(boolean initialLoad) {
+        Path templateFile = defaultTemplateFile();
+        if (templateFile != null && Files.exists(templateFile)) {
+            ParseOutcome template = parseDataFile(templateFile);
+            if (template.success()) {
+                data = template.data();
+                LOGGER.info("Initialized marketplace from default template {}", templateFile);
+                markDirtyAndSaveNow();
+                return new ReloadResult(true, template.skippedPages(), template.skippedOffers(), null);
+            }
+            LOGGER.error("Default marketplace template {} could not be loaded: {}", templateFile, template.errorMessage());
+            // Keep world file absent so fixing the template allows re-import on next start or reload.
+            data = MarketplaceData.empty();
+            dirty = false;
+            return new ReloadResult(initialLoad, 0, 0, template.errorMessage());
+        }
+        data = MarketplaceData.empty();
+        markDirtyAndSaveNow();
+        return new ReloadResult(true, 0, 0, null);
+    }
+
+    private void preserveCorruptPrimaryFile() {
+        if (configFile == null || !Files.exists(configFile)) {
             return;
+        }
+        Path corruptFile = configFile.resolveSibling(FILE_NAME + CORRUPT_FILE_SUFFIX);
+        try {
+            Files.copy(configFile, corruptFile, StandardCopyOption.REPLACE_EXISTING);
+            LOGGER.warn("Copied invalid marketplace file to {} before attempting backup restore", corruptFile);
+        } catch (IOException ex) {
+            LOGGER.error("Could not preserve invalid marketplace file {}", configFile, ex);
+        }
+    }
+
+    private void ensureStorageDirectory() {
+        if (configFile == null) {
+            return;
+        }
+        Path dir = configFile.getParent();
+        if (dir != null && !Files.exists(dir)) {
+            try {
+                Files.createDirectories(dir);
+            } catch (IOException e) {
+                LOGGER.error("Could not create directory {}", dir, e);
+            }
+        }
+    }
+
+    private Path defaultTemplateFile() {
+        Path configDir = Services.PLATFORM.getConfigDirectory();
+        if (configDir == null) {
+            return null;
+        }
+        return configDir.resolve("marketblocks").resolve(DEFAULT_TEMPLATE_FILE_NAME);
+    }
+
+    private Future<?> saveNow() {
+        if (configFile == null || registryAccess == null || ioExecutor == null || ioExecutor.isShutdown()) {
+            return null;
         }
 
         final MarketplaceData dataSnapshot;
@@ -1127,18 +1267,24 @@ public final class MarketplaceManager {
             ticksSinceSave = 0;
         }
 
-        ioExecutor.submit(() -> {
+        Future<?> submitted = ioExecutor.submit(() -> {
             boolean success = false;
-            try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
-                RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, ra);
-                DataResult<JsonElement> result = MarketplaceData.CODEC.encodeStart(ops, dataSnapshot);
-                if (result.error().isPresent()) {
-                    LOGGER.error("Error serializing marketplace data: {}", result.error().get().message());
-                } else {
-                    JsonElement json = result.result().orElseGet(JsonObject::new);
-                    GSON.toJson(json, writer);
-                    writer.flush();
-                    success = true;
+            try {
+                Path parentDir = targetFile.getParent();
+                if (parentDir != null) {
+                    Files.createDirectories(parentDir);
+                }
+                try (BufferedWriter writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8)) {
+                    RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, ra);
+                    DataResult<JsonElement> result = MarketplaceData.CODEC.encodeStart(ops, dataSnapshot);
+                    if (result.error().isPresent()) {
+                        LOGGER.error("Error serializing marketplace data: {}", result.error().get().message());
+                    } else {
+                        JsonElement json = result.result().orElseGet(JsonObject::new);
+                        GSON.toJson(json, writer);
+                        writer.flush();
+                        success = true;
+                    }
                 }
             } catch (IOException ex) {
                 LOGGER.error("Could not write temporary marketplace file {}", tempFile, ex);
@@ -1167,22 +1313,124 @@ public final class MarketplaceManager {
                 }
             }
         });
+        this.lastSaveFuture = submitted;
+        return submitted;
     }
 
-    private Optional<MarketplaceData> parseDataFile(Path file) {
+    private ParseOutcome parseDataFile(Path file) {
         try (BufferedReader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            JsonElement element = JsonParser.parseReader(reader);
-            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registryAccess);
-            DataResult<MarketplaceData> result = MarketplaceData.CODEC.parse(ops, element);
-            if (result.result().isPresent()) {
-                return result.result();
+            JsonElement rootElement = JsonParser.parseReader(reader);
+            if (rootElement == null || !rootElement.isJsonObject()) {
+                String message = "Root element must be a JSON object";
+                LOGGER.error("Error loading marketplace file {}: {}", file, message);
+                return ParseOutcome.failure(message);
             }
-            LOGGER.error("Error loading marketplace file {}: {}", file,
-                    result.error().map(DataResult.Error::message).orElse("unknown parse error"));
-            return Optional.empty();
+
+            JsonObject root = rootElement.getAsJsonObject();
+            JsonElement pagesElement = root.get("pages");
+            if (pagesElement == null || pagesElement.isJsonNull()) {
+                return ParseOutcome.success(MarketplaceData.empty(), 0, 0);
+            }
+            if (!pagesElement.isJsonArray()) {
+                String message = "'pages' must be a JSON array";
+                LOGGER.error("Error loading marketplace file {}: {}", file, message);
+                return ParseOutcome.failure(message);
+            }
+
+            RegistryOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, registryAccess);
+            JsonArray pagesArray = pagesElement.getAsJsonArray();
+            List<MarketplacePage> parsedPages = new ArrayList<>();
+            Set<String> seenPageNames = new HashSet<>();
+            Set<UUID> seenOfferIds = new HashSet<>();
+            int skippedPages = 0;
+            int skippedOffers = 0;
+
+            for (int pageIndex = 0; pageIndex < pagesArray.size(); pageIndex++) {
+                if (parsedPages.size() >= MAX_PAGES) {
+                    skippedPages += pagesArray.size() - pageIndex;
+                    LOGGER.warn("Skipping remaining pages in {}: page limit {} reached", file.getFileName(), MAX_PAGES);
+                    break;
+                }
+
+                JsonElement pageElement = pagesArray.get(pageIndex);
+                if (pageElement == null || !pageElement.isJsonObject()) {
+                    skippedPages++;
+                    LOGGER.warn("Skipping invalid page #{} in {}: expected JSON object", pageIndex + 1, file.getFileName());
+                    continue;
+                }
+
+                JsonObject pageObject = pageElement.getAsJsonObject();
+                JsonElement nameElement = pageObject.get("name");
+                if (nameElement == null || !nameElement.isJsonPrimitive() || !nameElement.getAsJsonPrimitive().isString()) {
+                    skippedPages++;
+                    LOGGER.warn("Skipping page #{} in {}: missing string 'name'", pageIndex + 1, file.getFileName());
+                    continue;
+                }
+
+                String pageName = normalizePageName(nameElement.getAsString());
+                if (pageName.isEmpty() || pageName.length() > MAX_PAGE_NAME_LENGTH) {
+                    skippedPages++;
+                    LOGGER.warn("Skipping page #{} in {}: invalid name '{}' (must be 1..{} chars)",
+                            pageIndex + 1, file.getFileName(), pageName, MAX_PAGE_NAME_LENGTH);
+                    continue;
+                }
+                if (!seenPageNames.add(pageName.toLowerCase(Locale.ROOT))) {
+                    skippedPages++;
+                    LOGGER.warn("Skipping duplicate page '{}' in {}", pageName, file.getFileName());
+                    continue;
+                }
+
+                List<MarketplaceOffer> parsedOffers = new ArrayList<>();
+                JsonElement offersElement = pageObject.get("offers");
+                if (offersElement != null && !offersElement.isJsonNull()) {
+                    if (!offersElement.isJsonArray()) {
+                        skippedPages++;
+                        LOGGER.warn("Skipping page '{}' in {}: 'offers' must be a JSON array", pageName, file.getFileName());
+                        continue;
+                    }
+                    JsonArray offersArray = offersElement.getAsJsonArray();
+                    for (int offerIndex = 0; offerIndex < offersArray.size(); offerIndex++) {
+                        if (parsedOffers.size() >= MAX_OFFERS_PER_PAGE) {
+                            skippedOffers += offersArray.size() - offerIndex;
+                            LOGGER.warn("Skipping remaining offers on page '{}' in {}: limit {} reached",
+                                    pageName, file.getFileName(), MAX_OFFERS_PER_PAGE);
+                            break;
+                        }
+                        JsonElement offerElement = offersArray.get(offerIndex);
+                        DataResult<MarketplaceOffer> offerResult = MarketplaceOffer.CODEC.parse(ops, offerElement);
+                        if (offerResult.result().isEmpty()) {
+                            skippedOffers++;
+                            String error = offerResult.error().map(DataResult.Error::message).orElse("unknown parse error");
+                            LOGGER.warn("Skipping invalid offer #{} on page '{}' in {}: {}",
+                                    offerIndex + 1, pageName, file.getFileName(), error);
+                            continue;
+                        }
+                        MarketplaceOffer offer = offerResult.result().get();
+                        DataResult<Void> validation = offer.validate();
+                        if (validation.error().isPresent()) {
+                            skippedOffers++;
+                            LOGGER.warn("Skipping invalid offer #{} on page '{}' in {}: {}",
+                                    offerIndex + 1, pageName, file.getFileName(), validation.error().get().message());
+                            continue;
+                        }
+                        if (!seenOfferIds.add(offer.id())) {
+                            UUID replacementId = UUID.randomUUID();
+                            seenOfferIds.add(replacementId);
+                            LOGGER.warn("Duplicate offer UUID {} on page '{}' in {}; assigned {}",
+                                    offer.id(), pageName, file.getFileName(), replacementId);
+                            offer = new MarketplaceOffer(replacementId, offer.result(), offer.originalPayments(),
+                                    offer.limits(), offer.pricing(), offer.runtimeState());
+                        }
+                        parsedOffers.add(offer);
+                    }
+                }
+                parsedPages.add(new MarketplacePage(pageName, parsedOffers));
+            }
+
+            return ParseOutcome.success(new MarketplaceData(parsedPages), skippedPages, skippedOffers);
         } catch (IOException | JsonParseException | IllegalArgumentException ex) {
             LOGGER.error("Could not read marketplace file {}", file, ex);
-            return Optional.empty();
+            return ParseOutcome.failure(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
         }
     }
 
@@ -1209,6 +1457,12 @@ public final class MarketplaceManager {
             dirty = true;
             ticksSinceSave = 0;
         }
+    }
+
+    private void markDirtyAndSaveNow() {
+        dirty = true;
+        ticksSinceSave = 0;
+        saveNow();
     }
 
     private void ensureInitialized() {

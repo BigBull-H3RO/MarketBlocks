@@ -51,6 +51,8 @@
   "command.marketblocks.list.tp": "[Teleport]",
   "command.marketblocks.list.waypoint": "[Waypoint]",
   "command.marketblocks.marketplacelist.entry": "§8▪ §6Marketplace §e%s",
+  "command.marketblocks.reload.marketplace_failed": "§cFailed to load marketplace.json (%s). Kept previous marketplace data.",
+  "command.marketblocks.reload.marketplace_warnings": "§eMarketplace loaded, but %s page(s) and %s offer(s) were skipped due to errors (see server log).",
   "command.marketblocks.reload.success": "§aMarketBlocks configuration reloaded successfully!",
   "command.marketblocks.resetlimits.all.success": "§aAll daily and stock limits reset successfully.",
   "command.marketblocks.resetlimits.daily.all.success": "§aAll daily limits reset successfully.",

@@ -5,6 +5,7 @@
 ### Added
 - Trends & Sales section in the Trade Book displaying active Marketplace and Admin Shop sales alongside NPC trends
 - Config option to disable sales globally
+- Optional marketplace_default.json template in the config folder to pre-configure the Marketplace for new worlds and modpacks
 
 ### Changed
 - Redesign the Admin Shop star icon without the dark frame and display it instead of a default player head in the Trade Book
@@ -12,6 +13,10 @@
 - Persist admin edit mode across world rejoins and server restarts for operators
 - Switch /marketblocks admin sale shop commands to Admin Shop IDs and show slot number and price in marketplace sale suggestions
 - Move Top Sellers to the end of the Trade Book and remove the Marketplace Top section
+- Save Marketplace editor changes immediately to marketplace.json, omit unused limit/pricing/runtime fields, and accept readable UUID strings and case-insensitive volatility values
+
+### Fixed
+- Fix /marketblocks admin reload overwriting manually edited marketplace.json files with backups on syntax errors, and skip invalid single offers instead of failing the entire file
 
 ## [1.2.0] - 2026-12-10 - "The Admin Economy and Trader Overhaul Update"
 

@@ -13,6 +13,7 @@ config/marketblocks/
 ├── main.toml                       (Teleport, Trade Book, sales toggle, integrations)
 ├── client.toml                     (Client rendering & economy overlay badges)
 ├── marketplace.toml                (Marketplace toggle, reset mode, demand curve, notifications)
+├── marketplace_default.json        (Optional default Marketplace template for new worlds)
 ├── trader/
 │   ├── trader.toml                 (Trader NPC spawning, budgets, saturation, loot, rage mode)
 │   ├── trader_item_values.json     (Custom item coin values)
@@ -160,5 +161,5 @@ Applied when placing a new shop block. If a settings tab is disabled in `general
 
 ## 7. World Data (`<world>/marketblocks/`)
 
-- **`marketplace.json`**: Marketplace category pages, offers, limits, and pricing config.
-- **`marketplace.json.bak`**: Automatic backup created on every write.
+- **`marketplace.json`**: Active Marketplace category pages, offers, limits, pricing, and runtime state (seeded from `config/marketblocks/marketplace_default.json` on first world load if present).
+- **`marketplace.json.bak`**: Automatic backup created before each overwrite.

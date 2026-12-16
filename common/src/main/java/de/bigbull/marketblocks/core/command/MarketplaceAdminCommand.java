@@ -213,10 +213,24 @@ public final class MarketplaceAdminCommand {
                         .executes(context -> {
                             TomlConfigManager.loadAll();
                             TomlConfigManager.syncToAll(context.getSource().getServer());
-                            MarketplaceManager.get().reload();
+                            MarketplaceManager.ReloadResult marketplaceReload = MarketplaceManager.get().reload();
                             TraderEconomyManager.get().load();
+                            if (!marketplaceReload.success()) {
+                                context.getSource().sendFailure(Component.translatable(
+                                        "command.marketblocks.reload.marketplace_failed",
+                                        marketplaceReload.errorMessage() != null ? marketplaceReload.errorMessage() : "unknown error"));
+                                return 0;
+                            }
                             context.getSource().sendSuccess(
                                     () -> Component.translatable("command.marketblocks.reload.success"), true);
+                            if (marketplaceReload.hasWarnings()) {
+                                context.getSource().sendSuccess(
+                                        () -> Component.translatable(
+                                                "command.marketblocks.reload.marketplace_warnings",
+                                                marketplaceReload.skippedPages(),
+                                                marketplaceReload.skippedOffers()),
+                                        false);
+                            }
                             return 1;
                         }))
                 .then(Commands.literal("resetlimits")
