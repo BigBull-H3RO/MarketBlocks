@@ -34,10 +34,15 @@ public class SaleEntryElement implements ITradeBookElement {
         }
 
         String sourceType = parts[1];
-        String titleFull = parts[2];
+        boolean isShop = "SHOP".equals(sourceType);
+        String titleFull = parts[2].isEmpty() && !isShop
+                ? Component.translatable("gui.marketblocks.trade_book.sales.marketplace").getString()
+                : parts[2];
         String percentText = parts[3];
         boolean isDiscount = Boolean.parseBoolean(parts[4]);
-        String timeText = parts[5];
+        String timeText = "PERMANENT".equals(parts[5])
+                ? Component.translatable("gui.marketblocks.trade_book.sales.permanent").getString()
+                : parts[5];
         String offerId = parts[6];
         String shopId = parts[7];
         String coordsText = parts[8];
@@ -49,7 +54,6 @@ public class SaleEntryElement implements ITradeBookElement {
         TradeBookLayoutUtils.drawRightAlignedString(graphics, context, percentText, startX, startY,
                 lineWidth, percentColor, false);
 
-        boolean isShop = "SHOP".equals(sourceType);
         String prefix = isShop
                 ? "★ "
                 : Component.translatable("gui.marketblocks.trade_book.sales.market_tag").getString() + " ";

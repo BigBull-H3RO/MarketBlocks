@@ -440,9 +440,7 @@ public class TradeBookItem extends Item {
                     ItemStack p2 = effective.size() > 1 ? effective.get(1) : ItemStack.EMPTY;
                     String timeText = formatSaleDurationMillis(offer.runtimeState().saleEndTimestamp() - nowMillis,
                             offer.runtimeState().saleEndTimestamp() <= 0L);
-                    String title = mpPage.name() != null && !mpPage.name().isBlank()
-                            ? mpPage.name()
-                            : Component.translatable("gui.marketblocks.trade_book.sales.marketplace").getString();
+                    String title = mpPage.name() != null && !mpPage.name().isBlank() ? mpPage.name() : "";
                     activeSales.add(new ActiveSaleItem(
                             "MARKET",
                             title,
@@ -587,14 +585,14 @@ public class TradeBookItem extends Item {
 
     private String formatSaleDurationMillis(long remainingMillis, boolean permanent) {
         if (permanent) {
-            return Component.translatable("gui.marketblocks.trade_book.sales.permanent").getString();
+            return "PERMANENT";
         }
         return formatRemainingSeconds(Math.max(0L, remainingMillis / 1000L));
     }
 
     private String formatSaleDurationTicks(long remainingTicks, boolean permanent) {
         if (permanent) {
-            return Component.translatable("gui.marketblocks.trade_book.sales.permanent").getString();
+            return "PERMANENT";
         }
         return formatRemainingSeconds(Math.max(0L, remainingTicks / 20L));
     }

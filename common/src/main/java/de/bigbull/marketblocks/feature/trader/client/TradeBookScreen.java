@@ -417,20 +417,26 @@ public class TradeBookScreen extends Screen {
             for (FormattedCharSequence line : lines) {
                 final int[] currentX = { scaledTextX };
                 final String[] lastProcessedInsertion = { null };
+                final boolean[] centerLine = { false };
                 final int currentLineY = lineY;
 
                 line.accept((index, style, codePoint) -> {
                     String insertion = style.getInsertion();
-                    if (insertion != null && !insertion.equals(lastProcessedInsertion[0])) {
-                        for (ITradeBookElement element : elements) {
-                            if (element.canHandle(insertion)) {
-                                int renderX = element.isInline() ? currentX[0] : scaledTextX;
-                                element.render(guiGraphics, insertion, renderX, currentLineY, mouseX, mouseY, scale, context);
-                                break;
-                            }
+                    if (insertion != null) {
+                        if (insertion.startsWith("CENTER_LINE")) {
+                            centerLine[0] = true;
                         }
-                        lastProcessedInsertion[0] = insertion;
-                    } else if (insertion == null) {
+                        if (!insertion.equals(lastProcessedInsertion[0])) {
+                            for (ITradeBookElement element : elements) {
+                                if (element.canHandle(insertion)) {
+                                    int renderX = element.isInline() ? currentX[0] : scaledTextX;
+                                    element.render(guiGraphics, insertion, renderX, currentLineY, mouseX, mouseY, scale, context);
+                                    break;
+                                }
+                            }
+                            lastProcessedInsertion[0] = insertion;
+                        }
+                    } else {
                         lastProcessedInsertion[0] = null;
                     }
                     currentX[0] += this.font.width(FormattedCharSequence.forward(Character.toString(codePoint), style));
@@ -438,7 +444,7 @@ public class TradeBookScreen extends Screen {
                 });
 
                 int drawX = scaledTextX;
-                if (hasInsertion(line, "CENTER_LINE")) {
+                if (centerLine[0]) {
                     int scaledLineWidth = (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
                     drawX = scaledTextX + Math.max(0, (scaledLineWidth - this.font.width(line)) / 2);
                 }
