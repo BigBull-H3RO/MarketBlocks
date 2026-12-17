@@ -37,6 +37,7 @@ config/marketblocks/
 | `teleportRequiresOp` | `false` | When `enableTeleport = true`, restricts teleporting to OP level 2. |
 | `showShopIdWithName` | `true` | Shows shop ID alongside shop names (e.g. `My Shop (#A1F2)`). |
 | `enableSales` | `true` | Enables promotional sales for Marketplace offers and Admin Shops, and shows sales in the Trade Book. |
+| `freezeDynamicPricingDuringSale` | `false` | `false`: starting a sale resets dynamic pricing to `1.0x` and pauses it until the sale ends. `true`: freezes dynamic pricing during a sale and resumes from the same level afterwards. |
 
 ### `[Integrations]`
 | Key | Default | Description |

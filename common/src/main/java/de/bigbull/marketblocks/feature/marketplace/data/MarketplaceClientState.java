@@ -18,6 +18,9 @@ public final class MarketplaceClientState {
     private static Set<GlobalPos> linkedBlocks = Collections.emptySet();
     private static long lastSyncTimeMillis;
     private static boolean lastEditMode = false;
+    private static final long PENDING_FOCUS_TIMEOUT_MS = 5000L;
+    private static UUID pendingFocusOfferId = null;
+    private static long pendingFocusSetAtMillis = 0L;
 
     private MarketplaceClientState() {
     }
@@ -42,6 +45,8 @@ public final class MarketplaceClientState {
         linkedBlocks = Collections.emptySet();
         lastSyncTimeMillis = 0L;
         lastEditMode = false;
+        pendingFocusOfferId = null;
+        pendingFocusSetAtMillis = 0L;
     }
 
     public static MarketplaceData data() {
@@ -65,5 +70,30 @@ public final class MarketplaceClientState {
 
     public static long lastSyncTimeMillis() {
         return lastSyncTimeMillis;
+    }
+
+    public static void setPendingFocusOffer(UUID offerId) {
+        pendingFocusOfferId = offerId;
+        pendingFocusSetAtMillis = offerId != null ? System.currentTimeMillis() : 0L;
+    }
+
+    public static UUID peekPendingFocusOffer() {
+        if (pendingFocusOfferId == null) {
+            return null;
+        }
+        if (System.currentTimeMillis() - pendingFocusSetAtMillis > PENDING_FOCUS_TIMEOUT_MS) {
+            clearPendingFocusOffer();
+            return null;
+        }
+        return pendingFocusOfferId;
+    }
+
+    public static long pendingFocusSetAtMillis() {
+        return pendingFocusSetAtMillis;
+    }
+
+    public static void clearPendingFocusOffer() {
+        pendingFocusOfferId = null;
+        pendingFocusSetAtMillis = 0L;
     }
 }

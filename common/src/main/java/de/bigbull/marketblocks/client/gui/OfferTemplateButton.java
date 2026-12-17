@@ -92,7 +92,7 @@ public class OfferTemplateButton extends Button {
         }
     }
 
-    private void renderPaymentItem(GuiGraphics graphics, Font font, ItemStack effective, ItemStack original, int x, int y) {
+    public static void renderPaymentItem(GuiGraphics graphics, Font font, ItemStack effective, ItemStack original, int x, int y) {
         graphics.renderItem(effective, x, y);
         if (!original.isEmpty() && effective.getCount() != original.getCount()) {
             graphics.renderItemDecorations(font, effective, x, y, "");

@@ -3,8 +3,9 @@
 ## [Unreleased]
 
 ### Added
-- Trends & Sales section in the Trade Book displaying active Marketplace and Admin Shop sales alongside NPC trends
+- Trends & Sales section in the Trade Book displaying active Marketplace and Admin Shop sales with live countdowns, strikethrough prices, click-to-open Marketplace links, and NPC trends
 - Config option to disable sales globally
+- Config option to freeze dynamic pricing during active sales instead of resetting it to neutral
 - Optional marketplace_default.json template in the config folder to pre-configure the Marketplace for new worlds and modpacks
 
 ### Changed
@@ -14,6 +15,8 @@
 - Switch /marketblocks admin sale shop commands to Admin Shop IDs and show slot number and price in marketplace sale suggestions
 - Move Top Sellers to the end of the Trade Book and remove the Marketplace Top section
 - Save Marketplace editor changes immediately to marketplace.json, omit unused limit/pricing/runtime fields, and accept readable UUID strings and case-insensitive volatility values
+- Improve Trade Book offer readability with a bronze-gray frame background and update outdated NPC Buyer wording to Wandering Shop Traders
+- Unify promotional sales across Marketplace and Admin Shops so active sales override dynamic pricing directly and reset it to neutral afterwards by default
 
 ### Fixed
 - Fix /marketblocks admin reload overwriting manually edited marketplace.json files with backups on syntax errors, and skip invalid single offers instead of failing the entire file

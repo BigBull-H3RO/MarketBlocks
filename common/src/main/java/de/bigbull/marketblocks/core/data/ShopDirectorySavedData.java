@@ -48,6 +48,8 @@ public class ShopDirectorySavedData extends SavedData {
             ShopCategory shopCategory,
             ItemStack payment1,
             ItemStack payment2,
+            ItemStack basePayment1,
+            ItemStack basePayment2,
             ItemStack result,
             int totalSales,
             boolean isAdminShop,
@@ -116,6 +118,8 @@ public class ShopDirectorySavedData extends SavedData {
             ShopCategory shopCategory,
             ItemStack payment1,
             ItemStack payment2,
+            ItemStack basePayment1,
+            ItemStack basePayment2,
             ItemStack result,
             int totalSales,
             boolean isAdminShop,
@@ -144,6 +148,8 @@ public class ShopDirectorySavedData extends SavedData {
                 shopCategory,
                 copyStack(payment1),
                 copyStack(payment2),
+                isAdminShop ? copyStack(basePayment1) : ItemStack.EMPTY,
+                isAdminShop ? copyStack(basePayment2) : ItemStack.EMPTY,
                 copyStack(result),
                 totalSales,
                 isAdminShop,
@@ -317,6 +323,12 @@ public class ShopDirectorySavedData extends SavedData {
             if (!entry.payment2().isEmpty()) {
                 shopTag.put("Payment2", entry.payment2().save(registries));
             }
+            if (!entry.basePayment1().isEmpty()) {
+                shopTag.put("BasePayment1", entry.basePayment1().save(registries));
+            }
+            if (!entry.basePayment2().isEmpty()) {
+                shopTag.put("BasePayment2", entry.basePayment2().save(registries));
+            }
             if (!entry.result().isEmpty()) {
                 shopTag.put("Result", entry.result().save(registries));
             }
@@ -404,6 +416,8 @@ public class ShopDirectorySavedData extends SavedData {
 
                     ItemStack payment1 = shopTag.contains("Payment1") ? ItemStack.parseOptional(registries, shopTag.getCompound("Payment1")) : ItemStack.EMPTY;
                     ItemStack payment2 = shopTag.contains("Payment2") ? ItemStack.parseOptional(registries, shopTag.getCompound("Payment2")) : ItemStack.EMPTY;
+                    ItemStack basePayment1 = shopTag.contains("BasePayment1") ? ItemStack.parseOptional(registries, shopTag.getCompound("BasePayment1")) : ItemStack.EMPTY;
+                    ItemStack basePayment2 = shopTag.contains("BasePayment2") ? ItemStack.parseOptional(registries, shopTag.getCompound("BasePayment2")) : ItemStack.EMPTY;
                     ItemStack result = shopTag.contains("Result") ? ItemStack.parseOptional(registries, shopTag.getCompound("Result")) : ItemStack.EMPTY;
                     int totalSales = shopTag.getInt("TotalSales");
                     Double salePercent = shopTag.contains("SalePercent", Tag.TAG_DOUBLE) ? shopTag.getDouble("SalePercent") : null;
@@ -419,6 +433,8 @@ public class ShopDirectorySavedData extends SavedData {
                             shopCategory,
                             payment1,
                             payment2,
+                            basePayment1,
+                            basePayment2,
                             result,
                             totalSales,
                             isAdminShop,

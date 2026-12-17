@@ -53,6 +53,8 @@ public class TradeBookScreen extends Screen {
 
     private final List<Component> originalPages;
     private final Map<String, ShopOfferData> offers;
+    private final long openedAtMillis;
+    private long lastExpiryCheckSecond = -1L;
     private int currentPage = 0;
     private PageButton forwardButton;
     private PageButton backButton;
@@ -72,8 +74,9 @@ public class TradeBookScreen extends Screen {
 
     public TradeBookScreen(List<Component> pages, Map<String, ShopOfferData> offers) {
         super(GameNarrator.NO_TITLE);
-        this.originalPages = pages != null ? List.copyOf(pages) : List.of();
+        this.originalPages = pages != null ? new ArrayList<>(pages) : new ArrayList<>();
         this.offers = offers != null ? Map.copyOf(offers) : Map.of();
+        this.openedAtMillis = Util.getMillis();
 
         elements.add(new ShopEntryElement());
         elements.add(new TopSellerElement());
@@ -102,6 +105,94 @@ public class TradeBookScreen extends Screen {
                 .build());
 
         this.updateButtonVisibility();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        long elapsedSeconds = Math.max(0L, (Util.getMillis() - this.openedAtMillis) / 1000L);
+        if (elapsedSeconds == this.lastExpiryCheckSecond) {
+            return;
+        }
+        this.lastExpiryCheckSecond = elapsedSeconds;
+        if (pruneExpiredSales(elapsedSeconds)) {
+            paginate();
+            this.updateButtonVisibility();
+        }
+    }
+
+    private boolean pruneExpiredSales(long elapsedSeconds) {
+        boolean anyRemoved = false;
+        for (int pageIdx = 0; pageIdx < this.originalPages.size(); pageIdx++) {
+            Component page = this.originalPages.get(pageIdx);
+            List<Component> siblings = page.getSiblings();
+            if (siblings.isEmpty()) {
+                continue;
+            }
+            boolean hasAnySaleOnPage = false;
+            boolean pageChanged = false;
+            int firstRemovedPos = -1;
+            List<Component> filtered = new ArrayList<>(siblings.size());
+
+            int i = 0;
+            while (i < siblings.size()) {
+                Component curr = siblings.get(i);
+                String ins = curr.getStyle().getInsertion();
+                if ("BLOCK_START".equals(ins) && i + 1 < siblings.size()) {
+                    Component next = siblings.get(i + 1);
+                    String nextIns = next.getStyle().getInsertion();
+                    if (nextIns != null && nextIns.startsWith("SALE_ENTRY||")) {
+                        int blockEnd = (i + 2 < siblings.size() && "DIVIDER".equals(siblings.get(i + 2).getStyle().getInsertion()))
+                                ? i + 3
+                                : i + 2;
+                        if (SaleEntryElement.isExpired(nextIns, elapsedSeconds)) {
+                            if (firstRemovedPos < 0) {
+                                firstRemovedPos = filtered.size();
+                            }
+                            pageChanged = true;
+                            i = blockEnd;
+                            continue;
+                        }
+                        hasAnySaleOnPage = true;
+                        for (int k = i; k < blockEnd; k++) {
+                            filtered.add(siblings.get(k));
+                        }
+                        i = blockEnd;
+                        continue;
+                    }
+                }
+                if (ins != null && ins.startsWith("SALE_ENTRY||")) {
+                    if (SaleEntryElement.isExpired(ins, elapsedSeconds)) {
+                        if (firstRemovedPos < 0) {
+                            firstRemovedPos = filtered.size();
+                        }
+                        pageChanged = true;
+                        i++;
+                        continue;
+                    }
+                    hasAnySaleOnPage = true;
+                }
+                filtered.add(curr);
+                i++;
+            }
+
+            if (pageChanged) {
+                if (!hasAnySaleOnPage && firstRemovedPos >= 0) {
+                    Component emptyMsg = Component.translatable("gui.marketblocks.trade_book.sales.empty")
+                            .withStyle(style -> style.withColor(ChatFormatting.GRAY)
+                                    .withInsertion("PAGE_SCALE:0.75"));
+                    filtered.add(firstRemovedPos, emptyMsg);
+                    filtered.add(firstRemovedPos + 1, Component.literal("\n"));
+                }
+                MutableComponent rebuilt = page.plainCopy().withStyle(page.getStyle());
+                for (Component child : filtered) {
+                    rebuilt.append(child);
+                }
+                this.originalPages.set(pageIdx, rebuilt);
+                anyRemoved = true;
+            }
+        }
+        return anyRemoved;
     }
 
     private String extractSectionTitle(String pageText) {
@@ -336,7 +427,9 @@ public class TradeBookScreen extends Screen {
         int leftPos = (this.width - IMAGE_WIDTH) / 2;
         int topPos = 2;
 
-        TradeBookRenderContext context = new TradeBookRenderContext(this.font, this.offers, this.tooltipRenderers, this.activeZones);
+        long elapsedSeconds = Math.max(0L, (Util.getMillis() - this.openedAtMillis) / 1000L);
+        TradeBookRenderContext context = new TradeBookRenderContext(
+                this.font, this.offers, this.tooltipRenderers, this.activeZones, elapsedSeconds);
 
         if (!this.paginatedLines.isEmpty()) {
             renderPage(guiGraphics, this.currentPage, leftPos + LEFT_PAGE_X, topPos + PAGE_TOP_Y, mouseX, mouseY, context);

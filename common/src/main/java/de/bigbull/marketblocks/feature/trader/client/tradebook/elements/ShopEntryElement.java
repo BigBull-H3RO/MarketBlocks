@@ -136,13 +136,13 @@ public class ShopEntryElement implements ITradeBookElement {
             int offerX = startX + 30;
             int frameX = offerX - 3;
             int frameY = currentY - 5;
-            graphics.blit(TradeBookLayoutUtils.OFFER_GUI, frameX, frameY, 0, 2, 96, 28, 96, 32);
+            TradeBookLayoutUtils.renderOfferFrame(graphics, frameX, frameY);
 
             String noOfferStr = Component.translatable("gui.marketblocks.trade_book.active.no_offer").getString();
             int noOfferWidth = context.getFont().width(noOfferStr);
             int noOfferX = frameX + (96 - noOfferWidth) / 2;
 
-            graphics.drawString(context.getFont(), noOfferStr, noOfferX, currentY + 6, 0xAAAAAA, false);
+            graphics.drawString(context.getFont(), noOfferStr, noOfferX, currentY + 6, 0xE0E0E0, true);
 
             renderCompass(graphics, startX, currentY, px, py, pz, dim, scale);
             currentY += 21;

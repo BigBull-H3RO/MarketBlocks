@@ -364,8 +364,10 @@ public class TradeBookItem extends Item {
     private record ActiveSaleItem(
             String sourceType,
             String title,
+            String slotNumber,
+            String marketOfferUuid,
             double salePercent,
-            String timeText,
+            long remainingSeconds,
             TradeBookOpenPacket.ShopOfferData offerData,
             String shopId,
             String coordsText,
@@ -430,23 +432,32 @@ public class TradeBookItem extends Item {
 
         if (MarketplaceConfig.ENABLE_MARKETPLACE.get()) {
             for (MarketplacePage mpPage : MarketplaceManager.get().snapshot().pages()) {
-                for (MarketplaceOffer offer : mpPage.offers()) {
+                List<MarketplaceOffer> pageOffers = mpPage.offers();
+                for (int slotIdx = 0; slotIdx < pageOffers.size(); slotIdx++) {
+                    MarketplaceOffer offer = pageOffers.get(slotIdx);
                     if (!offer.runtimeState().isSaleActive()) {
                         continue;
                     }
                     double percent = offer.runtimeState().salePercent().orElse(0.0);
                     List<ItemStack> effective = offer.effectivePayments();
+                    List<ItemStack> original = offer.originalPayments();
                     ItemStack p1 = effective.size() > 0 ? effective.get(0) : ItemStack.EMPTY;
                     ItemStack p2 = effective.size() > 1 ? effective.get(1) : ItemStack.EMPTY;
-                    String timeText = formatSaleDurationMillis(offer.runtimeState().saleEndTimestamp() - nowMillis,
+                    ItemStack orig1 = original.size() > 0 ? original.get(0) : ItemStack.EMPTY;
+                    ItemStack orig2 = original.size() > 1 ? original.get(1) : ItemStack.EMPTY;
+                    long remainingSeconds = computeRemainingSecondsMillis(
+                            offer.runtimeState().saleEndTimestamp() - nowMillis,
                             offer.runtimeState().saleEndTimestamp() <= 0L);
                     String title = mpPage.name() != null && !mpPage.name().isBlank() ? mpPage.name() : "";
                     activeSales.add(new ActiveSaleItem(
                             "MARKET",
                             title,
+                            String.valueOf(slotIdx + 1),
+                            offer.id().toString(),
                             percent,
-                            timeText,
-                            new TradeBookOpenPacket.ShopOfferData(p1.copy(), p2.copy(), offer.result().copy()),
+                            remainingSeconds,
+                            new TradeBookOpenPacket.ShopOfferData(p1.copy(), p2.copy(), offer.result().copy(),
+                                    orig1.copy(), orig2.copy()),
                             "",
                             "",
                             false));
@@ -461,15 +472,19 @@ public class TradeBookItem extends Item {
             double percent = shop.salePercent();
             BlockPos pos = shop.pos().pos();
             String coords = pos.getX() + ", " + pos.getY() + ", " + pos.getZ();
-            String timeText = formatSaleDurationTicks(shop.saleEndGameTick() - gameTime,
+            long remainingSeconds = computeRemainingSecondsTicks(
+                    shop.saleEndGameTick() - gameTime,
                     shop.saleEndGameTick() <= 0L);
             String title = ShopDirectorySavedData.formatShopName(shop.shopName(), shop.shopId());
             activeSales.add(new ActiveSaleItem(
                     "SHOP",
                     title,
+                    "",
+                    "",
                     percent,
-                    timeText,
-                    new TradeBookOpenPacket.ShopOfferData(shop.payment1().copy(), shop.payment2().copy(), shop.result().copy()),
+                    remainingSeconds,
+                    new TradeBookOpenPacket.ShopOfferData(shop.payment1().copy(), shop.payment2().copy(),
+                            shop.result().copy(), shop.basePayment1().copy(), shop.basePayment2().copy()),
                     shop.shopId(),
                     coords,
                     canTeleport));
@@ -502,11 +517,13 @@ public class TradeBookItem extends Item {
                     sanitizeMarkerField(item.title()),
                     percentText,
                     String.valueOf(isDiscount),
-                    sanitizeMarkerField(item.timeText()),
+                    String.valueOf(item.remainingSeconds()),
                     offerId,
                     sanitizeMarkerField(item.shopId()),
                     sanitizeMarkerField(item.coordsText()),
-                    String.valueOf(item.canTeleport()));
+                    String.valueOf(item.canTeleport()),
+                    sanitizeMarkerField(item.slotNumber()),
+                    sanitizeMarkerField(item.marketOfferUuid()));
 
             page.append(Component.literal("\u00A0")
                     .withStyle(style -> style.withInsertion("BLOCK_START")));
@@ -583,36 +600,18 @@ public class TradeBookItem extends Item {
         return (normalized > 0 ? "+" : "") + formatted + "%";
     }
 
-    private String formatSaleDurationMillis(long remainingMillis, boolean permanent) {
+    private static long computeRemainingSecondsMillis(long remainingMillis, boolean permanent) {
         if (permanent) {
-            return "PERMANENT";
+            return -1L;
         }
-        return formatRemainingSeconds(Math.max(0L, remainingMillis / 1000L));
+        return Math.max(1L, (remainingMillis + 999L) / 1000L);
     }
 
-    private String formatSaleDurationTicks(long remainingTicks, boolean permanent) {
+    private static long computeRemainingSecondsTicks(long remainingTicks, boolean permanent) {
         if (permanent) {
-            return "PERMANENT";
+            return -1L;
         }
-        return formatRemainingSeconds(Math.max(0L, remainingTicks / 20L));
-    }
-
-    private static String formatRemainingSeconds(long totalSeconds) {
-        if (totalSeconds < 60L) {
-            return "<1m";
-        }
-        long minutes = totalSeconds / 60L;
-        if (minutes < 60L) {
-            return minutes + "m";
-        }
-        long hours = minutes / 60L;
-        long remMinutes = minutes % 60L;
-        if (hours < 24L) {
-            return remMinutes > 0 ? hours + "h " + remMinutes + "m" : hours + "h";
-        }
-        long days = hours / 24L;
-        long remHours = hours % 24L;
-        return remHours > 0 ? days + "d " + remHours + "h" : days + "d";
+        return Math.max(1L, (remainingTicks + 19L) / 20L);
     }
 
     private static String sanitizeMarkerField(String value) {

@@ -10,6 +10,7 @@ import com.google.gson.JsonParser;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.JsonOps;
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.MarketplaceConfig;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.marketplace.menu.MarketplaceMenu;
@@ -351,7 +352,7 @@ public final class MarketplaceManager {
                 }
             }
 
-            if (offer.pricing().enabled()) {
+            if (offer.pricing().enabled() && !offer.runtimeState().isSaleActive()) {
                 Volatility volatility = offer.pricing().volatility();
                 long lastDemandUpdate = state.lastDemandUpdateGameTime();
                 double currentDemand = (lastDemandUpdate > 0L && gameTime > lastDemandUpdate)
@@ -682,10 +683,56 @@ public final class MarketplaceManager {
             if (offer == null) {
                 return false;
             }
+            long gameTime = currentGameTime();
+            long day = currentDay();
+            boolean wasSaleActive = offer.runtimeState().isSaleActive();
             long endTimestamp = durationMillis > 0 ? System.currentTimeMillis() + durationMillis : 0L;
-            offer.setRuntimeState(offer.runtimeState().withSale(salePercent, endTimestamp));
+            boolean freezePricing = Config.FREEZE_DYNAMIC_PRICING_DURING_SALE.get();
+
+            if (salePercent != null) {
+                if (offer.pricing().enabled() && freezePricing && !wasSaleActive) {
+                    applyRuntimeUpkeep(offer, gameTime, day);
+                }
+                MarketplaceOfferRuntimeState state = offer.runtimeState();
+                MarketplaceOfferRuntimeState.Builder builder = state.toBuilder()
+                        .salePercent(salePercent)
+                        .saleEndTimestamp(endTimestamp);
+                if (offer.pricing().enabled()) {
+                    if (freezePricing) {
+                        builder.lastDemandUpdateGameTime(gameTime)
+                                .lastTemperatureUpdateGameTime(state.temperature() > 0.0 ? gameTime : 0L);
+                    } else {
+                        builder.demandLevel(0.0)
+                                .temperature(0.0)
+                                .lockedMultiplier(null)
+                                .lastDemandUpdateGameTime(gameTime)
+                                .lastTemperatureUpdateGameTime(0L);
+                    }
+                }
+                offer.setRuntimeState(builder.build());
+            } else {
+                MarketplaceOfferRuntimeState state = offer.runtimeState();
+                MarketplaceOfferRuntimeState.Builder builder = state.toBuilder()
+                        .salePercent(null)
+                        .saleEndTimestamp(0L);
+                if (wasSaleActive && offer.pricing().enabled()) {
+                    if (freezePricing) {
+                        builder.lastDemandUpdateGameTime(gameTime)
+                                .lastTemperatureUpdateGameTime(state.temperature() > 0.0 ? gameTime : 0L);
+                    } else {
+                        builder.demandLevel(0.0)
+                                .temperature(0.0)
+                                .lockedMultiplier(null)
+                                .lastDemandUpdateGameTime(gameTime)
+                                .lastTemperatureUpdateGameTime(0L);
+                    }
+                }
+                offer.setRuntimeState(builder.build());
+                applyRuntimeUpkeep(offer, gameTime, day);
+            }
+
             markDirtyAndSaveNow();
-            viewerSyncBatch = collectOpenViewerSyncBatchLocked(currentGameTime());
+            viewerSyncBatch = collectOpenViewerSyncBatchLocked(gameTime);
         }
         dispatchViewerSyncBatch(viewerSyncBatch);
         return true;
@@ -1617,47 +1664,97 @@ public final class MarketplaceManager {
             }
         }
 
-        if (offer.pricing().enabled()) {
-            double effectiveDemand = state.demandLevel();
-            if (state.lastDemandUpdateGameTime() <= 0L || state.lastDemandUpdateGameTime() > gameTime) {
-                b.lastDemandUpdateGameTime(gameTime);
-            } else {
-                double decayedDemand = MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
-                        state.demandLevel(),
-                        state.lastDemandUpdateGameTime(),
-                        gameTime,
-                        MarketplaceConfig.getDaysToMin(offer.pricing().volatility()));
-                // Only commit meaningful demand decay to avoid rewriting state and syncing viewers every second.
-                boolean meaningfulDecay = Math.abs(decayedDemand - state.demandLevel()) >= MIN_DECAY_DELTA
-                        || (decayedDemand == MarketplaceRuntimeMath.MIN_DEMAND_LEVEL
-                                && state.demandLevel() > MarketplaceRuntimeMath.MIN_DEMAND_LEVEL);
-                if (meaningfulDecay) {
-                    b.demandLevel(decayedDemand).lastDemandUpdateGameTime(gameTime);
-                    effectiveDemand = decayedDemand;
-                }
-            }
+        boolean saleExpired = state.salePercent().isPresent()
+                && state.saleEndTimestamp() > 0L
+                && System.currentTimeMillis() >= state.saleEndTimestamp();
+        long resumeGameTime = gameTime;
+        if (saleExpired) {
+            long ticksSinceSaleEnd = Math.max(0L, (System.currentTimeMillis() - state.saleEndTimestamp()) / 50L);
+            resumeGameTime = Math.max(0L, gameTime - ticksSinceSaleEnd);
+            b.salePercent(null).saleEndTimestamp(0L);
+        }
+        boolean saleActive = !saleExpired && state.isSaleActive();
 
-            if (state.temperature() > 0.0) {
-                if (state.lastTemperatureUpdateGameTime() <= 0L || state.lastTemperatureUpdateGameTime() > gameTime) {
-                    b.lastTemperatureUpdateGameTime(gameTime);
-                } else {
-                    double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
-                            state.temperature(),
-                            state.lastTemperatureUpdateGameTime(),
-                            gameTime,
-                            MarketplaceConfig.getTemperatureCooldownSeconds());
-                    if (decayedTemp <= MarketplaceRuntimeMath.MIN_TEMPERATURE) {
-                        b.temperature(0.0).lastTemperatureUpdateGameTime(0L);
+        if (offer.pricing().enabled()) {
+            if (saleActive) {
+                if (!Config.FREEZE_DYNAMIC_PRICING_DURING_SALE.get()
+                        && (Double.compare(state.demandLevel(), 0.0) != 0
+                                || Double.compare(state.temperature(), 0.0) != 0
+                                || state.lockedMultiplier().isPresent())) {
+                    b.demandLevel(0.0)
+                            .temperature(0.0)
+                            .lockedMultiplier(null)
+                            .lastDemandUpdateGameTime(gameTime)
+                            .lastTemperatureUpdateGameTime(0L);
+                }
+            } else {
+                double workingDemand = state.demandLevel();
+                long workingLastDemandTime = state.lastDemandUpdateGameTime();
+                double workingTemp = state.temperature();
+                long workingLastTempTime = state.lastTemperatureUpdateGameTime();
+                Double workingLocked = state.lockedMultiplier().orElse(null);
+
+                if (saleExpired) {
+                    if (Config.FREEZE_DYNAMIC_PRICING_DURING_SALE.get()) {
+                        workingLastDemandTime = resumeGameTime;
+                        workingLastTempTime = workingTemp > 0.0 ? resumeGameTime : 0L;
+                        b.lastDemandUpdateGameTime(resumeGameTime)
+                                .lastTemperatureUpdateGameTime(workingLastTempTime);
+                    } else {
+                        workingDemand = 0.0;
+                        workingTemp = 0.0;
+                        workingLocked = null;
+                        workingLastDemandTime = resumeGameTime;
+                        workingLastTempTime = 0L;
+                        b.demandLevel(0.0)
+                                .temperature(0.0)
+                                .lockedMultiplier(null)
+                                .lastDemandUpdateGameTime(resumeGameTime)
+                                .lastTemperatureUpdateGameTime(0L);
                     }
                 }
-            } else if (state.lastTemperatureUpdateGameTime() != 0L) {
-                b.lastTemperatureUpdateGameTime(0L);
-            }
 
-            double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
-                    offer.pricing(), effectiveDemand, state.lockedMultiplier().orElse(null));
-            if (state.lockedMultiplier().isEmpty() || Math.abs(nextLocked - state.lockedMultiplier().get()) >= 1e-6d) {
-                b.lockedMultiplier(nextLocked);
+                double effectiveDemand = workingDemand;
+                if (workingLastDemandTime <= 0L || workingLastDemandTime > gameTime) {
+                    b.lastDemandUpdateGameTime(gameTime);
+                } else {
+                    double decayedDemand = MarketplaceRuntimeMath.computeDemandLevelAfterTimeDecay(
+                            workingDemand,
+                            workingLastDemandTime,
+                            gameTime,
+                            MarketplaceConfig.getDaysToMin(offer.pricing().volatility()));
+                    // Only commit meaningful demand decay to avoid rewriting state and syncing viewers every second.
+                    boolean meaningfulDecay = Math.abs(decayedDemand - workingDemand) >= MIN_DECAY_DELTA
+                            || (decayedDemand == MarketplaceRuntimeMath.MIN_DEMAND_LEVEL
+                                    && workingDemand > MarketplaceRuntimeMath.MIN_DEMAND_LEVEL);
+                    if (meaningfulDecay) {
+                        b.demandLevel(decayedDemand).lastDemandUpdateGameTime(gameTime);
+                        effectiveDemand = decayedDemand;
+                    }
+                }
+
+                if (workingTemp > 0.0) {
+                    if (workingLastTempTime <= 0L || workingLastTempTime > gameTime) {
+                        b.lastTemperatureUpdateGameTime(gameTime);
+                    } else {
+                        double decayedTemp = MarketplaceRuntimeMath.computeTemperatureAfterTimeDecay(
+                                workingTemp,
+                                workingLastTempTime,
+                                gameTime,
+                                MarketplaceConfig.getTemperatureCooldownSeconds());
+                        if (decayedTemp <= MarketplaceRuntimeMath.MIN_TEMPERATURE) {
+                            b.temperature(0.0).lastTemperatureUpdateGameTime(0L);
+                        }
+                    }
+                } else if (workingLastTempTime != 0L) {
+                    b.lastTemperatureUpdateGameTime(0L);
+                }
+
+                double nextLocked = MarketplaceRuntimeMath.resolveSteppedDemandMultiplier(
+                        offer.pricing(), effectiveDemand, workingLocked);
+                if (workingLocked == null || Math.abs(nextLocked - workingLocked) >= 1e-6d) {
+                    b.lockedMultiplier(nextLocked);
+                }
             }
         } else {
             if (Double.compare(state.demandLevel(), 0.0) != 0) {
@@ -1675,10 +1772,6 @@ public final class MarketplaceManager {
             if (state.lockedMultiplier().isPresent()) {
                 b.lockedMultiplier(null);
             }
-        }
-
-        if (state.salePercent().isPresent() && state.saleEndTimestamp() > 0L && System.currentTimeMillis() >= state.saleEndTimestamp()) {
-            b.salePercent(null).saleEndTimestamp(0L);
         }
 
         MarketplaceOfferRuntimeState updated = b.build();

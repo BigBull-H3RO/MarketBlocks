@@ -327,8 +327,9 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             long dirSaleEndTick = saleActive ? this.saleEndGameTick : 0L;
             this.shopId = data.registerOrUpdateShop(globalPos, dirOwnerUUID, dirOwnerName, getShopName(),
                     getGeneralSettings().isClosed(), settingsManager.getShopCategory(), getOfferPayment1(),
-                    getOfferPayment2(), getOfferResult(), totalSales, isAdminShopEnabled(),
-                    currentOutOfStock, currentOutputFull, this.shopId, dirSalePercent, dirSaleEndTick);
+                    getOfferPayment2(), getBaseOfferPayment1(), getBaseOfferPayment2(), getOfferResult(),
+                    totalSales, isAdminShopEnabled(), currentOutOfStock, currentOutputFull, this.shopId,
+                    dirSalePercent, dirSaleEndTick);
             if (!Objects.equals(oldId, this.shopId)) {
                 setChanged();
                 sync();
@@ -761,8 +762,12 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             return saleActiveClient;
         }
         if (saleEndGameTick > 0L && level != null && level.getGameTime() >= saleEndGameTick) {
+            long expiredEndTick = saleEndGameTick;
             salePercent = null;
             saleEndGameTick = 0L;
+            economyManager.onSaleEnded(level.getGameTime(), ShopEconomyManager.currentDay(level), expiredEndTick);
+            economyManager.markDemandMultiplierSynced();
+            updateOfferSlot(false);
             setChanged();
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
             updateShopDirectory();
@@ -772,8 +777,31 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     }
 
     public void setSale(Double salePercent, long durationTicks) {
-        this.salePercent = salePercent;
-        this.saleEndGameTick = durationTicks > 0 && level != null ? level.getGameTime() + durationTicks : 0L;
+        long gameTime = level != null ? level.getGameTime() : 0L;
+        long day = ShopEconomyManager.currentDay(level);
+        boolean wasSaleActive = this.salePercent != null
+                && (this.saleEndGameTick <= 0L || level == null || gameTime < this.saleEndGameTick);
+        if (this.salePercent != null && this.saleEndGameTick > 0L && level != null && gameTime >= this.saleEndGameTick) {
+            long expiredEndTick = this.saleEndGameTick;
+            this.salePercent = null;
+            this.saleEndGameTick = 0L;
+            economyManager.onSaleEnded(gameTime, day, expiredEndTick);
+            wasSaleActive = false;
+        }
+
+        if (salePercent != null) {
+            economyManager.onSaleStarted(gameTime, day, wasSaleActive);
+            this.salePercent = salePercent;
+            this.saleEndGameTick = durationTicks > 0 && level != null ? gameTime + durationTicks : 0L;
+        } else {
+            this.salePercent = null;
+            this.saleEndGameTick = 0L;
+            if (wasSaleActive) {
+                economyManager.onSaleEnded(gameTime, day, gameTime);
+            }
+        }
+        economyManager.markDemandMultiplierSynced();
+        updateOfferSlot(false);
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
