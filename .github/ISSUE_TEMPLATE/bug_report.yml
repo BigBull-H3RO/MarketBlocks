@@ -24,6 +24,7 @@ body:
       label: Minecraft version
       description: What version of Minecraft are you running? Please note that only the versions listed below are supported. If you're running an outdated version, update to receive support.
       options:
+        - "26.4"
         - "26.3"
         - "26.2"
         - "26.1.2"
@@ -56,8 +57,8 @@ body:
     id: marketblocks_version
     attributes:
       label: MarketBlocks version
-      description: "Please provide the exact MarketBlocks mod version."
-      placeholder: "1.0.0+26.3"
+      description: "Please provide the exact MarketBlocks mod version (not the Minecraft version)."
+      placeholder: "1.2.0+26.4"
     validations:
       required: true
   - type: textarea

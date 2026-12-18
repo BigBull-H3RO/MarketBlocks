@@ -1,6 +1,6 @@
 name: 💡 Feature Request
 description: Suggest a new feature or improvement
-labels: ["feature request", "enhancement"]
+labels: [ enhancement ]
 body:
   - type: markdown
     attributes:
@@ -13,13 +13,15 @@ body:
       label: Affected area
       description: Which part of MarketBlocks is this request related to?
       options:
-        - Small Shop Block
-        - Inventory / Input-Output Chest Integration
-        - Ownership / Security
-        - GUI / Screen
-        - Redstone behavior
-        - Networking / Sync
-        - Data generation / Recipes
+        - Trade Stand / Market Crate (Player & Admin Shops)
+        - Central Marketplace
+        - Wandering Trader NPCs
+        - Trade Book
+        - Inventory / Hopper & Chest I/O
+        - Ownership / Access Control & Security
+        - GUI / Rendering
+        - Config / Commands
+        - Mod Compatibility (Jade, JEI/REI/EMI, Maps, etc.)
         - Other
       default: 0
     validations:
