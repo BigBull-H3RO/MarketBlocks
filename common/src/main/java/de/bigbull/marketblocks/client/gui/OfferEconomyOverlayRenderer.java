@@ -4,7 +4,6 @@ import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 import java.util.List;
 import java.util.Locale;
