@@ -6,9 +6,9 @@
 
 # MarketBlocks
 
-**The Complete Economy, Physical Shop & Autonomous Trader NPC Suite for Minecraft**
+**Player Shops, Server Marketplace & Trader NPCs for Minecraft**
 
-[![Minecraft Versions](https://img.shields.io/badge/Minecraft-1.21.x%20|%2026.1.2%20|%2026.2%20|%2026.3-brightgreen.svg?style=flat&logo=minecraft)](https://www.curseforge.com/minecraft/mc-mods/marketblocks)&nbsp;
+[![Minecraft Versions](https://img.shields.io/badge/Minecraft-1.21.x%20|%2026.1.2%20|%2026.2%20|%2026.3%20|%2026.4-brightgreen.svg?style=flat&logo=minecraft)](https://www.curseforge.com/minecraft/mc-mods/marketblocks)&nbsp;
 [![NeoForge](https://img.shields.io/badge/Modloader-NeoForge-e06522.svg?style=flat)](https://neoforged.net/)[![Fabric](https://img.shields.io/badge/%20-Fabric-dbb68a.svg?style=flat&logo=fabric)](https://fabricmc.net/)&nbsp;
 [![Wiki](https://img.shields.io/badge/Documentation-GitHub_Wiki-blue.svg?style=flat&logo=github)](https://github.com/BigBull-H3RO/MarketBlocks/wiki)&nbsp;
 [![License: MIT & Custom Assets](https://img.shields.io/badge/License-MIT_%26_Custom_Assets-0280ff.svg?style=flat)](https://github.com/BigBull-H3RO/MarketBlocks/blob/main/LICENSE)&nbsp;
@@ -19,131 +19,92 @@
 
 ---
 
-**MarketBlocks** delivers a complete, server-authoritative economy framework designed for SMPs, survival servers, and modpacks. It seamlessly bridges physical player commerce, global server trading, and lifelike NPC customers into one unified experience across three core pillars:
+**MarketBlocks** is a multi-loader Minecraft mod (**Fabric** & **NeoForge**) that adds physical player and admin shop blocks, a server-wide Marketplace GUI, an interactive Trade Book, and autonomous Wandering Shop Traders.
 
 ---
 
-## **✨ Core Features**
+## Features
 
-### 🏪 **Physical Player Shops (Trade Stand & Market Crate)**
+### Physical Player & Admin Shops (Trade Stand & Market Crate)
 
 <p align="center">
   <img src="docs/assets/screenshots/player_shops.png" alt="MarketBlocks Player Shops" width="850">
 </p>
 
-- **Two Unique Block Styles**:
-  - **Trade Stand**: Elegant two-block shop counter with an animated glass showcase.
-  - **Market Crate**: Rustic single-block crate with **dynamically draining stock rendering** that visually reflects storage fill levels in real-time.
-- **Flexible 2-to-1 Pricing**: Accept up to **two distinct payment item stacks** for one result item stack.
-- **Visual Customization & Clerk NPCs**:
-  - Floating showcase items that spin, bob, and glow with customizable scale and fullbright illumination.
-  - Station an ambient **Villager clerk** (15 selectable professions and biomes) or **Player Skin clerk** (by Minecraft username) behind your counter!
-- **Customer Access Modes**: Restrict trades to **Everyone**, a specific **Whitelist**, or block troublemakers with a **Blacklist**.
-- **Co-Ownership & Security**: Register up to **10 trusted co-owners**. Unbreakable by visitors, immune to explosions, and protected by **Admin Shift-Break** checks.
-- **Safe Bulk Buying**: Customers can hold **Shift** while clicking the result item to instantly purchase the maximum affordable quantity without clicking repeatedly.
-- **Transaction History**: Detailed in-GUI log records customer names, player heads, timestamps, purchase quantities, and trader ranks.
-- **Automation Ready**: Optional hopper, pipe, and chest transfer automation with configurable input/output sides *(Disabled by default; enable via `enableChestExtension = true` in `config/marketblocks/singleoffer/general.toml`)*.
+- **Two Shop Blocks**: **Trade Stand** (2-block showcase counter) and **Market Crate** (1-block crate with stacked/scattered item displays and optional dynamic fill scaling).
+- **2-to-1 Item Trades & Bulk Buy**: Up to 2 payment items per offer; hold **Shift** while clicking the result slot to buy in bulk.
+- **Custom Visual Clerks**: Optional Villager clerk (15 professions) or player skin behind the shop counter.
+- **Protection & Access Control**: Bedrock-level default blast resistance, owner/co-owner permissions (up to 10 co-owners), customer Whitelist/Blacklist, 100-entry transaction log, and optional hopper/chest I/O (`enableChestExtension`).
+- **Admin Shop Mode**: Operators in edit mode (`/mb admin editmode true`) can switch shops to Admin Shops with infinite stock, voided payments, daily/stock purchase limits, restock timers, dynamic demand pricing, and timed sales.
 
----
-
-### 🚶 **Autonomous Trader NPCs (AI Customers)**
-
-<p align="center">
-  <img src="docs/assets/screenshots/trade_npc.png" alt="Autonomous Trader NPC" width="850">
-</p>
-
-- **Lifelike Market Activity**: Wandering traders periodically spawn near active, stocked player shops and explore player shopping districts.
-- **Three Distinct Customer Ranks**:
-  - **Citizen**: Everyday shoppers with modest budgets.
-  - **Wealthy**: High-tier merchants buying in larger volumes (cartographer monocle).
-  - **Noble**: Aristocrats with deep pockets looking for luxury items (scholarly glasses & librarian hat).
-- **Smart Counter Reach**: NPCs pathfind naturally, stopping 1.5–2.5 blocks in front of counters and interacting over slabs, fences, and tables.
-- **Deliberation & Authenticity**: Traders pause to inspect items, shake their heads if overpriced or uninterested, celebrate purchases with happy particles, and carry their bought goods visibly in their arms.
-- **Rage Mode Easter Egg**: Provoking or attacking a merchant will prompt humorous and dangerous consequences!
-
----
-
-### 🌐 **Server Marketplace (Central Economy Hub)**
+### Central Server Marketplace
 
 <p align="center">
   <img src="docs/assets/screenshots/marketplace_gui.png" alt="Marketplace GUI" width="850">
 </p>
 
-- **Quick Access**: Open instantly via keybind (**`K`** / **`O`** in 1.21.x) or command (**`/mb marketplace`**), or right-click linked decorative counters in player hubs.
-- **Live In-Game Editor**: Operators can enable Edit Mode (`/mb admin editmode true`) to create categories, add offers, adjust prices, and reorder items directly in the GUI without touching JSON files.
-- **Dynamic Demand Curves**: Real-time price scaling automatically raises item prices under heavy buying pressure and cools down over time.
-- **Scarcity & Daily Limits**: Set global stock caps or personal daily purchase limits per player with configurable restock timers.
-- **Promotional Discounts**: Schedule timed sales events on marketplace offers or admin shops with automatic countdowns.
+- **Access**: Keybind **`O`** (rebindable), `/mb marketplace`, or right-clicking blocks linked with `/mb admin marketplace link`.
+- **In-Game Editor**: Create, rename, and delete category pages, add or reorder offers, and configure limits or pricing live in the GUI.
+- **Purchase Limits & Restocks**: Per-player or global daily limits (`MINECRAFT_DAY` or `REAL_DAY` reset), stock limits, and configurable restock amounts.
+- **Dynamic Demand Pricing**: Price multipliers step up with demand and rapid-purchase temperature, then cool down over time.
+- **Timed Sales**: Schedule temporary discounts or surcharges on Marketplace offers and Admin Shops via `/mb admin sale`.
+
+### Trade Book
+
+- Interactive guidebook and live server shop directory (`giveTradeBookOnFirstJoin = true`).
+- **Sections**: Guide, My Shops, Player Shops (including Admin Shops with star icon), Trends & Sales, and Top Sellers.
+- Clickable coordinates create map waypoints or teleport to shops (if `enableTeleport = true`).
+
+### Wandering Shop Traders (NPCs)
+
+<p align="center">
+  <img src="docs/assets/screenshots/trade_npc.png" alt="Autonomous Trader NPC" width="850">
+</p>
+
+- **Cluster Spawning**: Spawn in the Overworld near active shop clusters and visit multiple stands per tour, including across slabs and counters.
+- **Ranks & Budgets**: **Citizen**, **Wealthy**, and **Noble** ranks with configurable coin budgets, price tolerances, rank loot, and carried-goods drops.
+- **Valuation & Saturation**: Values items via `trader_item_values.json` and crafting/smelting/stonecutting recipes, tracking supply-and-demand saturation over time.
 
 ---
 
-## **🗺️ Integrations & Mod Compatibility**
+## Mod Compatibility
 
-MarketBlocks integrates smoothly with popular modpack staples out of the box:
-
-- **JourneyMap**: Real-time shop and market stall markers placed directly on your map. Interactive chat search results (`/mb search <item>`) generate instant waypoints!
-- **Xaero's Minimap & Worldmap**: Chat search results provide clickable **[Waypoint]** and **[TP]** coordinates for Xaero's map systems.
-- **Just Enough Items (JEI)**: Native JEI integration registers shop GUI tabs as *Extra Areas*, preventing JEI item panels from overlapping buttons.
-- **Jade**: Looking at any shop block displays live trade icons, prices, owner name, open/closed status, and out-of-stock warnings.
-- **FTB Chunks**: Native `ftbchunks:interact_whitelist` tag support allows visitors to trade inside claimed territory without extra configuration.
-- **Open Parties and Claims (OpenPAC)**: Compatible via `forcedBlockProtectionExceptionList` in `openpartiesandclaims-server.toml`.
+- **JourneyMap & Xaero's Maps**: Real-time JourneyMap markers and clickable chat waypoints via `/mb search <item>` and the Trade Book.
+- **Jade**: Shop status, owner, offer, stock warnings, and optional trader coin budget (`enableJadeTraderBudget`).
+- **JEI / REI / EMI**: Registers shop and Marketplace tabs as GUI exclusion areas.
+- **FTB Chunks & OpenPAC**: Supports trading inside claimed chunks (`ftbchunks:interact_whitelist` / `forcedBlockProtectionExceptionList`).
 
 ---
 
-## **💻 Quick Commands & Keybinds**
+## Quick Commands
 
-> 💡 **Tip:** Every command starting with `/marketblocks` can also be run using the short **`/mb`** alias!
+All `/marketblocks` commands support the **`/mb`** alias:
 
-### Essential Player Commands
+| Command | Alias | Description |
+|---|---|---|
+| `/marketblocks marketplace` | `/mb marketplace` | Opens the Marketplace GUI (Default keybind: `O`). |
+| `/marketblocks search <item> [page]` | `/mb search <item>` | Lists shops and linked marketplaces selling `<item>`. |
+| `/marketblocks stats` | `/mb stats` | Displays Top 10 shops and Marketplace offers by sales. |
 
-| Command | Shorthand | Description |
-| --- | --- | --- |
-| `/marketblocks marketplace` | `/mb marketplace` | Opens the central Marketplace GUI (Default Keybind: **`K`** / **`O`** in 1.21.x). |
-| `/marketblocks search <item> [page]` | `/mb search <item>` | Finds player shops and market offers with **[Waypoint]** and **[TP]** buttons. |
-| `/marketblocks stats` | `/mb stats` | Displays top 10 Player Shops and top 10 Marketplace offers by sales. |
-
-> 🔑 **Operator / Admin Commands**: Operators have access to extensive management commands (`/mb admin editmode`, `/mb admin marketplace link`, `/mb admin sale`, `/mb admin reload`, etc.). For the complete permission and command reference, visit the **[Commands & Permissions Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki/Commands-and-Permissions)**.
+Operator commands (`/mb admin editmode`, `reload`, `resetlimits`, `marketplace link/unlink`, `sale`) are documented in the [Commands & Permissions Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki/Commands-and-Permissions).
 
 ---
 
-## **⚙️ Modular Configuration**
+## Configuration
 
-All configuration files are organized cleanly in `config/marketblocks/`:
+Configs are stored under `config/marketblocks/`:
 
-- **`main.toml`**: First-join trade book, non-OP teleport permissions (`allowNonOpTeleport`), map integration toggles.
-- **`client.toml`**: Client-side graphics (e.g. `enableShopItemRendering` for low-end hardware FPS boosts).
-- **`marketplace.toml`**: Purchase chat confirmations, public broadcasts, and server-wide shared daily limits (`sharedDailyLimits`).
-- **`trader/trader.toml`**: Spawning rules, customer visit limits, coin budgets, dynamic market saturation, and Easter egg toggle.
-- **`trader/*.json`**: Custom item values (`trader_item_values.json`), purchase blacklists (`trader_blacklist.json`), and custom customer names (`trader_names.json`) — hot-reloadable with `/mb admin reload`!
-- **`singleoffer/general.toml`**: Bedrock-grade blast resistance, player shop limits, chest extension toggle (`enableChestExtension`), and GUI tab permissions.
-- **`singleoffer/tradestand.toml` & `singleoffer/marketcrate.toml`**: Default visuals, NPC models, and alert thresholds for newly placed shops.
-
----
-
-## **📚 Comprehensive Documentation**
-
-> 📖 **Need in-depth guides, crafting recipes, permission tables, or setup tutorials?**<br>
-> Explore our full documentation on the **[Official GitHub Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki)**.
+- **`main.toml`**: First-join Trade Book, teleport permissions (`enableTeleport`, `teleportRequiresOp`), `enableSales`, and integration toggles.
+- **`client.toml`**: Client rendering toggle (`enableShopItemRendering`) and GUI limit/price badges.
+- **`marketplace.toml`**: `enableMarketplace`, `dailyResetMode`, notifications, and `[DemandPricing]` curve parameters.
+- **`singleoffer/general.toml`**: Blast resistance, shop caps, `enableChestExtension`, `dailyResetMode`, `[DemandPricing]`, and GUI tab toggles.
+- **`singleoffer/tradestand.toml` & `marketcrate.toml`**: Default placement settings for newly placed shops.
+- **`trader/trader.toml` & `trader/*.json`**: Spawning, rank budgets, saturation, `[Loot]`, rage mode, custom item values, blacklist, and NPC names.
 
 ---
 
-## **⚖️ License**
+## Documentation & License
 
-MarketBlocks utilizes a dual licensing model documented in [`LICENSE`](LICENSE):
-
-- **Assets**: All textures, 3D models, and branding assets are **All Rights Reserved** by BigBull-H3RO.
-- **Source Code**: The mod source code is licensed under the **MIT License**.
-
----
-
-<div align="center">
-
-### 💬 Community & Support
-
-**Found a bug or have a suggestion?**<br>
-Open an issue on our [GitHub Issue Tracker](https://github.com/BigBull-H3RO/MarketBlocks/issues)
-
-**Download Releases & Updates**<br>
-[CurseForge](https://www.curseforge.com/minecraft/mc-mods/marketblocks) • [Modrinth](https://modrinth.com/mod/marketblocks)
-
-</div>
+- **Wiki**: [GitHub Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki)
+- **Issues**: [GitHub Issue Tracker](https://github.com/BigBull-H3RO/MarketBlocks/issues)
+- **License** ([`LICENSE`](LICENSE)): Source code is **MIT**; assets (textures, models, branding) are **All Rights Reserved** by BigBull-H3RO.

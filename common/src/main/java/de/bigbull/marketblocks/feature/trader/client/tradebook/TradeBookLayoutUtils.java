@@ -2,6 +2,7 @@ package de.bigbull.marketblocks.feature.trader.client.tradebook;
 
 import com.mojang.authlib.GameProfile;
 import de.bigbull.marketblocks.Constants;
+import de.bigbull.marketblocks.client.gui.AdminModeToggleButton;
 import de.bigbull.marketblocks.client.gui.OfferTemplateButton;
 import de.bigbull.marketblocks.feature.trader.network.TradeBookOpenPacket.ShopOfferData;
 import net.minecraft.ChatFormatting;
@@ -25,6 +26,7 @@ import java.util.UUID;
  */
 public class TradeBookLayoutUtils {
     public static final Identifier OFFER_GUI = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/tradebook/offer_gui.png");
+    private static final int OFFER_INNER_BG = 0xFF918573;
     private static final Identifier TRADE_ARROW = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/icon/trade_arrow.png");
     private static final Identifier TRADE_ARROW_DISABLED = Identifier.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/icon/trade_arrow_disabled.png");
 
@@ -61,6 +63,15 @@ public class TradeBookLayoutUtils {
 
         PlayerFaceRenderer.draw(graphics, skin, 0, 0, size);
 
+        graphics.pose().popMatrix();
+    }
+
+    public static void renderAdminStar(GuiGraphics graphics, int x, int y, float scale, int size) {
+        graphics.pose().pushMatrix();
+        float starScale = (size / 8.0f) / scale;
+        graphics.pose().translate(x, y - 1);
+        graphics.pose().scale(starScale, starScale);
+        AdminModeToggleButton.drawAdminStar(graphics, 0, 0, true, false);
         graphics.pose().popMatrix();
     }
 
@@ -107,22 +118,33 @@ public class TradeBookLayoutUtils {
         return font.plainSubstrByWidth(text, maxWidth - ellipsisWidth) + ellipsis;
     }
 
+    public static void renderOfferFrame(GuiGraphics graphics, int frameX, int frameY) {
+        // Fill 1px under the 5px opaque border of offer_gui.png to avoid subpixel gaps at 0.75 scale.
+        graphics.fill(frameX + 4, frameY + 4, frameX + 92, frameY + 24, OFFER_INNER_BG);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, OFFER_GUI, frameX, frameY, 0.0f, 2.0f, 96, 28, 96, 32);
+    }
+
     public static void renderInlineOffer(GuiGraphics graphics, ShopOfferData offer, int x, int y, String status, int mouseX, int mouseY, float scale, TradeBookRenderContext context) {
         int itemY = y - 5;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, OFFER_GUI, x - 3, itemY - 6, 0.0f, 2.0f, 96, 28, 96, 32);
+        renderOfferFrame(graphics, x - 3, itemY - 6);
 
-        int p1x = x + OfferTemplateButton.PAYMENT_1_X_OFFSET;
-        int p2x = x + OfferTemplateButton.PAYMENT_2_X_OFFSET;
+        boolean hasPriceChange1 = !offer.payment1().isEmpty()
+                && !offer.originalPayment1().isEmpty()
+                && offer.payment1().getCount() != offer.originalPayment1().getCount();
+        boolean hasPriceChange2 = !offer.payment2().isEmpty()
+                && !offer.originalPayment2().isEmpty()
+                && offer.payment2().getCount() != offer.originalPayment2().getCount();
+
+        int p1x = x + (hasPriceChange1 ? OfferTemplateButton.PAYMENT_1_X_OFFSET_DISCOUNTED : OfferTemplateButton.PAYMENT_1_X_OFFSET);
+        int p2x = x + (hasPriceChange2 ? OfferTemplateButton.PAYMENT_2_X_OFFSET_DISCOUNTED : OfferTemplateButton.PAYMENT_2_X_OFFSET);
         int arrX = x + OfferTemplateButton.ARROW_X_OFFSET;
         int resX = x + OfferTemplateButton.RESULT_X_OFFSET;
 
         if (!offer.payment1().isEmpty()) {
-            graphics.renderItem(offer.payment1(), p1x, itemY);
-            graphics.renderItemDecorations(context.getFont(), offer.payment1(), p1x, itemY);
+            OfferTemplateButton.renderPaymentItem(graphics, context.getFont(), offer.payment1(), offer.originalPayment1(), p1x, itemY);
         }
         if (!offer.payment2().isEmpty()) {
-            graphics.renderItem(offer.payment2(), p2x, itemY);
-            graphics.renderItemDecorations(context.getFont(), offer.payment2(), p2x, itemY);
+            OfferTemplateButton.renderPaymentItem(graphics, context.getFont(), offer.payment2(), offer.originalPayment2(), p2x, itemY);
         }
 
         boolean okStatus = "OK".equals(status);

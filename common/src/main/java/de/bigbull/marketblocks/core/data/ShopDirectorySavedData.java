@@ -3,6 +3,7 @@ package de.bigbull.marketblocks.core.data;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import de.bigbull.marketblocks.core.config.Config;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.UUIDUtil;
@@ -48,11 +49,31 @@ public class ShopDirectorySavedData extends SavedData {
             ShopCategory shopCategory,
             ItemStack payment1,
             ItemStack payment2,
+            ItemStack basePayment1,
+            ItemStack basePayment2,
             ItemStack result,
             int totalSales,
             boolean isAdminShop,
             boolean isOutOfStock,
-            boolean isOutputFull) {
+            boolean isOutputFull,
+            Double salePercent,
+            long saleEndGameTick) {
+
+        public boolean isSaleActive(long currentGameTime) {
+            if (!Config.ENABLE_SALES.get() || !isAdminShop || salePercent == null) {
+                return false;
+            }
+            return saleEndGameTick <= 0L || currentGameTime < saleEndGameTick;
+        }
+    }
+
+    private record AdminSaleFields(ItemStack basePayment1, ItemStack basePayment2, Optional<Double> salePercent, long saleEndGameTick) {
+        static final com.mojang.serialization.MapCodec<AdminSaleFields> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                ItemStack.OPTIONAL_CODEC.optionalFieldOf("BasePayment1", ItemStack.EMPTY).forGetter(AdminSaleFields::basePayment1),
+                ItemStack.OPTIONAL_CODEC.optionalFieldOf("BasePayment2", ItemStack.EMPTY).forGetter(AdminSaleFields::basePayment2),
+                Codec.DOUBLE.optionalFieldOf("SalePercent").forGetter(AdminSaleFields::salePercent),
+                Codec.LONG.optionalFieldOf("SaleEndGameTick", 0L).forGetter(AdminSaleFields::saleEndGameTick)
+        ).apply(instance, AdminSaleFields::new));
     }
 
     public static final Codec<ShopEntry> SHOP_ENTRY_CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -69,10 +90,20 @@ public class ShopDirectorySavedData extends SavedData {
             Codec.INT.optionalFieldOf("TotalSales", 0).forGetter(ShopEntry::totalSales),
             Codec.BOOL.optionalFieldOf("IsAdminShop", false).forGetter(ShopEntry::isAdminShop),
             Codec.BOOL.optionalFieldOf("IsOutOfStock", false).forGetter(ShopEntry::isOutOfStock),
-            Codec.BOOL.optionalFieldOf("IsOutputFull", false).forGetter(ShopEntry::isOutputFull)
-    ).apply(instance, (pos, ownerUuid, ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, outOfStock, outputFull) ->
-            new ShopEntry(pos, ownerUuid.orElse(null), ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, outOfStock, outputFull)
-    ));
+            Codec.BOOL.optionalFieldOf("IsOutputFull", false).forGetter(ShopEntry::isOutputFull),
+            AdminSaleFields.MAP_CODEC.forGetter(e -> new AdminSaleFields(
+                    e.isAdminShop() ? e.basePayment1() : ItemStack.EMPTY,
+                    e.isAdminShop() ? e.basePayment2() : ItemStack.EMPTY,
+                    e.isAdminShop() ? Optional.ofNullable(e.salePercent()) : Optional.empty(),
+                    e.isAdminShop() ? e.saleEndGameTick() : 0L))
+    ).apply(instance, (pos, ownerUuid, ownerName, shopName, shopId, isClosed, category, p1, p2, res, sales, admin, outOfStock, outputFull, adminSale) -> {
+        Double clampedSale = admin
+                ? adminSale.salePercent().filter(Double::isFinite).map(MarketplaceRuntimeMath::clampSalePercent).orElse(null)
+                : null;
+        return new ShopEntry(pos, ownerUuid.orElse(null), ownerName, shopName, shopId, isClosed, category,
+                p1, p2, admin ? adminSale.basePayment1() : ItemStack.EMPTY, admin ? adminSale.basePayment2() : ItemStack.EMPTY,
+                res, sales, admin, outOfStock, outputFull, clampedSale, clampedSale != null ? adminSale.saleEndGameTick() : 0L);
+    }));
 
     public record PlayerResetEntry(UUID playerId, long seq) {
     }
@@ -196,12 +227,16 @@ public class ShopDirectorySavedData extends SavedData {
             ShopCategory shopCategory,
             ItemStack payment1,
             ItemStack payment2,
+            ItemStack basePayment1,
+            ItemStack basePayment2,
             ItemStack result,
             int totalSales,
             boolean isAdminShop,
             boolean isOutOfStock,
             boolean isOutputFull,
-            String preferredShopId) {
+            String preferredShopId,
+            Double salePercent,
+            long saleEndGameTick) {
         ShopEntry existing = shopsByPos.get(pos);
         String shopId;
         if (existing != null && existing.shopId() != null && !existing.shopId().isEmpty()) {
@@ -222,11 +257,17 @@ public class ShopDirectorySavedData extends SavedData {
                 shopCategory,
                 copyStack(payment1),
                 copyStack(payment2),
+                isAdminShop ? copyStack(basePayment1) : ItemStack.EMPTY,
+                isAdminShop ? copyStack(basePayment2) : ItemStack.EMPTY,
                 copyStack(result),
                 totalSales,
                 isAdminShop,
                 isOutOfStock,
-                isOutputFull));
+                isOutputFull,
+                isAdminShop && salePercent != null && Double.isFinite(salePercent)
+                        ? MarketplaceRuntimeMath.clampSalePercent(salePercent)
+                        : null,
+                isAdminShop && salePercent != null && Double.isFinite(salePercent) ? saleEndGameTick : 0L));
         setDirty();
         return shopId;
     }

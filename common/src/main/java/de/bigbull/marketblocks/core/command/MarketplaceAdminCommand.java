@@ -19,6 +19,7 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.toml.TomlConfigManager;
 import de.bigbull.marketblocks.core.data.MarketplaceLinkSavedData;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
@@ -26,6 +27,7 @@ import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceData;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplacePage;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
 import net.minecraft.commands.CommandSourceStack;
@@ -55,44 +57,13 @@ public final class MarketplaceAdminCommand {
     private static final String EDIT_MODE_DISABLED_KEY = "message.marketblocks.marketplace.edit_mode_disabled";
     private static final double BLOCK_RAYCAST_RANGE = 5.0D;
 
-    private static final SuggestionProvider<CommandSourceStack> OFFER_SUGGESTIONS = (context, builder) -> {
-        String input = builder.getRemainingLowerCase();
-        MarketplaceData data = MarketplaceManager.get().snapshot();
-        Map<String, Integer> seenKeys = new HashMap<>();
-        for (MarketplacePage page : data.pages()) {
-            for (MarketplaceOffer offer : page.offers()) {
-                String suggestionKey = getOfferKey(offer, page, seenKeys);
-                if (!matchesSuggestion(suggestionKey, input)) {
-                    continue;
-                }
-                List<ItemStack> payments = offer.originalPayments();
-                ItemStack payment1 = !payments.isEmpty() ? payments.get(0) : ItemStack.EMPTY;
-                ItemStack payment2 = payments.size() > 1 ? payments.get(1) : ItemStack.EMPTY;
-                String tooltip = page.name() + " | " + formatItemLabel(offer.result())
-                        + " (Price: " + formatPayments(payment1, payment2) + ")";
-                builder.suggest(quoteArgument(suggestionKey), new LiteralMessage(tooltip));
-            }
-        }
+    private static final SuggestionProvider<CommandSourceStack> OFFER_SALE_SET_SUGGESTIONS = (context, builder) -> {
+        suggestMarketplaceOffers(builder, false);
         return builder.buildFuture();
     };
 
-    private static final SuggestionProvider<CommandSourceStack> SHOPSALE_SUGGESTIONS = (context, builder) -> {
-        String input = builder.getRemainingLowerCase();
-        ShopDirectorySavedData data = ShopDirectorySavedData.get(context.getSource().getLevel());
-        Map<String, Integer> seenKeys = new HashMap<>();
-        for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
-            if (!entry.isAdminShop() || entry.result() == null || entry.result().isEmpty()) {
-                continue;
-            }
-            String suggestionKey = getShopKey(entry, seenKeys);
-            if (!matchesSuggestion(suggestionKey, input)) {
-                continue;
-            }
-            String shopLabel = entry.shopName() != null && !entry.shopName().isEmpty() ? entry.shopName() : "AdminShop";
-            String tooltip = shopLabel + " | " + formatItemLabel(entry.result())
-                    + " (Price: " + formatPayments(entry.payment1(), entry.payment2()) + ")";
-            builder.suggest(quoteArgument(suggestionKey), new LiteralMessage(tooltip));
-        }
+    private static final SuggestionProvider<CommandSourceStack> OFFER_SALE_REMOVE_SUGGESTIONS = (context, builder) -> {
+        suggestMarketplaceOffers(builder, true);
         return builder.buildFuture();
     };
 
@@ -121,7 +92,12 @@ public final class MarketplaceAdminCommand {
     };
 
     private static final SuggestionProvider<CommandSourceStack> ADMIN_SHOP_ID_SUGGESTIONS = (context, builder) -> {
-        suggestAdminShopIds(context.getSource(), builder);
+        suggestAdminShopIds(context.getSource(), builder, false);
+        return builder.buildFuture();
+    };
+
+    private static final SuggestionProvider<CommandSourceStack> ADMIN_SHOP_SALE_SET_SUGGESTIONS = (context, builder) -> {
+        suggestAdminShopIds(context.getSource(), builder, true);
         return builder.buildFuture();
     };
 
@@ -133,16 +109,19 @@ public final class MarketplaceAdminCommand {
                 builder.suggest(playerName);
             }
         }
-        suggestAdminShopIds(context.getSource(), builder);
+        suggestAdminShopIds(context.getSource(), builder, false);
         return builder.buildFuture();
     };
 
-    private static void suggestAdminShopIds(CommandSourceStack source, SuggestionsBuilder builder) {
+    private static void suggestAdminShopIds(CommandSourceStack source, SuggestionsBuilder builder, boolean requireOffer) {
         String input = builder.getRemainingLowerCase();
         String cleanInput = input.startsWith("#") ? input.substring(1) : input;
         ShopDirectorySavedData data = ShopDirectorySavedData.get(source.getLevel());
         for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
             if (!entry.isAdminShop() || entry.shopId() == null || entry.shopId().isEmpty()) {
+                continue;
+            }
+            if (requireOffer && (entry.result() == null || entry.result().isEmpty())) {
                 continue;
             }
             if (!matchesSuggestion(entry.shopId(), cleanInput)) {
@@ -153,6 +132,35 @@ public final class MarketplaceAdminCommand {
                     ? " (" + formatItemLabel(entry.result()) + ")"
                     : "";
             builder.suggest(entry.shopId(), new LiteralMessage("#" + entry.shopId() + " | " + shopLabel + offerText));
+        }
+    }
+
+    private static void suggestMarketplaceOffers(SuggestionsBuilder builder, boolean activeSaleOnly) {
+        String input = builder.getRemainingLowerCase();
+        MarketplaceData data = MarketplaceManager.get().snapshot();
+        for (MarketplacePage page : data.pages()) {
+            List<MarketplaceOffer> offers = page.offers();
+            for (int i = 0; i < offers.size(); i++) {
+                MarketplaceOffer offer = offers.get(i);
+                boolean saleActive = offer.runtimeState().isSaleActive();
+                if (activeSaleOnly && !saleActive) {
+                    continue;
+                }
+                String suggestionKey = buildOfferSuggestionKey(page, i + 1, offer);
+                if (!matchesSuggestion(suggestionKey, input)
+                        && !offer.id().toString().toLowerCase(Locale.ROOT).startsWith(input)) {
+                    continue;
+                }
+                List<ItemStack> payments = offer.originalPayments();
+                ItemStack payment1 = !payments.isEmpty() ? payments.get(0) : ItemStack.EMPTY;
+                ItemStack payment2 = payments.size() > 1 ? payments.get(1) : ItemStack.EMPTY;
+                String saleSuffix = saleActive
+                        ? " [Sale: " + formatPercent(offer.runtimeState().salePercent().orElse(0.0)) + "]"
+                        : "";
+                String tooltip = page.name() + " #" + (i + 1) + " | " + formatItemLabel(offer.result())
+                        + " (Price: " + formatPayments(payment1, payment2) + ")" + saleSuffix;
+                builder.suggest(quoteArgument(suggestionKey), new LiteralMessage(tooltip));
+            }
         }
     }
 
@@ -207,13 +215,26 @@ public final class MarketplaceAdminCommand {
                         .executes(context -> {
                             TomlConfigManager.loadAll();
                             TomlConfigManager.syncToAll(context.getSource().getServer());
-                            MarketplaceManager.get().reload();
+                            MarketplaceManager.ReloadResult marketplaceReload = MarketplaceManager.get().reload();
                             TraderEconomyManager.get().load();
+                            if (!marketplaceReload.success()) {
+                                context.getSource().sendFailure(Component.translatable(
+                                        "command.marketblocks.reload.marketplace_failed",
+                                        marketplaceReload.errorMessage() != null ? marketplaceReload.errorMessage() : "unknown error"));
+                                return 0;
+                            }
                             context.getSource().sendSuccess(
                                     () -> Component.translatable("command.marketblocks.reload.success"), true);
+                            if (marketplaceReload.hasWarnings()) {
+                                context.getSource().sendSuccess(
+                                        () -> Component.translatable(
+                                                "command.marketblocks.reload.marketplace_warnings",
+                                                marketplaceReload.skippedPages(),
+                                                marketplaceReload.skippedOffers()),
+                                        false);
+                            }
                             return 1;
                         }))
-                .then(TraderDebugCommand.build())
                 .then(Commands.literal("resetlimits")
                         .executes(MarketplaceAdminCommand::executeResetAllLimits)
                         .then(Commands.literal("daily")
@@ -224,10 +245,10 @@ public final class MarketplaceAdminCommand {
                                                 context, StringArgumentType.getString(context, "target")))))
                         .then(Commands.literal("stock")
                                 .executes(MarketplaceAdminCommand::executeResetAllStockLimits)
-                                .then(Commands.argument("shop", StringArgumentType.string())
+                                .then(Commands.argument("shop_id", StringArgumentType.string())
                                         .suggests(ADMIN_SHOP_ID_SUGGESTIONS)
                                         .executes(context -> executeResetStockForShop(
-                                                context, StringArgumentType.getString(context, "shop")))))
+                                                context, StringArgumentType.getString(context, "shop_id")))))
                         .then(Commands.argument("target", StringArgumentType.string())
                                 .suggests(PLAYER_AND_ADMIN_SHOP_SUGGESTIONS)
                                 .executes(context -> executeResetTarget(
@@ -251,8 +272,8 @@ public final class MarketplaceAdminCommand {
                         .then(Commands.literal("marketplace")
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("offer", StringArgumentType.string())
-                                                .suggests(OFFER_SUGGESTIONS)
-                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(-99.0, 1000.0))
+                                                .suggests(OFFER_SALE_SET_SUGGESTIONS)
+                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(MarketplaceRuntimeMath.MIN_SALE_PERCENT, MarketplaceRuntimeMath.MAX_SALE_PERCENT))
                                                         .then(Commands.argument("duration_minutes", IntegerArgumentType.integer(1))
                                                                 .executes(context -> executeSaleSet(
                                                                         context,
@@ -261,22 +282,22 @@ public final class MarketplaceAdminCommand {
                                                                         IntegerArgumentType.getInteger(context, "duration_minutes")))))))
                                 .then(Commands.literal("remove")
                                         .then(Commands.argument("offer", StringArgumentType.string())
-                                                .suggests(OFFER_SUGGESTIONS)
+                                                .suggests(OFFER_SALE_REMOVE_SUGGESTIONS)
                                                 .executes(MarketplaceAdminCommand::executeMarketplaceSaleRemove))))
                         .then(Commands.literal("shop")
                                 .then(Commands.literal("set")
-                                        .then(Commands.argument("shop", StringArgumentType.string())
-                                                .suggests(SHOPSALE_SUGGESTIONS)
-                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(-99.0, 1000.0))
+                                        .then(Commands.argument("shop_id", StringArgumentType.string())
+                                                .suggests(ADMIN_SHOP_SALE_SET_SUGGESTIONS)
+                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(MarketplaceRuntimeMath.MIN_SALE_PERCENT, MarketplaceRuntimeMath.MAX_SALE_PERCENT))
                                                         .then(Commands.argument("duration_minutes", IntegerArgumentType.integer(1))
                                                                 .executes(context -> executeShopSaleSet(
                                                                         context,
-                                                                        StringArgumentType.getString(context, "shop"),
+                                                                        StringArgumentType.getString(context, "shop_id"),
                                                                         DoubleArgumentType.getDouble(context, "percent"),
                                                                         IntegerArgumentType.getInteger(context, "duration_minutes")))))))
                                 .then(Commands.literal("remove")
-                                        .then(Commands.argument("shop", StringArgumentType.string())
-                                                .suggests(SHOPSALE_SUGGESTIONS)
+                                        .then(Commands.argument("shop_id", StringArgumentType.string())
+                                                .suggests(ADMIN_SHOP_ID_SUGGESTIONS)
                                                 .executes(MarketplaceAdminCommand::executeShopSaleRemove)))));
     }
 
@@ -437,6 +458,10 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeMarketplaceSaleRemove(CommandContext<CommandSourceStack> context) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         String offerStr = StringArgumentType.getString(context, "offer");
         UUID offerId = resolveOfferId(offerStr);
         MarketplaceOffer offer = offerId != null ? MarketplaceManager.get().findOffer(offerId) : null;
@@ -457,11 +482,16 @@ public final class MarketplaceAdminCommand {
     }
 
     private static int executeShopSaleRemove(CommandContext<CommandSourceStack> context) {
-        String shopStr = StringArgumentType.getString(context, "shop");
-        ShopDirectorySavedData.ShopEntry entry = resolveShopEntry(context.getSource(), shopStr);
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
+        String shopId = StringArgumentType.getString(context, "shop_id");
+        ShopDirectorySavedData.ShopEntry entry = ShopDirectorySavedData.get(context.getSource().getLevel())
+                .getAdminShopById(shopId);
         if (entry == null) {
             context.getSource().sendFailure(
-                    Component.translatable("command.marketblocks.sale.not_found", shopStr));
+                    Component.translatable("command.marketblocks.resetlimits.shop_not_found", shopId));
             return 0;
         }
         ServerLevel shopLevel = context.getSource().getServer().getLevel(entry.pos().dimension());
@@ -469,8 +499,8 @@ public final class MarketplaceAdminCommand {
                 && shopLevel.getBlockEntity(entry.pos().pos()) instanceof SingleOfferShopBlockEntity be) {
             be.clearSale();
             String label = entry.result() != null && !entry.result().isEmpty()
-                    ? formatItemLabel(entry.result())
-                    : (entry.shopName() != null && !entry.shopName().isBlank() ? entry.shopName() : shopStr);
+                    ? formatItemLabel(entry.result()) + " (#" + entry.shopId() + ")"
+                    : formatAdminShopLabel(entry);
             context.getSource().sendSuccess(
                     () -> Component.translatable("command.marketblocks.sale.remove.success", label), true);
             return 1;
@@ -479,27 +509,36 @@ public final class MarketplaceAdminCommand {
         return 0;
     }
 
-    private static int executeShopSaleSet(CommandContext<CommandSourceStack> context, String shopStr,
+    private static int executeShopSaleSet(CommandContext<CommandSourceStack> context, String shopId,
             double percent, int durationMinutes) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         if (!Double.isFinite(percent) || percent == 0.0) {
             context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.failed"));
             return 0;
         }
-        ShopDirectorySavedData.ShopEntry entry = resolveShopEntry(context.getSource(), shopStr);
+        ShopDirectorySavedData.ShopEntry entry = ShopDirectorySavedData.get(context.getSource().getLevel())
+                .getAdminShopById(shopId);
         if (entry == null) {
             context.getSource().sendFailure(
-                    Component.translatable("command.marketblocks.sale.not_found", shopStr));
+                    Component.translatable("command.marketblocks.resetlimits.shop_not_found", shopId));
+            return 0;
+        }
+        if (entry.result() == null || entry.result().isEmpty()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.failed"));
             return 0;
         }
         ServerLevel shopLevel = context.getSource().getServer().getLevel(entry.pos().dimension());
         if (shopLevel != null
                 && shopLevel.getBlockEntity(entry.pos().pos()) instanceof SingleOfferShopBlockEntity be) {
             be.setSale(percent, durationMinutes * 60L * 20L);
-            String itemName = formatItemLabel(entry.result());
+            String label = formatItemLabel(entry.result()) + " (#" + entry.shopId() + ")";
             String percentStr = formatPercent(percent);
             context.getSource().sendSuccess(
                     () -> Component.translatable("command.marketblocks.sale.set.success",
-                            itemName, percentStr, durationMinutes),
+                            label, percentStr, durationMinutes),
                     true);
             return 1;
         }
@@ -509,6 +548,10 @@ public final class MarketplaceAdminCommand {
 
     private static int executeSaleSet(CommandContext<CommandSourceStack> context, String offerStr,
             double percent, int durationMinutes) {
+        if (!Config.ENABLE_SALES.get()) {
+            context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.disabled"));
+            return 0;
+        }
         if (!Double.isFinite(percent) || percent == 0.0) {
             context.getSource().sendFailure(Component.translatable("command.marketblocks.sale.failed"));
             return 0;
@@ -588,7 +631,16 @@ public final class MarketplaceAdminCommand {
         return (normalized > 0 ? "+" : "") + formatted + "%";
     }
 
-    private static String getOfferKey(MarketplaceOffer offer, MarketplacePage page, Map<String, Integer> seenKeys) {
+    private static String buildOfferSuggestionKey(MarketplacePage page, int slotOneBased, MarketplaceOffer offer) {
+        List<ItemStack> payments = offer.originalPayments();
+        ItemStack payment1 = !payments.isEmpty() ? payments.get(0) : ItemStack.EMPTY;
+        ItemStack payment2 = payments.size() > 1 ? payments.get(1) : ItemStack.EMPTY;
+        String priceText = formatPayments(payment1, payment2);
+        String base = page.name() + " #" + slotOneBased + ": " + formatItemLabel(offer.result());
+        return priceText.isEmpty() ? base : base + " [" + priceText + "]";
+    }
+
+    private static String getLegacyOfferKey(MarketplaceOffer offer, MarketplacePage page, Map<String, Integer> seenKeys) {
         return deduplicateKey(page.name() + " - " + formatItemLabel(offer.result()), seenKeys);
     }
 
@@ -597,36 +649,39 @@ public final class MarketplaceAdminCommand {
             return UUID.fromString(offerStr);
         } catch (IllegalArgumentException ignored) {
             MarketplaceData data = MarketplaceManager.get().snapshot();
+            String normalized = offerStr.trim().toLowerCase(Locale.ROOT);
+            UUID prefixMatch = null;
+            int prefixHits = 0;
+
             Map<String, Integer> seenKeys = new HashMap<>();
             for (MarketplacePage page : data.pages()) {
-                for (MarketplaceOffer offer : page.offers()) {
-                    String key = getOfferKey(offer, page, seenKeys);
+                List<MarketplaceOffer> offers = page.offers();
+                for (int i = 0; i < offers.size(); i++) {
+                    MarketplaceOffer offer = offers.get(i);
+                    String key = buildOfferSuggestionKey(page, i + 1, offer);
                     if (key.equalsIgnoreCase(offerStr)) {
+                        return offer.id();
+                    }
+                    if (normalized.length() >= 4
+                            && offer.id().toString().toLowerCase(Locale.ROOT).startsWith(normalized)) {
+                        prefixMatch = offer.id();
+                        prefixHits++;
+                    }
+                }
+            }
+            if (prefixHits == 1) {
+                return prefixMatch;
+            }
+            for (MarketplacePage page : data.pages()) {
+                for (MarketplaceOffer offer : page.offers()) {
+                    String legacyKey = getLegacyOfferKey(offer, page, seenKeys);
+                    if (legacyKey.equalsIgnoreCase(offerStr)) {
                         return offer.id();
                     }
                 }
             }
             return null;
         }
-    }
-
-    private static String getShopKey(ShopDirectorySavedData.ShopEntry entry, Map<String, Integer> seenKeys) {
-        String shopName = entry.shopName() != null && !entry.shopName().isEmpty() ? entry.shopName() : "AdminShop";
-        return deduplicateKey(shopName + " - " + formatItemLabel(entry.result()), seenKeys);
-    }
-
-    private static ShopDirectorySavedData.ShopEntry resolveShopEntry(CommandSourceStack source, String shopStr) {
-        ShopDirectorySavedData data = ShopDirectorySavedData.get(source.getLevel());
-        Map<String, Integer> seenKeys = new HashMap<>();
-        for (ShopDirectorySavedData.ShopEntry entry : data.getShops()) {
-            if (entry.isAdminShop() && entry.result() != null && !entry.result().isEmpty()) {
-                String key = getShopKey(entry, seenKeys);
-                if (key.equalsIgnoreCase(shopStr)) {
-                    return entry;
-                }
-            }
-        }
-        return null;
     }
 
     private static void sendEditModeFeedback(CommandSourceStack source, ServerPlayer target, boolean enabled) {
