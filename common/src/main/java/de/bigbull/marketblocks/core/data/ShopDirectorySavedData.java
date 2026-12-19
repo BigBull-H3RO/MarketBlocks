@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.core.data;
 
 import de.bigbull.marketblocks.core.config.Config;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
@@ -48,11 +49,22 @@ public class ShopDirectorySavedData extends SavedData {
             ShopCategory shopCategory,
             ItemStack payment1,
             ItemStack payment2,
+            ItemStack basePayment1,
+            ItemStack basePayment2,
             ItemStack result,
             int totalSales,
             boolean isAdminShop,
             boolean isOutOfStock,
-            boolean isOutputFull) {
+            boolean isOutputFull,
+            Double salePercent,
+            long saleEndGameTick) {
+
+        public boolean isSaleActive(long currentGameTime) {
+            if (!Config.ENABLE_SALES.get() || !isAdminShop || salePercent == null) {
+                return false;
+            }
+            return saleEndGameTick <= 0L || currentGameTime < saleEndGameTick;
+        }
     }
 
     public static ShopDirectorySavedData get(ServerLevel level) {
@@ -107,12 +119,16 @@ public class ShopDirectorySavedData extends SavedData {
             ShopCategory shopCategory,
             ItemStack payment1,
             ItemStack payment2,
+            ItemStack basePayment1,
+            ItemStack basePayment2,
             ItemStack result,
             int totalSales,
             boolean isAdminShop,
             boolean isOutOfStock,
             boolean isOutputFull,
-            String preferredShopId) {
+            String preferredShopId,
+            Double salePercent,
+            long saleEndGameTick) {
         ShopEntry existing = shopsByPos.get(pos);
         String shopId;
         if (existing != null && existing.shopId() != null && !existing.shopId().isEmpty()) {
@@ -133,11 +149,17 @@ public class ShopDirectorySavedData extends SavedData {
                 shopCategory,
                 copyStack(payment1),
                 copyStack(payment2),
+                isAdminShop ? copyStack(basePayment1) : ItemStack.EMPTY,
+                isAdminShop ? copyStack(basePayment2) : ItemStack.EMPTY,
                 copyStack(result),
                 totalSales,
                 isAdminShop,
                 isOutOfStock,
-                isOutputFull));
+                isOutputFull,
+                isAdminShop && salePercent != null && Double.isFinite(salePercent)
+                        ? MarketplaceRuntimeMath.clampSalePercent(salePercent)
+                        : null,
+                isAdminShop && salePercent != null && Double.isFinite(salePercent) ? saleEndGameTick : 0L));
         setDirty();
         return shopId;
     }
@@ -291,12 +313,24 @@ public class ShopDirectorySavedData extends SavedData {
             shopTag.putBoolean("IsAdminShop", entry.isAdminShop());
             shopTag.putBoolean("IsOutOfStock", entry.isOutOfStock());
             shopTag.putBoolean("IsOutputFull", entry.isOutputFull());
+            if (entry.isAdminShop() && entry.salePercent() != null) {
+                shopTag.putDouble("SalePercent", entry.salePercent());
+                if (entry.saleEndGameTick() > 0L) {
+                    shopTag.putLong("SaleEndGameTick", entry.saleEndGameTick());
+                }
+            }
 
             if (!entry.payment1().isEmpty()) {
                 shopTag.put("Payment1", entry.payment1().save(registries));
             }
             if (!entry.payment2().isEmpty()) {
                 shopTag.put("Payment2", entry.payment2().save(registries));
+            }
+            if (!entry.basePayment1().isEmpty()) {
+                shopTag.put("BasePayment1", entry.basePayment1().save(registries));
+            }
+            if (!entry.basePayment2().isEmpty()) {
+                shopTag.put("BasePayment2", entry.basePayment2().save(registries));
             }
             if (!entry.result().isEmpty()) {
                 shopTag.put("Result", entry.result().save(registries));
@@ -385,8 +419,19 @@ public class ShopDirectorySavedData extends SavedData {
 
                     ItemStack payment1 = shopTag.contains("Payment1") ? ItemStack.parseOptional(registries, shopTag.getCompound("Payment1")) : ItemStack.EMPTY;
                     ItemStack payment2 = shopTag.contains("Payment2") ? ItemStack.parseOptional(registries, shopTag.getCompound("Payment2")) : ItemStack.EMPTY;
+                    ItemStack basePayment1 = shopTag.contains("BasePayment1") ? ItemStack.parseOptional(registries, shopTag.getCompound("BasePayment1")) : ItemStack.EMPTY;
+                    ItemStack basePayment2 = shopTag.contains("BasePayment2") ? ItemStack.parseOptional(registries, shopTag.getCompound("BasePayment2")) : ItemStack.EMPTY;
                     ItemStack result = shopTag.contains("Result") ? ItemStack.parseOptional(registries, shopTag.getCompound("Result")) : ItemStack.EMPTY;
                     int totalSales = shopTag.getInt("TotalSales");
+                    Double salePercent = shopTag.contains("SalePercent", Tag.TAG_DOUBLE)
+                            ? shopTag.getDouble("SalePercent")
+                            : null;
+                    if (salePercent != null) {
+                        salePercent = Double.isFinite(salePercent)
+                                ? MarketplaceRuntimeMath.clampSalePercent(salePercent)
+                                : null;
+                    }
+                    long saleEndGameTick = shopTag.contains("SaleEndGameTick", Tag.TAG_LONG) ? shopTag.getLong("SaleEndGameTick") : 0L;
 
                     data.shopsByPos.put(pos, new ShopEntry(
                             pos,
@@ -398,11 +443,15 @@ public class ShopDirectorySavedData extends SavedData {
                             shopCategory,
                             payment1,
                             payment2,
+                            basePayment1,
+                            basePayment2,
                             result,
                             totalSales,
                             isAdminShop,
                             isOutOfStock,
-                            isOutputFull));
+                            isOutputFull,
+                            salePercent,
+                            saleEndGameTick));
                 });
             }
         }

@@ -1,5 +1,7 @@
 package de.bigbull.marketblocks.client.gui;
 
+import net.minecraft.client.renderer.RenderType;
+import de.bigbull.marketblocks.Constants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -11,6 +13,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
@@ -19,6 +22,11 @@ import java.util.Locale;
  * Compact checkbox widget with an optional right-aligned box and truncated label.
  */
 public class CompactCheckbox extends AbstractButton {
+    private static final ResourceLocation CHECK_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/checkbox_check.png");
+    private static final ResourceLocation CHECK_DISABLED_ICON = ResourceLocation.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/checkbox_check_disabled.png");
+
     private static final int DEFAULT_BOX_SIZE = 12;
 
     private static final int COLOR_BORDER_NORMAL = 0xFF555555;
@@ -26,10 +34,6 @@ public class CompactCheckbox extends AbstractButton {
     private static final int COLOR_BORDER_DISABLED = 0xFF303030;
     private static final int COLOR_BG = 0xFF282828;
     private static final int COLOR_BG_DISABLED = 0xFF1C1C1C;
-    private static final int COLOR_GREEN_BRIGHT = 0xFF3FE33F;
-    private static final int COLOR_GREEN_DARK = 0xFF1F8B1F;
-    private static final int COLOR_GREEN_DISABLED_BRIGHT = 0xFF1E6E1E;
-    private static final int COLOR_GREEN_DISABLED_DARK = 0xFF103A10;
     private static final int COLOR_LABEL = 0xFF404040;
     private static final int COLOR_LABEL_DISABLED = 0xFF808080;
 
@@ -273,38 +277,10 @@ public class CompactCheckbox extends AbstractButton {
     }
 
     private void renderCheckmark(GuiGraphics graphics, int bx, int by, boolean active) {
-        int brightColor = active ? COLOR_GREEN_BRIGHT : COLOR_GREEN_DISABLED_BRIGHT;
-        int shadowColor = active ? COLOR_GREEN_DARK : COLOR_GREEN_DISABLED_DARK;
         int ox = bx + (this.boxSize - DEFAULT_BOX_SIZE) / 2;
         int oy = by + (this.boxSize - DEFAULT_BOX_SIZE) / 2;
-
-        int[][] bright = {
-                { 2, 5 }, { 2, 6 },
-                { 3, 6 }, { 3, 7 },
-                { 4, 7 }, { 4, 8 },
-                { 5, 6 }, { 5, 7 },
-                { 6, 5 }, { 6, 6 },
-                { 7, 4 }, { 7, 5 },
-                { 8, 3 }, { 8, 4 },
-                { 9, 2 }, { 9, 3 }
-        };
-        for (int[] p : bright) {
-            graphics.fill(ox + p[0], oy + p[1], ox + p[0] + 1, oy + p[1] + 1, brightColor);
-        }
-
-        int[][] shadow = {
-                { 2, 7 },
-                { 3, 8 },
-                { 4, 9 },
-                { 5, 8 },
-                { 6, 7 },
-                { 7, 6 },
-                { 8, 5 },
-                { 9, 4 }
-        };
-        for (int[] p : shadow) {
-            graphics.fill(ox + p[0], oy + p[1], ox + p[0] + 1, oy + p[1] + 1, shadowColor);
-        }
+        graphics.blit(RenderType::guiTextured, active ? CHECK_ICON : CHECK_DISABLED_ICON,
+                ox, oy, 0.0f, 0.0f, DEFAULT_BOX_SIZE, DEFAULT_BOX_SIZE, 1, 1, 1, 1);
     }
 
     @Override

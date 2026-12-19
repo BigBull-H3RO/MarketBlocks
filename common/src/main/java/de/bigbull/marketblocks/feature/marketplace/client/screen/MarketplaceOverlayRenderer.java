@@ -116,6 +116,9 @@ public final class MarketplaceOverlayRenderer {
         int priceY = context.topPos()
                 + (context.isLocalEditMode() ? ECONOMY_PRICE_EDIT_Y_OFFSET : ECONOMY_PRICE_Y_OFFSET);
 
+        Optional<Integer> displaySaleSeconds = context.displaySaleSecondsResolver().apply(viewState);
+        boolean saleActive = isDisplaySaleActive(viewState, displaySaleSeconds);
+
         OfferEconomyOverlayRenderer.RenderInput input = new OfferEconomyOverlayRenderer.RenderInput(
                 priceCenterX,
                 priceY,
@@ -131,7 +134,10 @@ public final class MarketplaceOverlayRenderer {
                 viewState.remainingStock(),
                 offer.limits().stockLimit(),
                 context.displayRestockSecondsResolver().apply(viewState),
-                offer.limits().restockSeconds());
+                offer.limits().restockSeconds(),
+                saleActive,
+                saleActive ? viewState.salePercent() : Optional.empty(),
+                saleActive ? displaySaleSeconds : Optional.empty());
         OfferEconomyOverlayRenderer.render(guiGraphics, context.font(), input, economyHoverRegions);
     }
 
@@ -177,12 +183,20 @@ public final class MarketplaceOverlayRenderer {
         ItemStack[] originalPayments = context.paymentNormalizer().apply(offer.originalPayments());
 
         boolean offerAvailable = viewState.maxPurchasable() > 0;
+        boolean rowSaleActive = isDisplaySaleActive(viewState, context.displaySaleSecondsResolver().apply(viewState));
         rowRenderButton.setPosition(x, y);
         rowRenderButton.update(payments[0], payments[1], originalPayments[0], originalPayments[1],
                 offer.result(), offerAvailable, !offerAvailable);
+        rowRenderButton.setSaleHighlight(rowSaleActive);
         int renderMouseX = isSelected ? x + 1 : context.mouseX();
         int renderMouseY = isSelected ? y + 1 : context.mouseY();
         rowRenderButton.render(graphics, renderMouseX, renderMouseY, 0.0F);
+    }
+
+    private static boolean isDisplaySaleActive(MarketplaceOfferViewState viewState,
+            Optional<Integer> displaySaleSeconds) {
+        return viewState != null && viewState.isSaleActive()
+                && (viewState.saleSecondsRemaining().isEmpty() || displaySaleSeconds.orElse(0) > 0);
     }
 
     private void renderHoveredRowTooltip(GuiGraphics graphics, Context context, int listStartX, int listStartY) {
@@ -291,7 +305,8 @@ public final class MarketplaceOverlayRenderer {
             UUID selectedOfferId,
             Function<UUID, MarketplaceOffer> offerLookup,
             Function<List<ItemStack>, ItemStack[]> paymentNormalizer,
-            Function<MarketplaceOfferViewState, Optional<Integer>> displayRestockSecondsResolver) {
+            Function<MarketplaceOfferViewState, Optional<Integer>> displayRestockSecondsResolver,
+            Function<MarketplaceOfferViewState, Optional<Integer>> displaySaleSecondsResolver) {
         int listStartX() {
             return leftPos + listXOffset;
         }

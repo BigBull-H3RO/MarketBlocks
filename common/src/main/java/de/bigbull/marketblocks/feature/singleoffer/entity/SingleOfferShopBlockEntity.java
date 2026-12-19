@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.feature.singleoffer.entity;
 
 import de.bigbull.marketblocks.compat.journeymap.JourneyMapCompat;
+import de.bigbull.marketblocks.core.config.Config;
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.data.ShopDirectorySavedData;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
@@ -321,10 +322,14 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
             String oldId = this.shopId;
             UUID dirOwnerUUID = isAdminShopEnabled() ? null : getOwnerId();
             String dirOwnerName = isAdminShopEnabled() ? "" : getOwnerName();
+            boolean saleActive = isSaleActive();
+            Double dirSalePercent = saleActive ? this.salePercent : null;
+            long dirSaleEndTick = saleActive ? this.saleEndGameTick : 0L;
             this.shopId = data.registerOrUpdateShop(globalPos, dirOwnerUUID, dirOwnerName, getShopName(),
                     getGeneralSettings().isClosed(), settingsManager.getShopCategory(), getOfferPayment1(),
-                    getOfferPayment2(), getOfferResult(), totalSales, isAdminShopEnabled(),
-                    currentOutOfStock, currentOutputFull, this.shopId);
+                    getOfferPayment2(), getBaseOfferPayment1(), getBaseOfferPayment2(), getOfferResult(),
+                    totalSales, isAdminShopEnabled(), currentOutOfStock, currentOutputFull, this.shopId,
+                    dirSalePercent, dirSaleEndTick);
             if (!Objects.equals(oldId, this.shopId)) {
                 setChanged();
                 sync();
@@ -632,6 +637,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         return salePercent;
     }
 
+    public long getSaleEndGameTick() {
+        return saleEndGameTick;
+    }
+
     public OfferLimit getOfferLimit() {
         return economyManager.getOfferLimit();
     }
@@ -750,25 +759,53 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
     }
 
     public boolean isSaleActive() {
-        if (!isAdminShopEnabled() || salePercent == null) {
+        if (!Config.ENABLE_SALES.get() || !isAdminShopEnabled() || salePercent == null) {
             return false;
         }
         if (level != null && level.isClientSide) {
             return saleActiveClient;
         }
         if (saleEndGameTick > 0L && level != null && level.getGameTime() >= saleEndGameTick) {
+            long expiredEndTick = saleEndGameTick;
             salePercent = null;
             saleEndGameTick = 0L;
+            economyManager.onSaleEnded(level.getGameTime(), ShopEconomyManager.currentDay(level), expiredEndTick);
+            economyManager.markDemandMultiplierSynced();
+            updateOfferSlot(false);
             setChanged();
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+            updateShopDirectory();
             return false;
         }
         return true;
     }
 
     public void setSale(Double salePercent, long durationTicks) {
-        this.salePercent = salePercent;
-        this.saleEndGameTick = durationTicks > 0 && level != null ? level.getGameTime() + durationTicks : 0L;
+        long gameTime = level != null ? level.getGameTime() : 0L;
+        long day = ShopEconomyManager.currentDay(level);
+        boolean wasSaleActive = this.salePercent != null
+                && (this.saleEndGameTick <= 0L || level == null || gameTime < this.saleEndGameTick);
+        if (this.salePercent != null && this.saleEndGameTick > 0L && level != null && gameTime >= this.saleEndGameTick) {
+            long expiredEndTick = this.saleEndGameTick;
+            this.salePercent = null;
+            this.saleEndGameTick = 0L;
+            economyManager.onSaleEnded(gameTime, day, expiredEndTick);
+            wasSaleActive = false;
+        }
+
+        if (salePercent != null) {
+            economyManager.onSaleStarted(gameTime, day, wasSaleActive);
+            this.salePercent = MarketplaceRuntimeMath.clampSalePercent(salePercent);
+            this.saleEndGameTick = durationTicks > 0 && level != null ? gameTime + durationTicks : 0L;
+        } else {
+            this.salePercent = null;
+            this.saleEndGameTick = 0L;
+            if (wasSaleActive) {
+                economyManager.onSaleEnded(gameTime, day, gameTime);
+            }
+        }
+        economyManager.markDemandMultiplierSynced();
+        updateOfferSlot(false);
         setChanged();
         if (level != null && !level.isClientSide) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -1131,9 +1168,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         }
 
         if (tag.contains(NBT_SALE_PERCENT)) {
-            salePercent = tag.getDouble(NBT_SALE_PERCENT);
+            double loadedSale = tag.getDouble(NBT_SALE_PERCENT);
+            salePercent = Double.isFinite(loadedSale) ? MarketplaceRuntimeMath.clampSalePercent(loadedSale) : null;
             saleEndGameTick = tag.getLong(NBT_SALE_END_TIMESTAMP);
-            saleActiveClient = tag.getBoolean(NBT_SALE_ACTIVE);
+            saleActiveClient = salePercent != null && tag.getBoolean(NBT_SALE_ACTIVE);
         } else {
             salePercent = null;
             saleEndGameTick = 0L;
@@ -1250,9 +1288,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         hasOffer = tag.getBoolean(NBT_HAS_OFFER);
 
         if (tag.contains(NBT_SALE_PERCENT)) {
-            salePercent = tag.getDouble(NBT_SALE_PERCENT);
+            double loadedSale = tag.getDouble(NBT_SALE_PERCENT);
+            salePercent = Double.isFinite(loadedSale) ? MarketplaceRuntimeMath.clampSalePercent(loadedSale) : null;
             saleEndGameTick = tag.getLong(NBT_SALE_END_TIMESTAMP);
-            saleActiveClient = tag.getBoolean(NBT_SALE_ACTIVE);
+            saleActiveClient = salePercent != null && tag.getBoolean(NBT_SALE_ACTIVE);
         } else {
             salePercent = null;
             saleEndGameTick = 0L;
