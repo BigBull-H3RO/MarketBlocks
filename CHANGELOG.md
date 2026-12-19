@@ -7,6 +7,7 @@
 - Config option to disable sales globally
 - Config option to freeze dynamic pricing during active sales instead of resetting it to neutral
 - Optional marketplace_default.json template in the config folder to pre-configure the Marketplace for new worlds and modpacks
+- Gold sale-tag price badges, golden offer borders, and live countdown tooltips in the Marketplace and Admin Shops to distinguish active sales from dynamic pricing
 
 ### Changed
 - Redesign the Admin Shop star icon without the dark frame and display it instead of a default player head in the Trade Book
@@ -20,6 +21,7 @@
 
 ### Fixed
 - Fix /marketblocks admin reload overwriting manually edited marketplace.json files with backups on syntax errors, and skip invalid single offers instead of failing the entire file
+- Fix abnormal shadow artifacts on the front offer ledge of the Market Crate when adjacent blocks are placed nearby
 
 ## [1.2.0] - 2026-12-10 - "The Admin Economy and Trader Overhaul Update"
 
