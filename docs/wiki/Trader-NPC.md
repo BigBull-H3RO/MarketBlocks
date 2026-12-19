@@ -1,53 +1,50 @@
-# 🧭 Trader NPCs: Autonomous Customer Guide
+# Trader NPCs (Wandering Shop Traders)
 
-**Trader NPCs** are autonomous Wandering Traders that travel the Overworld seeking out player-owned shops. They inspect showcased goods, spend coin budgets, and generate sales for your shop network even when other players are offline.
+**Wandering Shop Traders** are autonomous NPCs that spawn in the Overworld near open, stocked player shops, inspect displayed offers, and buy items using a generated coin budget.
 
 ![Trader NPC Overview](https://raw.githubusercontent.com/BigBull-H3RO/MarketBlocks/main/docs/assets/screenshots/trade_npc.png)
 
 ---
 
-## 🌍 Spawning & Despawning Lifecycles
-
-MarketBlocks uses an anti-grief, multiplayer-fair lifecycle to ensure every player with an active shop receives visitors without overloading the world.
+## Spawning & Despawning
 
 ### Spawning Conditions
-- **Shop Proximity Check**: A Trader NPC only spawns if an active player is within **64 blocks of an open shop with an active offer**. Cooldowns are never wasted while you are deep underground mining, battling in structures, or exploring oceans.
-- **Per-Player Daily Cooldown**: Each player has an independent **24,000-tick cooldown (1 Minecraft day)**. Visitors cannot be "stolen" by nearby neighbors.
-- **Spawn Interval & Chance**: Every 60 seconds (1200 ticks), the spawner checks players whose cooldown has elapsed and rolls a **25% chance** to spawn a visitor.
-- **Daytime & Surface Ground**: Traders spawn during daylight hours on solid, safe ground (12 to 28 blocks from the player) with clear headroom.
-- **Density & Suppression Limits**: A default maximum of **4 traders per dimension** can exist simultaneously. If an active trader is already within 80 blocks of a player, no second trader will arrive.
+Spawning is evaluated every **1200 ticks (60 seconds)** in the Overworld when `enabled = true` in `trader.toml`, `doMobSpawning` and `doTraderSpawning` are true, and (if `preferDaytime = true`) during daytime:
+- **Shop Clusters**: Considers open shops within `128` blocks of an online player, grouped into `48`-block shop clusters within `64` blocks of a player.
+- **Admin Shops**: Excluded by default (`allowAdminShops = false`).
+- **Spawn Chance**: Base `5%` + `1.5%` per stocked shop + `1.0%` per distinct shop category, capped at `40%`.
+- **Cluster & Global Caps**:
+  - Local cap per cluster: `1` (1–2 shops), `2` (3–5), `3` (6–9), `4` (10–14), `5` (15+ shops).
+  - Global Overworld cap: `max(12, 6 * online players)`.
+- **Placement**: Spawns `20–36` blocks from a shop and at least `24` blocks away from players. Clusters with `10+` shops have a `20%` chance to spawn an extra caravan trader nearby.
 
 ### Despawning Conditions
-A Trader NPC remains in the world until one of the following occurs:
-- **Shopping Tour Complete**: Each trader rolls a goal to visit between **1 and 5 distinct shops** (`maxShopsPerVisit`). Once their tour concludes, they depart.
-- **Budget Exhaustion**: If a trader runs out of money, they finish shopping and leave immediately.
-- **Time Limit**: Traders have a maximum lifespan of **40 minutes** (48,000 ticks, identical to vanilla Wandering Traders).
-- **Departure**: When departing, the trader calmly walks away and despawns out of player sight.
+A trader departs when:
+- They have visited their target number of shops (`1` to `maxShopsPerVisit`, default `5`).
+- Their coin budget is exhausted.
+- Their lifetime expires (`despawnTicks`, default `48000` ticks / 40 minutes).
+
+Before despawning with particles, departing traders walk away until they are at least `despawnPlayerDistance` (default `36`) blocks from players.
 
 ---
 
-## 👑 Social Ranks & Buying Power
+## Ranks & Budgets
 
-Every Trader NPC rolls a social rank upon spawning. This determines their coin budget, tolerance for profit markups, and purchase volume:
+| Rank | Spawn Chance | Default Budget Range | Price Tolerance | Item Rules |
+|---|:---:|:---:|---|---|
+| **Citizen** | 70% | `32 – 128` | Pays up to ~15% above base value (`0.85` tolerance) | General everyday goods |
+| **Wealthy** | 25% | `256 – 1024` | Pays up to ~5% above base value (`0.95` tolerance) | Multi-unit buys when affordable |
+| **Noble** | 5% | `1024 – 8192` | Pays at or below base value (`1.0` tolerance) | Ignores items worth `< 5.0` coins and skips plain `Blocks` / `Tools` categories |
 
-| Rank | Spawn Chance | Budget (Coins) | Purchase Volume | Pricing Tolerance & Standards |
-|---|:---:|:---:|:---:|---|
-| **Citizen** | 70% | 32 – 128 | **1 unit** | Accepts up to **15% markup** over base value. Focuses on everyday basics. |
-| **Wealthy** | 25% | 256 – 1024 | **1 – 3 units** | Accepts up to **5% markup**. Higher budgets for mid-to-high tier goods. |
-| **Noble** | 5% | 1024 – 8192 | **1 – 5 units (Bulk)** | Buys **strictly at or below** base value. Completely ignores items valued under 5 coins. |
-
-> [!NOTE]
-> The exact quantity purchased depends on the trader's remaining budget: a Wealthy or Noble customer will buy multiple units if their allowed budget can cover the total cost.
+All rank budget ranges can be customized in `config/marketblocks/trader/trader.toml` (`1 Emerald = 10`, `1 Diamond = 20`, `1 Iron = 2.5` by default).
 
 ---
 
-## 🎯 Trader Interests & Shop Categories
+## Interest Categories
 
-When configuring a [Player Shop](SingleOfferShop-Settings), you can assign a **Shop Category**. This setting directly controls which Trader NPCs spend their full budget at your shop!
+Each trader rolls one **Interest Category** on spawn:
 
-Each visiting trader rolls one of 5 **Interest Categories**:
-
-| Interest Category | Preferred Shop Categories |
+| Interest Category | Matching Shop Categories |
 |---|---|
 | **Farmer** | Food & Potions, Blocks, Misc |
 | **Alchemist** | Food & Potions, Valuables |
@@ -55,50 +52,30 @@ Each visiting trader rolls one of 5 **Interest Categories**:
 | **Valuables** | Valuables |
 | **General** | All categories |
 
-### The Budget Impact:
-- **Matching Category**: The trader unlocks **100% of their budget** for purchases at that shop.
-- **Non-Matching Category (or `None`)**: The trader restricts spending to **20% of their budget** (`allowedBudget = budget * 0.20`), limiting themselves to small convenience purchases.
-- **Noble Item Filtering**: Regardless of category, Nobles refuse to purchase ordinary building blocks or basic tools, focusing solely on equipment, potions, valuables, or high-tier items.
+- **Matching shop category**: Can spend up to **100%** of remaining budget at that shop.
+- **Non-matching category**: Limited to **20%** of remaining budget (`budget * 0.20`).
 
 ---
 
-## 💬 Inspecting & Interacting with Traders
+## Shopping Behavior & Inspection
 
-You can right-click any visiting Trader NPC at any time to inspect them:
-
-- **Rank & Interest Display**: The trader prints their profile to your chat (e.g. `[Citizen - Farmer]`), allowing you to immediately see what goods they are shopping for.
-- **Contextual Dialogue**: The trader will share ambient remarks reflecting their current task — whether searching for nearby storefronts, browsing, or expressing satisfaction after a purchase.
-- **Interaction Cooldown**: A built-in 1.5-second anti-spam cooldown prevents chat clutter.
-
----
-
-## 🛍️ Counter Reach & Shopping Behavior
-
-Traders navigate storefronts with lifelike behaviors:
-
-- **Theken-Toleranz ("Smart Reach")**: Build realistic counters, slabs, or display fences! If the block in front of the shop is occupied by a table or counter, the trader stands comfortably on the customer side (up to 2.5 blocks away) and trades across the counter (up to 3.5 blocks total reach).
-- **Successful Trade**: The trader plays an affirmation sound (`WANDERING_TRADER_YES`), emits green villager particles, and visibly inspects the purchased item before continuing their tour.
-- **Transaction History**: Every purchase is recorded in the shop's transaction log (e.g. *"Jonathan (Noble) bought 2x Diamond"*).
-- **Window Shopping & Rejection**: If a shop is out of stock, closed, or overpriced, the trader browses the counter briefly, shakes their head with a refusal sound (`WANDERING_TRADER_NO`), marks the shop as visited, and moves on.
+- **Nametag**: Displayed only when looking directly at the trader (`namesEnabled = true`).
+- **Right-click**: Prints the trader's rank, interest category, and status message in chat (1.5s cooldown).
+- **Counter Reach**: Can reach across front slabs, fences, or counters to inspect and buy from shops.
+- **Purchase & Rejection**: Buys items within budget and tolerance, logs the trade in the shop's Transaction Log, and skips overpriced, closed, or empty shops.
+- **Drops on Death (`[Loot]`)**: Drops rank-based loot (`dropRankLoot = true`) and a configurable fraction of carried purchased goods (`purchasedGoodsDropChancePercent = 10`, `purchasedGoodsMaxDropQuantityPercent = 25`).
+- **Defense (Rage Mode)**: If `rageModeEnabled = true` and a trader carrying purchased goods drops to `<= 50%` health in combat, they retaliate.
 
 ---
 
-## ⚙️ Server Economy & Configuration
+## NPC Economy & Dynamic Saturation
 
-All Trader NPC mechanics can be tuned in `config/marketblocks/trader/`:
+Configured in `config/marketblocks/trader/`:
+- **`trader.toml`**: Spawn, behavior, saturation, loot, and rage mode settings.
+- **`trader_item_values.json`**: Explicit coin values for vanilla or modded items. Unlisted items derive their value automatically from crafting, smelting, and stonecutting recipes (+10% crafting bonus per step via `craftingBonusPerStep`).
+- **`trader_blacklist.json`**: Item IDs NPCs will never buy.
+- **`trader_names.json`**: Pool of trader names.
 
-- **`trader.toml`**: Configure spawn cooldowns, detection radius, dimension limits, rank budgets, and feature toggles.
-- **`trader_item_values.json`**: Define baseline coin values for vanilla or custom modded items. Items not explicitly listed are automatically calculated from their crafting, smelting, or stonecutting recipes (+10% crafting step bonus).
-- **`trader_blacklist.json`**: Prevent unwanted items (dirt, junk, joke items) from ever being purchased by NPCs.
-- **`trader_names.json`**: Customize the pool of names assigned to visiting merchants.
-- **Dynamic Market Saturation**: Every unit sold to an NPC incrementally increases market saturation for that item. Heavily saturated goods temporarily yield lower payouts from NPCs until demand decays back to baseline over time.
+Selling large quantities of an item to NPCs increases market saturation for that item (`saturationPerUnit`), lowering NPC valuation down to `minMultiplier` (`0.25` default) until saturation decays over time (`decayRatePerHour`). Current NPC item demand trends are shown in the **Trends & Sales** section of the [Trade Book](Trade-Book).
 
-> 🔄 **Hot-Reload**: Run **`/mb admin reload`** to apply changes to JSON value and blacklist tables immediately without restarting the server.
-
----
-
-## 🤫 Rumors & Mysteries
-
-> [!TIP]
-> **A Word of Caution to Impatient Shopkeepers**  
-> Wandering merchants take pride in peaceful trade. However, local rumors say that repeatedly provoking, crowding, or harassing a merchant in rapid succession might test their patience. Should a merchant feel threatened, they may unsheathe a weapon to defend their dignity! Server administrators can configure this feature via `[EasterEggs] rageModeEnabled` in `trader.toml`.
+Run `/mb admin reload` to reload all trader JSON and TOML files without restarting.

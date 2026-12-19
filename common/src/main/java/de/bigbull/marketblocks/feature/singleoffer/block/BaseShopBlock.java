@@ -1,7 +1,6 @@
 package de.bigbull.marketblocks.feature.singleoffer.block;
 
 import de.bigbull.marketblocks.platform.Services;
-
 import de.bigbull.marketblocks.core.config.SingleOfferConfig;
 import de.bigbull.marketblocks.core.init.RegistriesInit;
 import de.bigbull.marketblocks.feature.log.ShopTransactionLogSavedData;

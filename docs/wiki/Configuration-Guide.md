@@ -1,233 +1,166 @@
-# ⚙️ Configuration Guide
+# Configuration Guide
 
-MarketBlocks provides modular, cleanly organized configuration files located inside your instance's `config/marketblocks/` directory.
+Config files live under `config/marketblocks/` in your instance directory, and Marketplace data lives under `<world>/marketblocks/`.
 
-Server administrators and modpack creators can fine-tune every gameplay mechanic, visual default, and economic parameter without touching code.
+Run `/mb admin reload` in-game to reload all TOML configs, `marketplace.json`, and Trader JSON files without restarting.
 
 ---
 
-## 📁 Directory Structure
+## Directory Structure
 
 ```
 config/marketblocks/
-├── main.toml                         (Global server rules, teleport permissions, map toggles)
-├── client.toml                       (Client-side graphics & performance settings)
-├── marketplace.toml                  (Central Marketplace broadcasts & shared limit pools)
+├── main.toml                       (Teleport, Trade Book, sales toggle, integrations)
+├── client.toml                     (Client rendering & economy overlay badges)
+├── marketplace.toml                (Marketplace toggle, reset mode, demand curve, notifications)
+├── marketplace_default.json        (Optional default Marketplace template for new worlds)
 ├── trader/
-│   ├── trader.toml                   (Wandering Trader customer spawning, AI limits & dynamic pricing)
-│   ├── trader_item_values.json       (Custom item value benchmarks for NPC shoppers)
-│   ├── trader_blacklist.json         (Items blacklisted from being purchased by NPCs)
-│   └── trader_names.json             (Customer name pool for spawned NPCs)
+│   ├── trader.toml                 (Trader NPC spawning, budgets, saturation, loot, rage mode)
+│   ├── trader_item_values.json     (Custom item coin values)
+│   ├── trader_blacklist.json       (Items NPCs never buy)
+│   └── trader_names.json           (Name pool for Trader NPCs)
 └── singleoffer/
-    ├── general.toml                  (Global shop block rules, explosion protection, limits, tabs)
-    ├── tradestand.toml               (Placement defaults for Trade Stands)
-    └── marketcrate.toml              (Placement defaults for Market Crates)
+    ├── general.toml                (Shop limits, blast resistance, I/O, demand curve, tabs)
+    ├── tradestand.toml             (Default settings for newly placed Trade Stands)
+    └── marketcrate.toml            (Default settings for newly placed Market Crates)
 ```
 
 ---
 
-## 1. Global Server Settings (`main.toml`)
-
-Controls server-wide features, integrations, and convenience mechanics:
+## 1. Global Settings (`main.toml`)
 
 ### `[General Settings]`
-- **`allowNonOpTeleport`** (Default: `false`): By default, only operators (OP level 2) can click the `[TP]` button in `/mb search` results to teleport directly to shops. Set to `true` to allow all survival players to use the teleport shortcut.
-- **`giveTradeBookOnFirstJoin`** (Default: `true`): Automatically gives players an interactive MarketBlocks guidebook when joining the world or server for the first time.
-- **`showShopIdWithName`** (Default: `true`): When `true`, displays the generated shop ID alongside custom shop names in chat and listings (e.g. `Diamond Palace (#A1F2)`). When `false`, displays only the custom name.
+| Key | Default | Description |
+|---|---|---|
+| `giveTradeBookOnFirstJoin` | `true` | Gives players a Trade Book on first join. |
+| `enableTeleport` | `false` | Enables `[TP]` teleport links in `/mb search` and the Trade Book. |
+| `teleportRequiresOp` | `false` | When `enableTeleport = true`, restricts teleporting to OP level 2. |
+| `showShopIdWithName` | `true` | Shows shop ID alongside shop names (e.g. `My Shop (#A1F2)`). |
+| `enableSales` | `true` | Enables promotional sales for Marketplace offers and Admin Shops, and shows sales in the Trade Book. |
+| `freezeDynamicPricingDuringSale` | `false` | `false`: starting a sale resets dynamic pricing to `1.0x` and pauses it until the sale ends. `true`: freezes dynamic pricing during a sale and resumes from the same level afterwards. |
 
 ### `[Integrations]`
-- **`enableJourneyMapCompat`** (Default: `true`): Enables real-time shop waypoint registration and map markers on **JourneyMap**.
-- **`enableXaerosCompat`** (Default: `true`): Enables chat waypoint suggestions for **Xaero's Minimap & Worldmap**.
+| Key | Default | Description |
+|---|---|---|
+| `enableXaerosCompat` | `true` | Xaero's Minimap/Worldmap chat waypoint links. |
+| `enableJourneyMapCompat` | `true` | JourneyMap waypoints and live map markers. |
+| `enableJadeCompat` | `true` | Jade tooltips on shops and Trader NPCs. |
+| `enableJadeTraderBudget` | `false` | Shows Trader NPC remaining coin budget in Jade tooltips. |
 
 ---
 
 ## 2. Central Marketplace (`marketplace.toml`)
 
-Configures chat broadcasts and economy scopes for the central Marketplace system:
+### `[General]`
+| Key | Default | Description |
+|---|---|---|
+| `enableMarketplace` | `true` | Master toggle for the Marketplace GUI, hotkey, command, and Trade Book section. |
+| `dailyResetMode` | `MINECRAFT_DAY` | `MINECRAFT_DAY` (every 24000 `dayTime` ticks) or `REAL_DAY` (24h UTC midnight). |
 
 ### `[Notifications]`
-- **`buyerChatMessage`** (Default: `true`): Sends a private confirmation message to the purchasing player upon a successful trade in the Marketplace GUI.
-- **`broadcastPurchaseToAll`** (Default: `false`): Broadcasts every marketplace purchase publicly to all connected players on the server.
+| Key | Default | Description |
+|---|---|---|
+| `showFirstJoinHint` | `true` | Sends a one-time chat hint with the Marketplace keybind on first join. |
+| `buyerChatMessage` | `true` | Sends a private purchase confirmation to the buyer. |
+| `broadcastPurchaseToAll` | `false` | Broadcasts Marketplace purchases to all online players. |
 
-### `[Economy]`
-- **`sharedDailyLimits`** (Default: `false`):
-  - When `false`, daily purchase limits apply to each player individually (e.g. every player can buy up to 5 diamonds per day).
-  - When `true`, daily purchase limits are shared globally across the entire server as a communal pool (e.g. only 5 diamonds total can be purchased server-wide per day).
+### `[DemandPricing]`
+| Key | Default | Range | Description |
+|---|---|---|---|
+| `baseTradesToMax` | `300` | `1–100000` | Base purchases to reach max price from neutral (`1.0x`) at `NORMAL` volatility (`SLOW`: `2x`, `FAST`: `0.5x`). |
+| `baseDaysToMin` | `24.0` | `0.1–10000.0` | Minecraft days without purchases to cool from neutral (`1.0x`) to min price at `NORMAL` (`SLOW`: `2x`, `FAST`: `0.5x`). |
+| `temperatureMaxBoost` | `4.0` | `1.0–20.0` | Max price-rise acceleration at 100% rapid-purchase temperature (`1.0` disables boost). |
+| `temperatureCooldownSeconds` | `120` | `1–86400` | Real-time seconds for temperature to cool from 100% back to 0%. |
+| `temperatureTradesToMax` | `20` | `1–10000` | Consecutive purchases to heat temperature from 0% to 100% at `NORMAL` (`SLOW`: `1.5x`, `FAST`: `0.6x`). |
 
 ---
 
-## 3. Player Shop Rules (`singleoffer/general.toml`)
-
-Controls rules, limits, and server-side grief protections for **Trade Stands** and **Market Crates**:
+## 3. Player & Admin Shops (`singleoffer/general.toml`)
 
 ### `[ShopMechanics]`
-- **`shopBlastResistance`** (Default: `3600000.0`): Explosion resistance of shop blocks. The default is bedrock-level, completely preventing Creeper, TNT, or Wither griefing.
-- **`maxShopsPerPlayer`** (Default: `10`): Maximum number of active shop blocks an individual player can place in Survival mode. Set to `-1` for unlimited placement.
-- **`maxCoOwnersPerShop`** (Default: `10`): Maximum number of trusted co-owners a primary owner can register per shop.
-- **`enableChestExtension`** (Default: `false`): Enables adjacent chest auto-pull/push. When disabled, the I/O tab is completely hidden from the shop interface.
-- **`chestIoInterval`** (Default: `20` ticks / 1 second): Transfer frequency between adjacent storage chests and shop inventories.
-- **`enableOutputWarning`** (Default: `true`): Displays a warning icon in the shop GUI when the earnings inventory is almost full.
-- **`outputWarningPercent`** (Default: `90`%): Threshold percentage at which the earnings storage is considered almost full.
-- **`notificationCooldownTicks`** (Default: `1200` ticks / 1 minute): Delay between repetitive out-of-stock or earnings-full notifications sent to owners.
+| Key | Default | Description |
+|---|---|---|
+| `shopBlastResistance` | `3600000.0` | Explosion resistance of shop blocks (`3.0` to `3600000.0`). |
+| `maxShopsPerPlayer` | `10` | Max active shops per player in Survival (`-1` for unlimited). |
+| `maxCoOwnersPerShop` | `10` | Max co-owners per shop (`0–100`). |
+| `enableChestExtension` | `false` | Enables adjacent chest Auto-I/O and shows the I/O tab in shop settings. |
+| `chestIoInterval` | `20` | Ticks between adjacent chest I/O transfers. |
+| `enableOutputWarning` | `true` | Shows warning icon when output storage nears capacity. |
+| `outputWarningPercent` | `90` | Percentage threshold for output-full warnings (`1–100`). |
+| `notificationCooldownTicks` | `1200` | Minimum ticks between repeated out-of-stock / output-full alerts. |
+| `dailyResetMode` | `MINECRAFT_DAY` | `MINECRAFT_DAY` or `REAL_DAY` for Admin Shop daily limits. |
 
-### `[Notifications]`
-- **`buyerChatMessage`** (Default: `true`): Sends a private chat confirmation to customers upon purchasing from a Player Shop.
-- **`broadcastPurchaseToAll`** (Default: `false`): Broadcasts Player Shop purchases to the entire server.
+### `[Notifications]` & `[Tabs]`
+- `[Notifications]`: `buyerChatMessage` (`true`), `broadcastPurchaseToAll` (`false`).
+- `[Tabs]`: Globally enable or hide shop setting tabs: `villager` (`true`), `visuals` (`true`), `notifications` (`true`).
 
-### `[Tabs]`
-Server administrators can globally disable specific configuration tabs across all shops on the server:
-- **`villager`** (Default: `true`): Visual NPC clerk tab.
-- **`visuals`** (Default: `true`): Floating item and crate layout showcase tab.
-- **`notifications`** (Default: `true`): Notification preferences tab.
+### `[DemandPricing]`
+Uses the same 5 tuning keys (`baseTradesToMax`, `baseDaysToMin`, `temperatureMaxBoost`, `temperatureCooldownSeconds`, `temperatureTradesToMax`) as `marketplace.toml` for Admin Shops with dynamic pricing enabled.
 
 ---
 
-## 4. Block Defaults (`tradestand.toml` & `marketcrate.toml`)
+## 4. Block Placement Defaults (`tradestand.toml` & `marketcrate.toml`)
 
-When a player places a fresh shop block, its initial settings are inherited from these files. If a tab is disabled via `general.toml`, the settings defined here become the permanent server-wide rule:
+Applied when placing a new shop block. If a settings tab is disabled in `general.toml`, these values act as server defaults.
 
-### General & Villager Settings
-| Setting | Trade Stand Default | Market Crate Default | Description |
+### Shared Sections (`[General]`, `[Villager]`, `[IO]`, `[Notifications]`)
+| Section | Keys & Defaults |
+|---|---|
+| `[General]` | `emitRedstone = false`, `purchaseSound = true`, `isClosed = false` |
+| `[Villager]` | `enabled = false`, `profession = NONE`, `purchaseParticles = true`, `purchaseSounds = true`, `paymentSlotSounds = false`, `usePlayerSkin = false` |
+| `[IO]` | `redstoneControl = IGNORED`, `allowIo = false`, `autoIo = false` |
+| `[Notifications]` | `notifyPurchase = true`, `notifyOutOfStock = true`, `notifyOutputFull = true`, `notifyCoOwners = false` |
+
+### `[Visuals]`
+| Key | Trade Stand Default | Market Crate Default | Notes |
 |---|:---:|:---:|---|
-| **`[General] emitRedstone`** | `false` | `false` | Emits a redstone pulse when a sale occurs. |
-| **`[General] purchaseSound`** | `true` | `true` | Plays a ding sound upon successful purchase. |
-| **`[General] isClosed`** | `false` | `false` | Whether newly placed shops start in a paused/closed state. |
-| **`[Villager] enabled`** | `false` | `false` | Shows an animated NPC clerk behind the shop. |
-| **`[Villager] profession`** | `NONE` | `NONE` | Default profession costume (`FARMER`, `LIBRARIAN`, etc.). |
-| **`[Villager] purchaseParticles`** | `true` | `true` | Spawns green villager particles on trade. |
-| **`[Villager] purchaseSounds`** | `true` | `true` | Plays villager affirmation sound on trade. |
-| **`[Villager] paymentSlotSounds`**| `false` | `false` | Plays villager ambient sounds when items are placed in payment slots. |
-| **`[Villager] usePlayerSkin`** | `false` | `false` | Renders the clerk using the shop owner's player skin. |
-
-### Visual Showcase Settings
-| Setting | Trade Stand Default | Market Crate Default | Description |
-|---|:---:|:---:|---|
-| **`visible`** | `true` | `true` | Renders the 3D item showcase. |
-| **`fullbright`** | `false` | `false` | Renders showcase items at maximum brightness regardless of light level. |
-| **`scale`** | `1.0` | `1.0` | Size scale of rendered items. |
-| **`speed`** | `0.75` | — | Rotation speed (Trade Stand floating item). |
-| **`heightOffset`** | `0.0` | — | Vertical offset (Trade Stand floating item). |
-| **`bobbing`** | `false` | — | Gentle up/down bobbing motion (Trade Stand). |
-| **`itemCount`** | — | `1` | Number of items rendered inside the crate (1–96). |
-| **`layoutMode`** | — | `STACKED` | Arrangement style: `STACKED`, `GRID`, `CIRCLE`, or `RANDOM`. |
-| **`dynamicFill`** | — | `false` | Dynamically adjusts rendered item count based on remaining stock. |
-| **`rotation`** | — | `0.0` | Base orientation angle inside the crate (0–360°). |
-| **`spacingXZ` / `spacingY`** | — | `0.0` | Horizontal and vertical item spacing in the crate. |
-| **`chaosRotation`** | — | `0.0` | Random angular jitter applied to rendered items. |
-
-### Chest Automation & Owner Notifications
-- **`[IO]`**: Defines default automated hopper/chest behavior (`allowIo = false`, `autoIo = false`, `redstoneControl = IGNORED`).
-- **`[Notifications]`**: Defines default alerts for owners (`notifyPurchase = true`, `notifyOutOfStock = true`, `notifyOutputFull = true`, `notifyCoOwners = false`).
+| `visible` | `true` | `true` | Toggle 3D item rendering. |
+| `fullbright` | `false` | `false` | Max light level. |
+| `scale` | `1.0` | `1.0` | Range `0.5–1.5`. |
+| `speed` | `0.75` | — | Rotation speed (`0.0–1.5`). |
+| `heightOffset` | `0.0` | — | Vertical offset (`-0.25` to `0.25`). |
+| `bobbing` | `false` | — | Floating up/down motion. |
+| `itemCount` | — | `1` | Rendered items (`1–99`). |
+| `layoutMode` | — | `STACKED` | `STACKED` or `SCATTERED`. |
+| `dynamicFill` | — | `false` | Scales count with remaining stock. |
+| `rotation` | — | `0.0` | Base angle (`0.0–360.0`). |
+| `spacingXZ` | — | `0.0` | Horizontal spacing (`-0.25` to `0.25` in config). |
+| `spacingY` | — | `0.0` | Vertical spacing (`0.0–2.0`). |
+| `chaosRotation` | — | `0.0` | Random angle jitter (`0.0–1.0`). |
 
 ---
 
-## 5. Trader NPC Configuration (`trader/`)
+## 5. Trader NPCs (`trader/`)
 
-The autonomous Wandering Trader customer system is configured via `trader.toml` and three hot-reloadable JSON data files inside `config/marketblocks/trader/`:
+### `trader.toml`
+| Section | Keys & Defaults |
+|---|---|
+| `[Spawning]` | `enabled = true`, `preferDaytime = true` |
+| `[Behavior]` | `despawnTicks = 48000`, `despawnPlayerDistance = 36`, `maxShopsPerVisit = 5`, `citizenMinBudget = 32`, `citizenMaxBudget = 128`, `wealthyMinBudget = 256`, `wealthyMaxBudget = 1024`, `nobleMinBudget = 1024`, `nobleMaxBudget = 8192`, `allowAdminShops = false`, `namesEnabled = true` |
+| `[DynamicPricing]` | `enabled = true`, `decayRatePerHour = 0.05`, `minMultiplier = 0.25`, `saturationPerUnit = 0.005`, `craftingBonusPerStep = 0.10` |
+| `[EasterEggs]` | `rageModeEnabled = true` |
+| `[Loot]` | `dropRankLoot = true`, `purchasedGoodsDropChancePercent = 10`, `purchasedGoodsMaxDropQuantityPercent = 25` |
 
-### A. General Rules & Spawning (`trader.toml`)
-
-#### `[Spawning]`
-- **`enabled`** (Default: `true`): Master toggle for autonomous customer spawning.
-- **`spawnCooldownTicks`** (Default: `24000` / 1 Minecraft day): Cooldown in ticks per player before another customer can visit their shops.
-- **`spawnChancePercent`** (Default: `25`%): Chance rolled every 60 seconds (1200 ticks) to spawn a visitor once a player's cooldown is complete.
-- **`preferDaytime`** (Default: `true`): Restricts trader visits to daylight hours (tick 0 to 12000).
-- **`maxPerDimension`** (Default: `4`): Maximum number of simultaneous active Trader NPCs per dimension.
-- **`shopDetectionRadius`** (Default: `64` blocks): Radius checked around an active player for open shops with offers before attempting a spawn.
-
-#### `[Behavior]`
-- **`despawnTicks`** (Default: `48000` / 40 minutes): Maximum lifespan of a Trader NPC before departing (matches vanilla Wandering Traders).
-- **`maxShopsPerVisit`** (Default: `5`): Maximum number of distinct shops a trader will visit during their shopping trip before despawning.
-- **`minBudget`** (Default: `16`) & **`maxBudget`** (Default: `128`): Global clamp boundaries for generated trader coin budgets.
-- **`allowAdminShops`** (Default: `false`): Whether NPC shoppers are permitted to purchase from infinite Admin Shops.
-- **`namesEnabled`** (Default: `true`): Assigns randomized names from `trader_names.json` to visiting NPCs.
-
-#### `[DynamicPricing]`
-- **`enabled`** (Default: `true`): Enables NPC market saturation dynamics (supply and demand).
-- **`decayRatePerHour`** (Default: `0.05` / 5% per hour): Rate at which market saturation decays back to neutral over time.
-- **`minMultiplier`** (Default: `0.25` / 25% floor): Lowest price multiplier when an item is heavily saturated by NPC sales.
-- **`maxMultiplier`** (Default: `1.5` / 150% ceiling): Highest price multiplier when an item is in high demand.
-- **`saturationPerUnit`** (Default: `0.005`): Saturation added per item unit purchased by an NPC (200 units = 1.0 saturation).
-- **`craftingBonusPerStep`** (Default: `0.10` / +10% per step): Price bonus added per crafting, smelting, or stonecutting step for processed goods.
-
-#### `[EasterEggs]`
-- **`rageModeEnabled`** (Default: `true`): Enables the Easter Egg where provoked traders defend themselves.
+### JSON Data Files
+- **`trader_item_values.json`**: Base coin values per item ID (e.g. `"minecraft:diamond": 15.0`). Unlisted items calculate automatically from recipes + `craftingBonusPerStep`.
+- **`trader_blacklist.json`**: Array of item IDs that NPCs never buy.
+- **`trader_names.json`**: Array of possible NPC names.
 
 ---
 
-### B. Custom Item Values (`trader_item_values.json`)
-Defines baseline coin values used by NPC customers to evaluate item worth and compare prices against their budgets:
+## 6. Client Settings (`client.toml`)
 
-```json
-{
-  "minecraft:netherite_ingot": 100.0,
-  "minecraft:diamond": 15.0,
-  "minecraft:emerald": 10.0,
-  "minecraft:gold_ingot": 5.0,
-  "minecraft:iron_ingot": 2.0,
-  "minecraft:copper_ingot": 0.5,
-  "minecraft:totem_of_undying": 150.0,
-  "minecraft:golden_apple": 15.0
-}
-```
-
-> 💡 **Automatic Recipe Calculation**: Items not listed in this file have their values computed automatically by traversing crafting, cooking, and stonecutting recipes, with an added crafting bonus (`craftingBonusPerStep`). Explicit entries in this JSON file always take precedence.
+| Section | Key | Default | Description |
+|---|---|---|---|
+| `[Rendering]` | `enableShopItemRendering` | `true` | Master toggle for 3D shop item rendering (disable to improve FPS). |
+| `[Interface]` | `showShopLimitBars` | `true` | Vertical daily/stock/restock bars in Admin Shops. |
+| `[Interface]` | `showShopPriceFactor` | `true` | Dynamic price multiplier badge in Admin Shops. |
+| `[Interface]` | `showMarketplaceLimitBars` | `true` | Vertical daily/stock/restock bars in Marketplace GUI. |
+| `[Interface]` | `showMarketplacePriceFactor` | `true` | Dynamic price multiplier badge in Marketplace GUI. |
 
 ---
 
-### C. Blacklist (`trader_blacklist.json`)
-A simple JSON array of item IDs that NPC shoppers will **never** buy under any circumstance:
+## 7. World Data (`<world>/marketblocks/`)
 
-```json
-[
-  "minecraft:bedrock",
-  "minecraft:barrier",
-  "minecraft:dirt",
-  "minecraft:cobblestone",
-  "minecraft:poisonous_potato"
-]
-```
-Use this to prevent players from setting up joke shops (e.g. selling 1 Dirt for 64 Emeralds) to farm customer visits.
-
----
-
-### D. Customer Names Pool (`trader_names.json`)
-A JSON array of names assigned to visiting Trader NPCs:
-
-```json
-[
-  "Gilbert",
-  "Martha",
-  "Ezra",
-  "Finn",
-  "Iris",
-  "Hugo",
-  "Clara",
-  "Jasper"
-]
-```
-When a trader makes a purchase, their name and rank are recorded in the shop's transaction history (e.g. *"Jasper (Wealthy) bought 2x Diamond"*).
-
-> 🔄 **Hot-Reload**: Run **`/mb admin reload`** to apply changes to `trader_item_values.json`, `trader_blacklist.json`, and `trader_names.json` immediately without restarting the server!
-
----
-
-## 6. Client Graphics & Performance (`client.toml`)
-
-Client-side visual options located on individual player machines:
-
-- **`enableShopItemRendering`** (Default: `true`): Performance master switch for low-end PCs. Setting this to `false` disables all floating 3D items, crate contents, and front recipe showcases to maximize FPS in dense shopping districts.
-- **`[Interface] showShopLimitBars`** (Default: `true`): Displays compact vertical daily/stock/restock progress bars next to the result slot in single-offer Admin Shops.
-- **`[Interface] showShopPriceFactor`** (Default: `true`): Displays the dynamic price multiplier badge (e.g. `x1.25`) next to the result slot in single-offer Admin Shops.
-- **`[Interface] showMarketplaceLimitBars`** (Default: `true`): Displays compact vertical daily/stock/restock progress bars in the Marketplace GUI.
-- **`[Interface] showMarketplacePriceFactor`** (Default: `true`): Displays the dynamic price multiplier badge (e.g. `x1.25`) in the Marketplace GUI.
-
----
-
-## 7. Central Marketplace Data (`<world>/marketblocks/`)
-
-World-specific data saved inside the active world save folder:
-
-- **`marketplace.json`**: Stores all category tabs, offer definitions, price curves, stock caps, and daily limits.
-- **`marketplace.json.bak`**: Automatically maintained backup file updated on every save.
-- **Live Reload**: Run **`/mb admin reload`** to reload changes made to `marketplace.json` on the fly.
+- **`marketplace.json`**: Active Marketplace category pages, offers, limits, pricing, and runtime state (seeded from `config/marketblocks/marketplace_default.json` on first world load if present).
+- **`marketplace.json.bak`**: Automatic backup created before each overwrite.
