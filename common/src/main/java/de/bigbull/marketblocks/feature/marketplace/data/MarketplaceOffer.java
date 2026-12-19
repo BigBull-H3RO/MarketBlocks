@@ -1,5 +1,6 @@
 package de.bigbull.marketblocks.feature.marketplace.data;
 
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -17,20 +18,27 @@ import java.util.UUID;
  * Represents a single trade offer within the marketplace.
  */
 public final class MarketplaceOffer {
+    // Accepts both human-readable UUID strings and legacy int[4] arrays, always writing strings.
+    public static final Codec<UUID> LENIENT_UUID_CODEC = Codec.either(UUIDUtil.STRING_CODEC, UUIDUtil.CODEC)
+            .xmap(either -> either.map(id -> id, id -> id), Either::left);
+
     public static final Codec<MarketplaceOffer> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            UUIDUtil.CODEC.optionalFieldOf("id").forGetter(offer -> Optional.of(offer.id)),
+            LENIENT_UUID_CODEC.optionalFieldOf("id").forGetter(offer -> Optional.of(offer.id)),
             ItemStack.CODEC.fieldOf("result").forGetter(MarketplaceOffer::result),
             ItemStack.CODEC.listOf().fieldOf("payments").forGetter(MarketplaceOffer::paymentsForSerialization),
-            OfferLimit.CODEC.fieldOf("limits").orElse(OfferLimit.unlimited()).forGetter(MarketplaceOffer::limits),
-            DemandPricing.CODEC.fieldOf("pricing").orElse(DemandPricing.disabled()).forGetter(MarketplaceOffer::pricing),
-            MarketplaceOfferRuntimeState.CODEC.optionalFieldOf("runtime_state", MarketplaceOfferRuntimeState.empty()).forGetter(MarketplaceOffer::runtimeState)
-    ).apply(instance, (idOpt, result, payments, limits, pricing, runtimeState) -> new MarketplaceOffer(
+            OfferLimit.CODEC.optionalFieldOf("limits")
+                    .forGetter(offer -> offer.limits.isUnlimited() ? Optional.empty() : Optional.of(offer.limits)),
+            DemandPricing.CODEC.optionalFieldOf("pricing")
+                    .forGetter(offer -> offer.pricing.isDefaultDisabled() ? Optional.empty() : Optional.of(offer.pricing)),
+            MarketplaceOfferRuntimeState.CODEC.optionalFieldOf("runtime_state")
+                    .forGetter(offer -> offer.runtimeState.isEmpty() ? Optional.empty() : Optional.of(offer.runtimeState))
+    ).apply(instance, (idOpt, result, payments, limitsOpt, pricingOpt, runtimeStateOpt) -> new MarketplaceOffer(
             idOpt.orElse(null),
             result,
             payments,
-            limits,
-            pricing,
-            runtimeState
+            limitsOpt.orElse(OfferLimit.unlimited()),
+            pricingOpt.orElse(DemandPricing.disabled()),
+            runtimeStateOpt.orElse(MarketplaceOfferRuntimeState.empty())
     )));
 
     private final UUID id;

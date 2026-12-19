@@ -1,27 +1,30 @@
 # Marketplace: JSON Configuration Guide
 
-This guide details the internal JSON schema and data structures used to persist Marketplace pages and offers. Server administrators and modpack creators can pre-configure market offerings directly via JSON.
-
----
-
-## 📂 Storage Location & File Safety
-
-Marketplace data is stored server-side per world/save at:
+Marketplace categories and offers are stored per world at:
 
 ```
 <world>/marketblocks/marketplace.json
 ```
 
-- **Atomic Writes**: Whenever offers are updated, MarketBlocks writes to a temporary file (`.tmp`) before renaming it, preventing file corruption during server crashes.
-- **Automatic Backups**: A safety copy `<world>/marketblocks/marketplace.json.bak` is maintained on every disk write.
-- **In-Game Reload**: You can modify `marketplace.json` while the server is running and reload it instantly via:
-  ```
-  /mb admin reload
-  ```
+### Default Template for New Worlds & Modpacks
+To pre-configure the Marketplace before a world is ever created, place a template file at:
+
+```
+config/marketblocks/marketplace_default.json
+```
+
+When a world loads for the first time with `enableMarketplace = true` and has no `<world>/marketblocks/marketplace.json` yet, MarketBlocks imports `marketplace_default.json` into the world automatically. If no template exists, an empty `{"pages": []}` file is created on first startup.
+
+### Saving & Reloading
+- **In-game edits** (creating/renaming/deleting pages, adding/moving/deleting offers, editing limits, pricing, or sales) are written to `marketplace.json` immediately on a background thread.
+- **Purchases & runtime upkeep** save on a 60-second autosave interval and on server shutdown.
+- **Atomic writes & backups**: Saves write to `.tmp` before replacing `marketplace.json` and keep `<world>/marketblocks/marketplace.json.bak`.
+- **Safe reload**: Run `/mb admin reload` after editing `marketplace.json` manually. Syntax errors keep the current in-memory Marketplace intact without overwriting your edited file; invalid individual offers (e.g. removed mod items) are skipped and logged.
+- **Disabling Marketplace**: Setting `enableMarketplace = false` in `marketplace.toml` pauses the Marketplace without deleting `marketplace.json`.
 
 ---
 
-## 🧱 Data Architecture
+## Structure
 
 ```
 MarketplaceData
@@ -30,62 +33,58 @@ MarketplaceData
         ├── name (String)
         └── offers [Array]
             └── MarketplaceOffer
-                ├── id (UUID String or Int-Array, optional)
+                ├── id (UUID String, optional)
                 ├── result (ItemStack)
-                ├── payments [Array of ItemStacks, max 2]
-                ├── limits (OfferLimit object)
-                ├── pricing (DemandPricing object)
+                ├── payments [Array of ItemStacks, 1–2]
+                ├── limits (OfferLimit, optional)
+                ├── pricing (DemandPricing, optional)
                 └── runtime_state (MarketplaceOfferRuntimeState, optional)
 ```
 
 ---
 
-## 📝 Field Specifications
+## Field Reference
 
-### 1. Page Definition
+### Page
 | Field | Type | Required | Description |
-|---|:---:|:---:|---|
-| **`name`** | String | Yes | Category display name (e.g. `"Minerals"`, max 64 characters). |
-| **`offers`** | Array | Yes | List of trade offers associated with this page. |
+|---|---|:---:|---|
+| `name` | String | Yes | Category title (unique, max 64 characters). |
+| `offers` | Array | No | List of offers on this page (max 50 per page, max 100 pages total). |
 
----
-
-### 2. Offer Definition (`MarketplaceOffer`)
+### Offer (`MarketplaceOffer`)
 | Field | Type | Required | Description |
-|---|:---:|:---:|---|
-| **`id`** | String / Int[4] | No | Unique UUID. If omitted when creating new offers, a random UUID is automatically generated. |
-| **`result`** | Object | Yes | The item sold to the customer. Follows standard Minecraft 1.21.1 `ItemStack` format. |
-| **`payments`** | Array | Yes | 1 or 2 items required as payment from the customer. |
-| **`limits`** | Object | No | Scarcity configuration. If omitted, defaults to unlimited. |
-| **`pricing`** | Object | No | Dynamic pricing configuration. If omitted, defaults to disabled. |
-| **`runtime_state`** | Object | No | Internal tracking data (stock, sales, temperature). Safe to omit in manual templates. |
+|---|---|:---:|---|
+| `id` | UUID String | No | Unique UUID (auto-generated if omitted; legacy `Int[4]` arrays are still accepted on read). |
+| `result` | ItemStack | Yes | Sold item (Minecraft 1.21+ `ItemStack` JSON format, including `components` if needed). |
+| `payments` | Array | Yes | 1 or 2 payment `ItemStack` entries. |
+| `limits` | Object | No | Purchase limits. Omit entirely for unlimited offers. |
+| `pricing` | Object | No | Dynamic demand pricing. Omit entirely to leave disabled. |
+| `runtime_state` | Object | No | Runtime counters (stock, temperature, demand, sales). Omitted automatically until used; leave out in manual templates. |
 
----
+### Limits (`limits`)
+Omit the `limits` block for unlimited offers. Adding `daily_limit` or `stock_limit` automatically enables limits (no `"unlimited": false` flag is needed).
 
-### 3. Limits Schema (`limits`)
 | Field | Type | Default | Description |
-|---|:---:|:---:|---|
-| **`unlimited`** | Boolean | `true` | When `true`, limits are bypassed entirely. Set to `false` to enforce limits. |
-| **`daily_limit`** | Integer | *null* | Maximum purchases allowed per real-world day (resets at midnight). |
-| **`stock_limit`** | Integer | *null* | Maximum pool inventory available before going out of stock. |
-| **`restock_seconds`** | Integer | *null* | Interval in seconds after which depleted stock is replenished back to `stock_limit`. |
+|---|---|---|---|
+| `daily_limit` | Integer | `null` | Max purchases per day (reset interval controlled by `dailyResetMode` in `marketplace.toml`). |
+| `global_daily_limit` | Boolean | `false` | `true` makes `daily_limit` a shared server-wide pool instead of per-player. |
+| `stock_limit` | Integer | `null` | Max stock pool before restock cooldown triggers. |
+| `restock_seconds` | Integer | `null` | Restock interval in real-time seconds (requires `stock_limit`). |
+| `restock_amount` | Integer | `1` | Items restored per restock cycle when `restock_full` is not `true`. |
+| `restock_full` | Boolean | `false` | `true` refills stock directly to `stock_limit` on restock. |
 
----
-
-### 4. Dynamic Pricing Schema (`pricing`)
+### Dynamic Pricing (`pricing`)
 | Field | Type | Default | Description |
-|---|:---:|:---:|---|
-| **`enabled`** | Boolean | `false` | Enables or disables dynamic demand pricing for this offer. |
-| **`base_multiplier`** | Double | `1.0` | Baseline price factor. |
-| **`volatility`** | String | `"normal"` | Market sensitivity to purchases. Valid values: `"slow"`, `"normal"`, `"fast"`. |
-| **`min_multiplier`** | Double | `0.25` | Price floor (e.g. `0.25` = 25% minimum base price). |
-| **`max_multiplier`** | Double | `4.0` | Price ceiling (e.g. `4.0` = 400% maximum base price). |
+|---|---|---|---|
+| `enabled` | Boolean | `false` | Enables dynamic demand pricing for this offer. |
+| `base_multiplier` | Double | `1.0` | Baseline multiplier at neutral demand (`0.0`). |
+| `volatility` | String | `"normal"` | `"slow"`, `"normal"`, or `"fast"` (case-insensitive). |
+| `min_multiplier` | Double | `0.25` | Minimum price factor. |
+| `max_multiplier` | Double | `4.0` | Maximum price factor. |
 
 ---
 
-## 📋 Complete Working Example
-
-Below is a complete, valid `marketplace.json` configuration showcasing both standard trades and dynamic offers:
+## Example `marketplace.json` / `marketplace_default.json`
 
 ```json
 {
@@ -103,13 +102,7 @@ Below is a complete, valid `marketplace.json` configuration showcasing both stan
               "id": "minecraft:iron_ingot",
               "count": 8
             }
-          ],
-          "limits": {
-            "unlimited": true
-          },
-          "pricing": {
-            "enabled": false
-          }
+          ]
         }
       ]
     },
@@ -132,10 +125,11 @@ Below is a complete, valid `marketplace.json` configuration showcasing both stan
             }
           ],
           "limits": {
-            "unlimited": false,
             "stock_limit": 5,
             "restock_seconds": 3600,
-            "daily_limit": 2
+            "restock_amount": 1,
+            "daily_limit": 2,
+            "global_daily_limit": false
           },
           "pricing": {
             "enabled": true,
@@ -150,7 +144,3 @@ Below is a complete, valid `marketplace.json` configuration showcasing both stan
   ]
 }
 ```
-
-> [!NOTE]
-> When defining custom items with NBT/Components (such as enchanted books, named tools, or potions), include the standard 1.21.1 `components` object inside `result` or `payments`.
-

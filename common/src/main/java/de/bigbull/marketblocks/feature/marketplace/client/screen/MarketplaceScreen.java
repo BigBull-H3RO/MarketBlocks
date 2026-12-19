@@ -142,7 +142,9 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
     @Override
     protected void init() {
         super.init();
-        rebuildUi();
+        if (!applyPendingFocusOffer()) {
+            rebuildUi();
+        }
     }
 
     @Override
@@ -175,6 +177,10 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
             cachedData = current;
         }
 
+        if (applyPendingFocusOffer()) {
+            return;
+        }
+
         boolean pageChanged = menu.selectedPage() != lastSelectedPage;
         if (pageChanged) {
             scrollOffset = 0;
@@ -185,6 +191,48 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
             sanitizeSelectionState();
             updatePreview();
         }
+    }
+
+    private boolean applyPendingFocusOffer() {
+        UUID targetOfferId = MarketplaceClientState.peekPendingFocusOffer();
+        if (targetOfferId == null) {
+            return false;
+        }
+        List<MarketplacePage> pages = cachedData.pages();
+        for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
+            List<MarketplaceOffer> offers = pages.get(pageIndex).offers();
+            for (int offerIndex = 0; offerIndex < offers.size(); offerIndex++) {
+                MarketplaceOffer offer = offers.get(offerIndex);
+                if (targetOfferId.equals(offer.id())) {
+                    MarketplaceClientState.clearPendingFocusOffer();
+                    menu.setSelectedPageClient(pageIndex);
+                    lastSelectedPage = pageIndex;
+                    NetworkHandler.sendToServer(new MarketplaceSelectPagePacket(pageIndex));
+
+                    this.selectedOfferId = offer.id();
+                    if (!isLocalEditMode) {
+                        menu.setCurrentTradingOffer(offer);
+                        NetworkHandler.sendToServer(new MarketplaceSetOfferPacket(offer.id()));
+                    } else {
+                        boolean allEmpty = menu.getTemplateStack(0).isEmpty() && menu.getTemplateStack(1).isEmpty()
+                                && menu.getTemplateStack(2).isEmpty();
+                        if (!allEmpty) {
+                            this.clearTemplateDelay = 10;
+                            NetworkHandler.sendToServer(new MarketplaceClearTemplatePacket());
+                        }
+                    }
+
+                    int maxRows = Math.max(1, LIST_HEIGHT / ROW_HEIGHT);
+                    this.scrollOffset = Math.max(0, offerIndex - (maxRows / 2));
+                    rebuildUi();
+                    return true;
+                }
+            }
+        }
+        if (MarketplaceClientState.lastSyncTimeMillis() >= MarketplaceClientState.pendingFocusSetAtMillis()) {
+            MarketplaceClientState.clearPendingFocusOffer();
+        }
+        return false;
     }
 
     private void updatePreview() {
@@ -491,7 +539,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
                 this.selectedOfferId,
                 this::findOfferOnSelectedPage,
                 this::normalizePaymentPair,
-                this::getDisplayRestockSeconds);
+                this::getDisplayRestockSeconds,
+                this::getDisplaySaleSeconds);
     }
     private Optional<Integer> getDisplayRestockSeconds(MarketplaceOfferViewState viewState) {
         if (viewState == null || viewState.restockSecondsRemaining().isEmpty()) {
@@ -500,6 +549,15 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         long elapsedMillis = Math.max(0L, System.currentTimeMillis() - MarketplaceClientState.lastSyncTimeMillis());
         int elapsedSeconds = (int) (elapsedMillis / 1000L);
         return Optional.of(Math.max(0, viewState.restockSecondsRemaining().get() - elapsedSeconds));
+    }
+
+    private Optional<Integer> getDisplaySaleSeconds(MarketplaceOfferViewState viewState) {
+        if (viewState == null || viewState.saleSecondsRemaining().isEmpty()) {
+            return Optional.empty();
+        }
+        long elapsedMillis = Math.max(0L, System.currentTimeMillis() - MarketplaceClientState.lastSyncTimeMillis());
+        int elapsedSeconds = (int) (elapsedMillis / 1000L);
+        return Optional.of(Math.max(0, viewState.saleSecondsRemaining().get() - elapsedSeconds));
     }
 
     private int listStartX() {

@@ -1,40 +1,40 @@
 # MarketBlocks Wiki
 
-Welcome to the official **MarketBlocks** documentation!
-
-MarketBlocks is a comprehensive economy and trading mod for **Minecraft 1.21.1+ (Fabric & NeoForge)**. It brings lively, immersive trading to your world through three core systems:
+Documentation for **MarketBlocks** (Minecraft 1.21.1+, Fabric & NeoForge).
 
 ---
 
-## 🌟 The Three Pillars of MarketBlocks
+## Core Systems
 
-### 1. 🏪 Player Shops (Trade Stand & Market Crate)
-Placeable shop blocks for trading items in your world:
-- **Block Variants**: The two-block-tall **Trade Stand** (with glass showcase) and the compact **Market Crate** (displaying stock items inside).
-- **Player Ownership & Protection**: Safe against griefing and explosions. Only the owner and registered co-owners can configure or dismantle the shop.
-- **In-Game Customization**: Configure custom shop names, animated clerk NPCs (Villagers or custom Player skins), floating 3D items, hopper/chest automation, and stock alerts.
-- **Transaction History**: View the last 100 customer purchases with player heads, item counts, and timestamps.
-- ➡️ **Guides:** [Overview](SingleOfferShop) • [Settings Guide](SingleOfferShop-Settings) • [Admin Shops](SingleOfferShop-Admin-Shop-Mode) • [Setup Examples](SingleOfferShop-Examples-and-Common-Setups)
+### 1. Player Shops (Trade Stand & Market Crate)
+Placeable shop blocks for item-to-item trading:
+- **Blocks**: **Trade Stand** (2 blocks tall, floating item display) and **Market Crate** (1 block, item display inside).
+- **Protection**: Explosion-resistant by default. Only the primary owner and operators in edit mode can break a shop.
+- **Customization**: Shop name, ID, category, redstone output, NPC/player-skin clerk, item display settings, hopper/chest I/O, notifications, co-owners, and customer whitelist/blacklist.
+- **Admin Shop Mode**: Infinite stock, voided payments, purchase limits, restock timers, dynamic demand pricing, and timed sales.
+- **Guides**: [Overview](SingleOfferShop) | [Settings](SingleOfferShop-Settings) | [Admin Shops](SingleOfferShop-Admin-Shop-Mode) | [Examples](SingleOfferShop-Examples-and-Common-Setups)
 
-### 2. 🌐 Central Marketplace (Server Economy Hub)
-A server-wide trading hub organized into tabbed category pages:
-- **Multiple Ways to Access**: Open anywhere via keybind (**O** by default), chat command (`/mb marketplace`), or right-click decorative market stalls linked in spawn cities (`/mb admin marketplace link`).
-- **Live In-Game Editor**: Operators can create pages, add offers, reorder slots, and configure prices directly in-game using `/mb admin editmode true` — no JSON editing required!
-- **Dynamic Pricing & Limits**: Simulate living economies with demand-based price curves, stock caps, restock timers, daily player purchase limits, and timed promotional sales.
-- ➡️ **Guides:** [Marketplace Overview](Marketplace) • [In-Game Management](Marketplace-In-Game-Management) • [Dynamic Pricing & Limits](Marketplace-Dynamic-Pricing-and-Limits) • [JSON Configuration](Marketplace-JSON-Configuration-Guide)
+### 2. Marketplace (Server Hub)
+Server-wide trading GUI organized into category pages:
+- **Access**: Keybind (`O` by default), `/mb marketplace`, or linked world blocks (`/mb admin marketplace link`).
+- **In-Game Editor**: Operators can create pages, add/reorder/delete offers, and configure limits or dynamic pricing live in-game.
+- **Guides**: [Overview](Marketplace) | [Dynamic Pricing & Limits](Marketplace-Dynamic-Pricing-and-Limits) | [JSON Guide](Marketplace-JSON-Configuration-Guide)
 
-### 3. 🧑‍🌾 Trader NPCs (Autonomous Customers)
-Autonomous Wandering Traders that roam the Overworld and actively visit player shops:
-- **Living Economy**: Trader NPCs locate player shops, walk up to the counter, examine goods for 4–8 seconds, and buy items with their own budget!
-- **Social Ranks**: Spawns as **Citizen** (everyday goods), **Wealthy** (equipment, potions, minerals), or **Noble** (rare treasures, bulk purchases).
-- **Active Shop Visits**: Traders only arrive when active, stocked player shops are nearby.
-- ➡️ **Guide:** [Trader NPC Guide](Trader-NPC)
+### 3. Trade Book
+In-game handbook and live server directory item:
+- **Contents**: Built-in economy/block guide, your own shops, active player/admin shops, active sales, NPC demand trends, and top sellers.
+- **Guide**: [Trade Book](Trade-Book)
+
+### 4. Trader NPCs (Wandering Shop Traders)
+Autonomous Overworld buyers that visit open, stocked player shops:
+- **Ranks**: **Citizen**, **Wealthy**, and **Noble**, each with configured budget ranges and price tolerances.
+- **Economy**: Evaluates item values from `trader_item_values.json` and crafting recipes, with saturation-based pricing over time.
+- **Guide**: [Trader NPCs](Trader-NPC)
 
 ---
 
-## 🛠️ Server Administration & Integrations
+## Server Reference
 
-- ⚙️ **[Commands & Permissions](Commands-and-Permissions)**: Complete command tree (`/mb`), operator permissions, and interactive chat waypoints.
-- 📁 **[Configuration Guide](Configuration-Guide)**: Overview of all `.toml` and `.json` configuration files and server settings.
-- 🔌 **[Mod Compatibility](Mod-Compatibility)**: Out-of-the-box support for JourneyMap, Xaero's, Jade, JEI, and Land Claiming mods (FTB Chunks, OpenPAC).
-
+- [Commands & Permissions](Commands-and-Permissions): Player and operator commands (`/marketblocks`, `/mb`), edit mode, and shop protection rules.
+- [Configuration Guide](Configuration-Guide): All `.toml` and `.json` files in `config/marketblocks/` and `<world>/marketblocks/`.
+- [Mod Compatibility](Mod-Compatibility): JourneyMap, Xaero's Minimap/Worldmap, Jade, JEI, FTB Chunks, and OpenPAC.

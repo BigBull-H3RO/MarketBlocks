@@ -1,19 +1,18 @@
 # Admin Shops (Admin Shop Mode)
 
-## Purpose
-
-**Admin Shop Mode** is designed for server-controlled economy shops that supply unlimited items without requiring physical inventory management. These are ideal for server spawn malls, starter markets, quest turn-ins, or currency sinks where the server controls trade.
+An **Admin Shop** is a server-controlled Trade Stand or Market Crate with unlimited item stock and voided payments. Operators can additionally configure purchase limits, restock timers, dynamic demand pricing, and timed sales.
 
 ---
 
 ## Enabling Admin Shop Mode
 
-To convert a player shop block (Trade Stand or Market Crate) into an Admin Shop, **two conditions** must be met:
+Two requirements:
+1. **Operator permission level 2**
+2. **Global edit mode enabled**: `/marketblocks admin editmode true` (or `/mb admin editmode true`)
 
-1. **Global Edit Mode must be enabled**: Run `/marketblocks admin editmode true` (or `/mb admin editmode true`).
-2. The player must have **Operator rights** (permission level 2).
-
-When both conditions are met, an **Admin Shop** toggle switch becomes visible at the bottom of the **General** sub-tab in the shop's Settings menu.
+Open any Trade Stand or Market Crate, go to **Settings -> General**, and toggle **Admin Shop** on. Once enabled:
+- A **gold star icon** appears in the top-right of the **Offers** tab and next to the shop in the [Trade Book](Trade-Book).
+- The **Inventory** tab is hidden for all players.
 
 ---
 
@@ -21,42 +20,53 @@ When both conditions are met, an **Admin Shop** toggle switch becomes visible at
 
 | Feature | Normal Player Shop | Admin Shop |
 |---|---|---|
-| **Input Inventory (Stock)** | Requires physical items to sell | **Unlimited** — Items are generated on purchase |
-| **Output Inventory (Earnings)** | Must have free space to accept payments | **Infinite / Void** — Payments are consumed into the void |
-| **Inventory Tab** | Accessible to owners/co-owners | **Completely Hidden** for all players |
-| **Out of Stock Warnings** | Triggers when input slots are empty | **Never** triggers (always stocked) |
-| **Ownership** | Primary Owner + up to 10 Co-Owners | Operators act as owners |
+| **Stock (Input)** | Physical items required | Unlimited |
+| **Payments (Output)** | Stored in output slots | Voided |
+| **Inventory Tab** | Visible to owner / co-owners | Hidden |
+| **Out of Stock Warnings** | Triggered when empty | Replaced by optional offer limits |
+| **Management** | Owner + up to 10 Co-Owners | Operators in edit mode (no Co-Owners) |
+| **Limits & Dynamic Pricing** | Not available | Configurable in Offers tab (edit mode) |
 
 ---
 
-## Operator Privileges in Edit Mode
+## Purchase Limits & Dynamic Pricing
 
-When global edit mode is active (`/mb admin editmode true`):
-- Operators can open and manage any player shop on the server.
-- Operators bypass all access restrictions (whitelists, blacklists, and closed status).
-- Operators can toggle Admin Shop status on or off at any time.
+When **Admin Shop Mode** and `/mb admin editmode true` are active, two editor buttons appear on the right side of the **Offers** tab:
 
----
+- **Limits Editor**:
+  - **Daily Limit**: Max purchases per day (`MINECRAFT_DAY` by default, configurable via `dailyResetMode` in `config/marketblocks/singleoffer/general.toml`).
+  - **Daily Scope**: Toggle between **Per-Player** and **Global** daily limits.
+  - **Stock Limit**: Max available stock before the offer rests.
+  - **Restock Timer (Seconds)** & **Restock Amount**: Refill quantity presets (`+1`, `+10`, `+64`, `+100`, `+1000`, `Full`, or `Custom`).
+- **Pricing Editor**:
+  - Enable demand-based price scaling per shop (`base_multiplier`, `min_multiplier`, `max_multiplier`, and `volatility`: `slow`, `normal`, `fast`).
+  - Uses the `[DemandPricing]` curve parameters in `config/marketblocks/singleoffer/general.toml`.
 
-## Admin Shop Sales & Discounts
-
-Just like the Marketplace, Admin Shops support timed sales! Operators can start promotional events or weekend discounts on specific admin shops using chat commands:
-
-- **Start a Timed Sale**:
-  ```
-  /marketblocks admin sale shop set <shop> <percent> <duration_minutes>
-  ```
-  *Example:* `/mb admin sale shop set "Spawn Bakery" 25 120` (applies a 25% discount for 2 hours).  
-  *Tab completion automatically suggests all available admin shops!*
-
-- **Cancel a Sale**:
-  ```
-  /marketblocks admin sale shop remove <shop>
-  ```
+*(Limit progress bars and price multiplier badges in the GUI can be toggled client-side in `client.toml` via `showShopLimitBars` and `showShopPriceFactor`.)*
 
 ---
 
-## Searching and Navigating to Admin Shops
+## Timed Sales & Discounts
 
-- **Leaderboards**: View the top performing shops using `/marketblocks stats shops` (or `/mb stats shops`).
-- **Item Search**: Players can search for items sold by admin shops using `/marketblocks search <item>` (or `/mb search <item>`). Search results in chat include interactive **[Waypoint]** and **[TP]** buttons.
+Requires `enableSales = true` in `config/marketblocks/main.toml`. Admin Shop sales use the shop's **ID** (e.g. `A1B2`) rather than its display name:
+
+- **Start a sale**:
+  ```
+  /mb admin sale shop set <shop_id> <percent> <duration_minutes>
+  ```
+  - Negative `percent` applies a discount (e.g. `-25` = 25% off).
+  - Positive `percent` applies a surcharge (e.g. `25` = +25% cost).
+  - Tab-completion lists `#ID | Shop Name (Offered Item)`.
+- **Remove a sale**:
+  ```
+  /mb admin sale shop remove <shop_id>
+  ```
+- Active Admin Shop sales also appear under **Trends & Sales** in the [Trade Book](Trade-Book) (even when the shop's chunk is unloaded).
+
+---
+
+## Resetting Limits & Searching
+
+- **Reset limits**: `/mb admin resetlimits [daily|stock] [shop_id]`
+- **Search**: `/mb search <item>` lists matching Admin Shops with `[Waypoint]` and optional `[TP]` actions.
+- **Leaderboard**: `/mb stats shops` and the **Top Sellers** section in the Trade Book.
