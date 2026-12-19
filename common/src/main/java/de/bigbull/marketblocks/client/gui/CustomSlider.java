@@ -1,6 +1,8 @@
 package de.bigbull.marketblocks.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import de.bigbull.marketblocks.Constants;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -11,6 +13,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 
@@ -22,6 +25,13 @@ import java.util.function.Function;
  * Custom slider widget with a compact header label and value badge.
  */
 public class CustomSlider extends AbstractWidget {
+    private static final Identifier THUMB_ICON = Identifier.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/slider_thumb.png");
+    private static final Identifier THUMB_HIGHLIGHTED_ICON = Identifier.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/slider_thumb_highlighted.png");
+    private static final Identifier THUMB_DISABLED_ICON = Identifier.fromNamespaceAndPath(
+            Constants.MOD_ID, "textures/gui/icon/slider_thumb_disabled.png");
+
     private static final int TRACK_HEIGHT = 5;
     private static final int THUMB_WIDTH = 6;
     private static final int THUMB_HEIGHT = 9;
@@ -32,14 +42,6 @@ public class CustomSlider extends AbstractWidget {
     private static final int TRACK_FILLED_BOTTOM = 0xFF505050;
     private static final int TRACK_EMPTY_TOP = 0xFF383838;
     private static final int TRACK_EMPTY_BOTTOM = 0xFF282828;
-
-    private static final int THUMB_BORDER = 0xFF141414;
-    private static final int THUMB_HIGHLIGHT = 0xFFA2A2A2;
-    private static final int THUMB_BODY = 0xFF727272;
-    private static final int THUMB_SHADOW = 0xFF424242;
-    private static final int THUMB_HIGHLIGHT_HOVER = 0xFFC4C4C4;
-    private static final int THUMB_BODY_HOVER = 0xFF8A8A8A;
-    private static final int THUMB_SHADOW_HOVER = 0xFF545454;
 
     private static final int BADGE_BG = 0xFF383838;
     private static final int BADGE_BORDER = 0xFF1C1C1C;
@@ -305,28 +307,16 @@ public class CustomSlider extends AbstractWidget {
             graphics.fill(progressSplit, trackY + 2, x + w - 1, trackY + TRACK_HEIGHT - 1, trackEmptyBottom);
         }
 
-        int highlight;
-        int body;
-        int shadow;
+        Identifier thumbTexture;
         if (!this.active) {
-            highlight = 0xFF585858;
-            body = 0xFF404040;
-            shadow = 0xFF282828;
+            thumbTexture = THUMB_DISABLED_ICON;
         } else {
             boolean isMouseOverThumb = mouseX >= thumbX && mouseX < thumbX + THUMB_WIDTH
                     && mouseY >= thumbY && mouseY < thumbY + THUMB_HEIGHT;
             boolean hovered = isMouseOverThumb || this.isDragging || this.isFocused();
-            highlight = hovered ? THUMB_HIGHLIGHT_HOVER : THUMB_HIGHLIGHT;
-            body = hovered ? THUMB_BODY_HOVER : THUMB_BODY;
-            shadow = hovered ? THUMB_SHADOW_HOVER : THUMB_SHADOW;
+            thumbTexture = hovered ? THUMB_HIGHLIGHTED_ICON : THUMB_ICON;
         }
-
-        drawBorder(graphics, thumbX, thumbY, THUMB_WIDTH, THUMB_HEIGHT, THUMB_BORDER);
-        graphics.fill(thumbX + 1, thumbY + 1, thumbX + THUMB_WIDTH - 1, thumbY + 2, highlight);
-        graphics.fill(thumbX + 1, thumbY + 2, thumbX + 2, thumbY + THUMB_HEIGHT - 2, highlight);
-        graphics.fill(thumbX + 2, thumbY + 2, thumbX + THUMB_WIDTH - 2, thumbY + THUMB_HEIGHT - 2, body);
-        graphics.fill(thumbX + THUMB_WIDTH - 2, thumbY + 2, thumbX + THUMB_WIDTH - 1, thumbY + THUMB_HEIGHT - 2, shadow);
-        graphics.fill(thumbX + 1, thumbY + THUMB_HEIGHT - 2, thumbX + THUMB_WIDTH - 1, thumbY + THUMB_HEIGHT - 1, shadow);
+        graphics.blit(RenderPipelines.GUI_TEXTURED, thumbTexture, thumbX, thumbY, 0.0f, 0.0f, THUMB_WIDTH, THUMB_HEIGHT, 1, 1, 1, 1);
 
         Minecraft mc = Minecraft.getInstance();
         if (this.badgeTooltip != null && (isBadgeHovered(mouseX, mouseY, badgeRect) || this.isFocused())) {

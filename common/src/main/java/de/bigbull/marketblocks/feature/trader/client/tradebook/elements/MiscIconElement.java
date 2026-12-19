@@ -36,7 +36,7 @@ public class MiscIconElement implements ITradeBookElement {
             case "my_shops" -> new ItemStack(RegistriesInit.TRADE_STAND_BLOCK.get());
             case "active_shops" -> new ItemStack(Items.MAP);
             case "shop_stats" -> new ItemStack(Items.GOLD_INGOT);
-            case "market_stats" -> new ItemStack(Items.EMERALD);
+            case "sales", "trends_sales" -> new ItemStack(Items.EMERALD);
             case "trends" -> new ItemStack(Items.COMPARATOR);
             default -> ItemStack.EMPTY;
         };

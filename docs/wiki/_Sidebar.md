@@ -6,8 +6,8 @@
 - [Marketplace (Server Hub)](Marketplace)
   - [Dynamic Pricing & Limits](Marketplace-Dynamic-Pricing-and-Limits)
   - [JSON Configuration Guide](Marketplace-JSON-Configuration-Guide)
-- [Trader NPCs (Wandering Buyers)](Trader-NPC)
+- [Trade Book](Trade-Book)
+- [Trader NPCs (Wandering Shop Traders)](Trader-NPC)
 - [Commands & Permissions](Commands-and-Permissions)
 - [Configuration Guide](Configuration-Guide)
 - [Mod Compatibility](Mod-Compatibility)
-

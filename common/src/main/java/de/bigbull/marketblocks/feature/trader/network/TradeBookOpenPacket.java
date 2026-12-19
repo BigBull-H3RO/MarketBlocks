@@ -22,11 +22,22 @@ import net.minecraft.world.item.ItemStack;
  */
 public record TradeBookOpenPacket(List<Component> pages, Map<String, ShopOfferData> offers) implements CustomPacketPayload {
 
-    public record ShopOfferData(ItemStack payment1, ItemStack payment2, ItemStack result) {
+    public record ShopOfferData(
+            ItemStack payment1,
+            ItemStack payment2,
+            ItemStack result,
+            ItemStack originalPayment1,
+            ItemStack originalPayment2) {
+        public ShopOfferData(ItemStack payment1, ItemStack payment2, ItemStack result) {
+            this(payment1, payment2, result, ItemStack.EMPTY, ItemStack.EMPTY);
+        }
+
         public static final StreamCodec<RegistryFriendlyByteBuf, ShopOfferData> CODEC = StreamCodec.composite(
                 ItemStack.OPTIONAL_STREAM_CODEC, ShopOfferData::payment1,
                 ItemStack.OPTIONAL_STREAM_CODEC, ShopOfferData::payment2,
                 ItemStack.OPTIONAL_STREAM_CODEC, ShopOfferData::result,
+                ItemStack.OPTIONAL_STREAM_CODEC, ShopOfferData::originalPayment1,
+                ItemStack.OPTIONAL_STREAM_CODEC, ShopOfferData::originalPayment2,
                 ShopOfferData::new
         );
     }

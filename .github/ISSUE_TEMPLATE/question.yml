@@ -1,0 +1,96 @@
+name: ❓ Question / Help
+description: Ask how a feature works or get help configuring MarketBlocks (not for bugs or crashes)
+labels: [ question ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        # ❓ Question / Help
+
+        **Please note:** This form is for usage and configuration questions only.
+        - If something is broken or crashing, please use the **Bug Report** or **Incompatible Mod / Crash Report** template instead.
+        - Before asking, please check the **[MarketBlocks Wiki](https://github.com/BigBull-H3RO/MarketBlocks/wiki)** and existing issues.
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic / Feature
+      description: Which part of MarketBlocks is your question about?
+      options:
+        - Player Shops (Trade Stand / Market Crate)
+        - Admin Shops
+        - Wandering Trader NPCs
+        - Central Marketplace
+        - Trade Book
+        - Configuration / Commands / Permissions
+        - Mod Compatibility
+        - Other
+      default: 0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: minecraft_version
+    attributes:
+      label: Minecraft version
+      description: What version of Minecraft are you running?
+      options:
+        - "26.4"
+        - "26.3"
+        - "26.2"
+        - "26.1.2"
+        - "1.21.11"
+        - "1.21.4"
+        - "1.21.1"
+      default: 0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mod_loader
+    attributes:
+      label: Mod loader
+      description: Which mod loader are you using?
+      options:
+        - "NeoForge"
+        - "Fabric"
+      default: 0
+    validations:
+      required: true
+
+  - type: input
+    id: marketblocks_version
+    attributes:
+      label: MarketBlocks version
+      description: "Please provide the exact MarketBlocks mod version (not the Minecraft version)."
+      placeholder: "1.2.0+26.4"
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Describe clearly what you want to achieve or what is unclear.
+      placeholder: "How do I ..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: tried_already
+    attributes:
+      label: What have you already tried?
+      description: Share your exact setup (e.g. shop offer, items/slots used, config changes, or commands tried) so we can help quickly.
+      placeholder: "I placed a Trade Stand, set up an offer for ..., and put ... into the Input slots."
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the MarketBlocks Wiki and existing issues first.
+          required: true
+        - label: This is a usage or configuration question, not a bug or crash.
+          required: true

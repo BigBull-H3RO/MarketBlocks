@@ -1,59 +1,46 @@
-# 🔌 Mod Compatibility & Integrations
+# Mod Compatibility & Integrations
 
-Overview of built-in integrations, HUD overlays, map waypoints, and land-claim protections provided by MarketBlocks.
+Built-in integrations in **MarketBlocks**.
 
 ---
 
-## 🗺️ Minimaps & Waypoints
+## Minimaps & Waypoints
 
 ### JourneyMap
-- **Live Map Markers**: All placed Trade Stands, Market Crates, and linked Marketplace Hubs automatically display map markers on the minimap and full-screen map. Markers update in real time when shops are placed, renamed, or dismantled.
-- **One-Click Waypoints**: Clicking **[Waypoint]** in `/mb search` results automatically creates a permanent, named waypoint in your JourneyMap manager.
+- **Map Markers**: Trade Stands, Market Crates, and linked Marketplace hubs appear as map markers and update automatically on placement, rename, or removal.
+- **Waypoints**: Clicking `[Waypoint]` in `/mb search` or shop coordinates in the Trade Book adds a JourneyMap waypoint.
 - **Config**: `enableJourneyMapCompat = true` in `config/marketblocks/main.toml`.
 
 ### Xaero's Minimap & Worldmap
-- **Chat Waypoints**: Clicking **[Waypoint]** in `/mb search` results outputs a clickable Xaero waypoint link directly into chat.
+- **Chat Waypoints**: Clicking `[Waypoint]` in `/mb search` or shop coordinates in the Trade Book outputs a clickable Xaero waypoint link in chat.
 - **Config**: `enableXaerosCompat = true` in `config/marketblocks/main.toml`.
 
-### Vanilla / No Map Mod Installed
-- Clicking **[Waypoint]** prints formatted X, Y, Z coordinates and dimension into chat.
+### Without Map Mods
+- Prints formatted `X, Y, Z` coordinates and dimension in chat.
 
 ---
 
-## 🧭 Just Enough Items (JEI)
+## Recipe Viewers (JEI / REI / EMI)
 
-MarketBlocks includes a native JEI plugin (`MarketBlocksJeiPlugin`):
-- **GUI Extra Areas**: Registers the custom side tabs on **Player Shops** (General, I/O, NPC, Visuals, Notifications, Access, Log) and the category/pagination tabs in the **Marketplace GUI** as exclusion zones.
-- **No Overlapping**: JEI's item grid automatically shifts aside so search results never overlap or block clicks on shop tabs and action buttons.
+- Registers shop side tabs and Marketplace category/navigation tabs as GUI exclusion areas so recipe overlays do not cover buttons.
 
 ---
 
-## 🖥️ Jade (HUD Overlays)
+## Jade
 
-MarketBlocks provides native server data providers for **Jade**:
-
-### Player Shop Blocks (Trade Stands & Market Crates)
-Looking at a shop block displays:
-- **Status**: `Open` (green), `Closed` (red), or `Admin Shop` (purple).
-- **Shop & Owner Name**: Displays the custom shop title and owner name.
-- **Active Offer**: Live item icons and quantities for the item being sold and the required payment(s).
-- **Stock Warnings**: Displays `Out of Stock` or `Output Full` alerts in real time.
-
-### Trader NPCs (Shop Buyers)
-Looking at a wandering Trader NPC displays their current remaining **Coin Budget**.
+Configured in `config/marketblocks/main.toml` via `enableJadeCompat = true`:
+- **Shops (Trade Stand & Market Crate)**: Displays status (`Open`, `Closed`, `Admin Shop`), shop name, owner, active offer items, and stock warnings (`Out of Stock`, `Output Full`).
+- **Wandering Shop Traders**: Optionally displays the trader's remaining coin budget when `enableJadeTraderBudget = true` (default `false`).
 
 ---
 
-## 🛡️ Land Claiming & Claim Protections
-
-Allows visitors to trade at shops placed inside protected territory without granting full block breaking or chest access permissions:
+## Land Claiming
 
 ### FTB Chunks
-- **Supported out of the box** via the included `ftbchunks:interact_whitelist` block tag (`trade_stand`, `trade_stand_top`, `marketcrate`).
-- Visitors can freely open and purchase from shops inside claimed chunks without server configuration.
+- Supported out of the box via the `ftbchunks:interact_whitelist` block tag (`trade_stand`, `trade_stand_top`, `marketcrate`). Customers can trade inside claimed chunks without extra setup.
 
 ### Open Parties and Claims (OpenPAC)
-Requires adding the shop blocks to `forcedBlockProtectionExceptionList` in `config/openpartiesandclaims-server.toml`:
+Add the shop blocks to `forcedBlockProtectionExceptionList` in `config/openpartiesandclaims-server.toml`:
 
 ```toml
 forcedBlockProtectionExceptionList = [
@@ -62,4 +49,4 @@ forcedBlockProtectionExceptionList = [
     "interact$marketblocks:marketcrate"
 ]
 ```
-Apply in-game with `/openpac reload` or a server restart.
+Apply with `/openpac reload` or a server restart.

@@ -13,22 +13,27 @@ import java.util.Optional;
  */
 public final class OfferLimit {
     public static final Codec<OfferLimit> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.BOOL.fieldOf("unlimited").orElse(true).forGetter(OfferLimit::isUnlimited),
+            Codec.BOOL.optionalFieldOf("unlimited").forGetter(limit -> Optional.empty()),
             Codec.INT.optionalFieldOf("daily_limit").forGetter(OfferLimit::dailyLimit),
             Codec.INT.optionalFieldOf("stock_limit").forGetter(OfferLimit::stockLimit),
             Codec.INT.optionalFieldOf("restock_seconds").forGetter(OfferLimit::restockSeconds),
             Codec.BOOL.optionalFieldOf("global_daily_limit").forGetter(OfferLimit::globalDailyLimit),
             Codec.INT.optionalFieldOf("restock_amount").forGetter(OfferLimit::restockAmount),
             Codec.BOOL.optionalFieldOf("restock_full").forGetter(OfferLimit::restockFull)
-    ).apply(instance, (unlimited, daily, stock, restock, globalDaily, restockAmount, restockFull) -> new OfferLimit(
-            unlimited,
-            daily.orElse(null),
-            stock.orElse(null),
-            restock.orElse(null),
-            globalDaily.orElse(null),
-            restockAmount.orElse(null),
-            restockFull.orElse(null)
-    )));
+    ).apply(instance, (unlimitedOpt, daily, stock, restock, globalDaily, restockAmount, restockFull) -> {
+        boolean hasActiveLimit = daily.filter(value -> value > 0).isPresent()
+                || stock.filter(value -> value > 0).isPresent();
+        boolean unlimited = unlimitedOpt.orElse(!hasActiveLimit);
+        return new OfferLimit(
+                unlimited,
+                daily.orElse(null),
+                stock.orElse(null),
+                restock.orElse(null),
+                globalDaily.orElse(null),
+                restockAmount.orElse(null),
+                restockFull.orElse(null)
+        );
+    }));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, OfferLimit> STREAM_CODEC = new StreamCodec<>() {
         @Override
@@ -80,14 +85,37 @@ public final class OfferLimit {
 
     public OfferLimit(boolean unlimited, Integer dailyLimit, Integer stockLimit, Integer restockSeconds,
             Boolean globalDailyLimit, Integer restockAmount, Boolean restockFull) {
-        this.unlimited = unlimited;
+        if (unlimited) {
+            this.unlimited = true;
+            this.dailyLimit = Optional.empty();
+            this.stockLimit = Optional.empty();
+            this.restockSeconds = Optional.empty();
+            this.globalDailyLimit = Optional.empty();
+            this.restockAmount = Optional.empty();
+            this.restockFull = Optional.empty();
+            return;
+        }
         this.dailyLimit = Optional.ofNullable(dailyLimit).filter(value -> value > 0);
         this.stockLimit = Optional.ofNullable(stockLimit).filter(value -> value > 0);
-        this.restockSeconds = Optional.ofNullable(restockSeconds).filter(value -> value > 0);
-        this.globalDailyLimit = Optional.ofNullable(globalDailyLimit);
-        boolean full = Boolean.TRUE.equals(restockFull);
+        this.unlimited = this.dailyLimit.isEmpty() && this.stockLimit.isEmpty();
+        if (this.unlimited) {
+            this.restockSeconds = Optional.empty();
+            this.globalDailyLimit = Optional.empty();
+            this.restockAmount = Optional.empty();
+            this.restockFull = Optional.empty();
+            return;
+        }
+        this.restockSeconds = this.stockLimit.isPresent()
+                ? Optional.ofNullable(restockSeconds).filter(value -> value > 0)
+                : Optional.empty();
+        this.globalDailyLimit = this.dailyLimit.isPresent()
+                ? Optional.ofNullable(globalDailyLimit)
+                : Optional.empty();
+        boolean full = this.stockLimit.isPresent() && this.restockSeconds.isPresent() && Boolean.TRUE.equals(restockFull);
         this.restockFull = full ? Optional.of(true) : Optional.empty();
-        this.restockAmount = full ? Optional.empty() : Optional.ofNullable(restockAmount).filter(value -> value > 0);
+        this.restockAmount = (this.stockLimit.isPresent() && this.restockSeconds.isPresent() && !full)
+                ? Optional.ofNullable(restockAmount).filter(value -> value > 0)
+                : Optional.empty();
     }
 
     public static OfferLimit unlimited() {
