@@ -123,6 +123,7 @@
   "gui.marketblocks.economy.tooltip.daily": "Jour : %s/%s",
   "gui.marketblocks.economy.tooltip.daily_global": "Global : %s/%s",
   "gui.marketblocks.economy.tooltip.price": "Prix : x%s",
+  "gui.marketblocks.economy.tooltip.sale": "Promotion active : %s",
   "gui.marketblocks.economy.tooltip.restock": "Réappro : %s",
   "gui.marketblocks.economy.tooltip.stock": "Stock : %s/%s",
   "gui.marketblocks.admin_shop.button.active": "BOUTIQUE ADMIN : ON",

@@ -538,7 +538,8 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
                 this.selectedOfferId,
                 this::findOfferOnSelectedPage,
                 this::normalizePaymentPair,
-                this::getDisplayRestockSeconds);
+                this::getDisplayRestockSeconds,
+                this::getDisplaySaleSeconds);
     }
 
     private Optional<Integer> getDisplayRestockSeconds(MarketplaceOfferViewState viewState) {
@@ -548,6 +549,15 @@ public class MarketplaceScreen extends AbstractContainerScreen<MarketplaceMenu> 
         long elapsedMillis = Math.max(0L, System.currentTimeMillis() - MarketplaceClientState.lastSyncTimeMillis());
         int elapsedSeconds = (int) (elapsedMillis / 1000L);
         return Optional.of(Math.max(0, viewState.restockSecondsRemaining().get() - elapsedSeconds));
+    }
+
+    private Optional<Integer> getDisplaySaleSeconds(MarketplaceOfferViewState viewState) {
+        if (viewState == null || viewState.saleSecondsRemaining().isEmpty()) {
+            return Optional.empty();
+        }
+        long elapsedMillis = Math.max(0L, System.currentTimeMillis() - MarketplaceClientState.lastSyncTimeMillis());
+        int elapsedSeconds = (int) (elapsedMillis / 1000L);
+        return Optional.of(Math.max(0, viewState.saleSecondsRemaining().get() - elapsedSeconds));
     }
 
     private int listStartX() {

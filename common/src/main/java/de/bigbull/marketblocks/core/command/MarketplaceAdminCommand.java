@@ -27,6 +27,7 @@ import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceData;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceManager;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceOffer;
 import de.bigbull.marketblocks.feature.marketplace.data.MarketplacePage;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.singleoffer.entity.SingleOfferShopBlockEntity;
 import de.bigbull.marketblocks.feature.trader.data.TraderEconomyManager;
 import net.minecraft.commands.CommandSourceStack;
@@ -271,7 +272,7 @@ public final class MarketplaceAdminCommand {
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("offer", StringArgumentType.string())
                                                 .suggests(OFFER_SALE_SET_SUGGESTIONS)
-                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(-99.0, 1000.0))
+                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(MarketplaceRuntimeMath.MIN_SALE_PERCENT, MarketplaceRuntimeMath.MAX_SALE_PERCENT))
                                                         .then(Commands.argument("duration_minutes", IntegerArgumentType.integer(1))
                                                                 .executes(context -> executeSaleSet(
                                                                         context,
@@ -286,7 +287,7 @@ public final class MarketplaceAdminCommand {
                                 .then(Commands.literal("set")
                                         .then(Commands.argument("shop_id", StringArgumentType.string())
                                                 .suggests(ADMIN_SHOP_SALE_SET_SUGGESTIONS)
-                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(-99.0, 1000.0))
+                                                .then(Commands.argument("percent", DoubleArgumentType.doubleArg(MarketplaceRuntimeMath.MIN_SALE_PERCENT, MarketplaceRuntimeMath.MAX_SALE_PERCENT))
                                                         .then(Commands.argument("duration_minutes", IntegerArgumentType.integer(1))
                                                                 .executes(context -> executeShopSaleSet(
                                                                         context,

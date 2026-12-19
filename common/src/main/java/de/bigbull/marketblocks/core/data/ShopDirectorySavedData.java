@@ -1,6 +1,7 @@
 package de.bigbull.marketblocks.core.data;
 
 import de.bigbull.marketblocks.core.config.Config;
+import de.bigbull.marketblocks.feature.marketplace.data.MarketplaceRuntimeMath;
 import de.bigbull.marketblocks.feature.singleoffer.settings.ShopCategory;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
@@ -155,8 +156,10 @@ public class ShopDirectorySavedData extends SavedData {
                 isAdminShop,
                 isOutOfStock,
                 isOutputFull,
-                isAdminShop ? salePercent : null,
-                isAdminShop && salePercent != null ? saleEndGameTick : 0L));
+                isAdminShop && salePercent != null && Double.isFinite(salePercent)
+                        ? MarketplaceRuntimeMath.clampSalePercent(salePercent)
+                        : null,
+                isAdminShop && salePercent != null && Double.isFinite(salePercent) ? saleEndGameTick : 0L));
         setDirty();
         return shopId;
     }
@@ -420,7 +423,14 @@ public class ShopDirectorySavedData extends SavedData {
                     ItemStack basePayment2 = shopTag.contains("BasePayment2") ? ItemStack.parseOptional(registries, shopTag.getCompound("BasePayment2")) : ItemStack.EMPTY;
                     ItemStack result = shopTag.contains("Result") ? ItemStack.parseOptional(registries, shopTag.getCompound("Result")) : ItemStack.EMPTY;
                     int totalSales = shopTag.getInt("TotalSales");
-                    Double salePercent = shopTag.contains("SalePercent", Tag.TAG_DOUBLE) ? shopTag.getDouble("SalePercent") : null;
+                    Double salePercent = shopTag.contains("SalePercent", Tag.TAG_DOUBLE)
+                            ? shopTag.getDouble("SalePercent")
+                            : null;
+                    if (salePercent != null) {
+                        salePercent = Double.isFinite(salePercent)
+                                ? MarketplaceRuntimeMath.clampSalePercent(salePercent)
+                                : null;
+                    }
                     long saleEndGameTick = shopTag.contains("SaleEndGameTick", Tag.TAG_LONG) ? shopTag.getLong("SaleEndGameTick") : 0L;
 
                     data.shopsByPos.put(pos, new ShopEntry(

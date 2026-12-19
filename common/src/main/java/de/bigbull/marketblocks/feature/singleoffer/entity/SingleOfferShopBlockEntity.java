@@ -637,6 +637,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         return salePercent;
     }
 
+    public long getSaleEndGameTick() {
+        return saleEndGameTick;
+    }
+
     public OfferLimit getOfferLimit() {
         return economyManager.getOfferLimit();
     }
@@ -791,7 +795,7 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
 
         if (salePercent != null) {
             economyManager.onSaleStarted(gameTime, day, wasSaleActive);
-            this.salePercent = salePercent;
+            this.salePercent = MarketplaceRuntimeMath.clampSalePercent(salePercent);
             this.saleEndGameTick = durationTicks > 0 && level != null ? gameTime + durationTicks : 0L;
         } else {
             this.salePercent = null;
@@ -1164,9 +1168,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         }
 
         if (tag.contains(NBT_SALE_PERCENT)) {
-            salePercent = tag.getDouble(NBT_SALE_PERCENT);
+            double loadedSale = tag.getDouble(NBT_SALE_PERCENT);
+            salePercent = Double.isFinite(loadedSale) ? MarketplaceRuntimeMath.clampSalePercent(loadedSale) : null;
             saleEndGameTick = tag.getLong(NBT_SALE_END_TIMESTAMP);
-            saleActiveClient = tag.getBoolean(NBT_SALE_ACTIVE);
+            saleActiveClient = salePercent != null && tag.getBoolean(NBT_SALE_ACTIVE);
         } else {
             salePercent = null;
             saleEndGameTick = 0L;
@@ -1283,9 +1288,10 @@ public class SingleOfferShopBlockEntity extends BlockEntity implements MenuProvi
         hasOffer = tag.getBoolean(NBT_HAS_OFFER);
 
         if (tag.contains(NBT_SALE_PERCENT)) {
-            salePercent = tag.getDouble(NBT_SALE_PERCENT);
+            double loadedSale = tag.getDouble(NBT_SALE_PERCENT);
+            salePercent = Double.isFinite(loadedSale) ? MarketplaceRuntimeMath.clampSalePercent(loadedSale) : null;
             saleEndGameTick = tag.getLong(NBT_SALE_END_TIMESTAMP);
-            saleActiveClient = tag.getBoolean(NBT_SALE_ACTIVE);
+            saleActiveClient = salePercent != null && tag.getBoolean(NBT_SALE_ACTIVE);
         } else {
             salePercent = null;
             saleEndGameTick = 0L;

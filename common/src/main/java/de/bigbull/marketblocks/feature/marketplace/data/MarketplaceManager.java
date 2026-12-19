@@ -1817,12 +1817,20 @@ public final class MarketplaceManager {
                 ? Optional.empty()
                 : Optional.of(state.stockRemaining().orElse(limit.stockLimit().get()));
         Optional<Integer> restockSecondsRemaining = MarketplaceRuntimeMath.computeSecondsUntilNextRestock(limit, state, gameTime);
+        Optional<Double> activeSalePercent = state.isSaleActive() ? state.salePercent() : Optional.empty();
+        Optional<Integer> saleSecondsRemaining = Optional.empty();
+        if (activeSalePercent.isPresent() && state.saleEndTimestamp() > 0L) {
+            long remMillis = Math.max(0L, state.saleEndTimestamp() - System.currentTimeMillis());
+            saleSecondsRemaining = Optional.of((int) Math.min(Integer.MAX_VALUE, (remMillis + 999L) / 1000L));
+        }
         return new MarketplaceOfferViewState(
                 getMaximumPurchasableFromLimits(offer, playerId),
                 remainingDaily,
                 remainingStock,
                 restockSecondsRemaining,
                 offer.currentPriceMultiplier(),
-                globalDaily);
+                globalDaily,
+                activeSalePercent,
+                saleSecondsRemaining);
     }
 }

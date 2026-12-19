@@ -19,6 +19,7 @@ public class OfferTemplateButton extends Button {
             ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "textures/gui/icon/trade_arrow_disabled.png");
 
     private static final int DISCOUNT_NEW_X_OFFSET = 1;
+    private static final int SALE_HIGHLIGHT_BORDER = 0xFFE0A422;
 
     public static final int PAYMENT_1_X_OFFSET = 4;
     public static final int PAYMENT_1_X_OFFSET_DISCOUNTED = 2;
@@ -41,6 +42,7 @@ public class OfferTemplateButton extends Button {
     private ItemStack result = ItemStack.EMPTY;
     private boolean arrowActive;
     private boolean isLimitReached;
+    private boolean saleHighlight;
 
     public OfferTemplateButton(int x, int y, OnPress onPress) {
         super(x, y, 88, 20, Component.empty(), onPress, DEFAULT_NARRATION);
@@ -61,9 +63,23 @@ public class OfferTemplateButton extends Button {
         this.isLimitReached = isLimitReached;
     }
 
+    public void setSaleHighlight(boolean saleHighlight) {
+        this.saleHighlight = saleHighlight;
+    }
+
     @Override
     public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        if (saleHighlight) {
+            int x1 = getX() + 1;
+            int y1 = getY() + 1;
+            int x2 = getX() + getWidth() - 1;
+            int y2 = getY() + getHeight() - 1;
+            graphics.fill(x1, y1, x2, y1 + 1, SALE_HIGHLIGHT_BORDER);
+            graphics.fill(x1, y2 - 1, x2, y2, SALE_HIGHLIGHT_BORDER);
+            graphics.fill(x1, y1, x1 + 1, y2, SALE_HIGHLIGHT_BORDER);
+            graphics.fill(x2 - 1, y1, x2, y2, SALE_HIGHLIGHT_BORDER);
+        }
         Font font = Minecraft.getInstance().font;
 
         if (!payment1.isEmpty()) {

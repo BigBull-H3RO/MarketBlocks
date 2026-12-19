@@ -93,7 +93,9 @@ public final class MarketplaceOfferRuntimeState {
         this.lastTemperatureUpdateGameTime = Math.max(0L, lastTemperatureUpdateGameTime);
         this.lifetimePurchases = Math.max(0, lifetimePurchases);
         this.purchasedTodayByPlayer = sanitizedPurchases;
-        this.salePercent = Optional.ofNullable(salePercent).filter(Double::isFinite);
+        this.salePercent = Optional.ofNullable(salePercent)
+                .filter(Double::isFinite)
+                .map(MarketplaceRuntimeMath::clampSalePercent);
         this.saleEndTimestamp = Math.max(0L, saleEndTimestamp);
         this.lockedMultiplier = Optional.ofNullable(lockedMultiplier).filter(v -> Double.isFinite(v) && v >= 0.0d);
     }
