@@ -2,7 +2,7 @@ package de.bigbull.marketblocks.feature.marketplace.data;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.core.UUIDUtil;
+import de.bigbull.marketblocks.core.config.Config;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -18,20 +18,20 @@ import java.util.UUID;
  */
 public final class MarketplaceOfferRuntimeState {
     private static final Codec<PlayerDailyPurchase> PLAYER_DAILY_PURCHASE_CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            UUIDUtil.CODEC.fieldOf("player_id").forGetter(PlayerDailyPurchase::playerId),
+            MarketplaceOffer.LENIENT_UUID_CODEC.fieldOf("player_id").forGetter(PlayerDailyPurchase::playerId),
             Codec.INT.fieldOf("purchased_today").forGetter(PlayerDailyPurchase::purchasedToday)
     ).apply(instance, PlayerDailyPurchase::new));
 
     public static final Codec<MarketplaceOfferRuntimeState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.INT.optionalFieldOf("stock_remaining").forGetter(MarketplaceOfferRuntimeState::stockRemaining),
-            Codec.INT.fieldOf("purchased_today").orElse(0).forGetter(MarketplaceOfferRuntimeState::purchasedTodayGlobal),
-            Codec.LONG.fieldOf("last_daily_reset_day").orElse(0L).forGetter(MarketplaceOfferRuntimeState::lastDailyResetDay),
-            Codec.LONG.fieldOf("last_restock_game_time").orElse(0L).forGetter(MarketplaceOfferRuntimeState::lastRestockGameTime),
-            Codec.DOUBLE.fieldOf("demand_level").orElse(0.0).forGetter(MarketplaceOfferRuntimeState::demandLevel),
-            Codec.LONG.fieldOf("last_demand_update_game_time").orElse(0L).forGetter(MarketplaceOfferRuntimeState::lastDemandUpdateGameTime),
-            Codec.DOUBLE.fieldOf("temperature").orElse(0.0).forGetter(MarketplaceOfferRuntimeState::temperature),
-            Codec.LONG.fieldOf("last_temperature_update_game_time").orElse(0L).forGetter(MarketplaceOfferRuntimeState::lastTemperatureUpdateGameTime),
-            Codec.INT.fieldOf("lifetime_purchases").orElse(0).forGetter(MarketplaceOfferRuntimeState::lifetimePurchases),
+            Codec.INT.optionalFieldOf("purchased_today", 0).forGetter(MarketplaceOfferRuntimeState::purchasedTodayGlobal),
+            Codec.LONG.optionalFieldOf("last_daily_reset_day", 0L).forGetter(MarketplaceOfferRuntimeState::lastDailyResetDay),
+            Codec.LONG.optionalFieldOf("last_restock_game_time", 0L).forGetter(MarketplaceOfferRuntimeState::lastRestockGameTime),
+            Codec.DOUBLE.optionalFieldOf("demand_level", 0.0).forGetter(MarketplaceOfferRuntimeState::demandLevel),
+            Codec.LONG.optionalFieldOf("last_demand_update_game_time", 0L).forGetter(MarketplaceOfferRuntimeState::lastDemandUpdateGameTime),
+            Codec.DOUBLE.optionalFieldOf("temperature", 0.0).forGetter(MarketplaceOfferRuntimeState::temperature),
+            Codec.LONG.optionalFieldOf("last_temperature_update_game_time", 0L).forGetter(MarketplaceOfferRuntimeState::lastTemperatureUpdateGameTime),
+            Codec.INT.optionalFieldOf("lifetime_purchases", 0).forGetter(MarketplaceOfferRuntimeState::lifetimePurchases),
             PLAYER_DAILY_PURCHASE_CODEC.listOf().optionalFieldOf("player_purchases", Collections.emptyList()).forGetter(MarketplaceOfferRuntimeState::playerPurchasesForCodec),
             Codec.DOUBLE.optionalFieldOf("sale_percent").forGetter(MarketplaceOfferRuntimeState::salePercent),
             Codec.LONG.optionalFieldOf("sale_end_timestamp", 0L).forGetter(MarketplaceOfferRuntimeState::saleEndTimestamp),
@@ -93,13 +93,31 @@ public final class MarketplaceOfferRuntimeState {
         this.lastTemperatureUpdateGameTime = Math.max(0L, lastTemperatureUpdateGameTime);
         this.lifetimePurchases = Math.max(0, lifetimePurchases);
         this.purchasedTodayByPlayer = sanitizedPurchases;
-        this.salePercent = Optional.ofNullable(salePercent).filter(Double::isFinite);
+        this.salePercent = Optional.ofNullable(salePercent)
+                .filter(Double::isFinite)
+                .map(MarketplaceRuntimeMath::clampSalePercent);
         this.saleEndTimestamp = Math.max(0L, saleEndTimestamp);
         this.lockedMultiplier = Optional.ofNullable(lockedMultiplier).filter(v -> Double.isFinite(v) && v >= 0.0d);
     }
 
     public static MarketplaceOfferRuntimeState empty() {
         return new MarketplaceOfferRuntimeState(null, 0, 0L, 0L, 0.0, 0L, 0.0, 0L, 0, Collections.emptyMap(), null, 0L, null, true);
+    }
+
+    public boolean isEmpty() {
+        return stockRemaining.isEmpty()
+                && purchasedTodayGlobal == 0
+                && lastDailyResetDay == 0L
+                && lastRestockGameTime == 0L
+                && Double.compare(demandLevel, 0.0) == 0
+                && lastDemandUpdateGameTime == 0L
+                && Double.compare(temperature, 0.0) == 0
+                && lastTemperatureUpdateGameTime == 0L
+                && lifetimePurchases == 0
+                && purchasedTodayByPlayer.isEmpty()
+                && salePercent.isEmpty()
+                && saleEndTimestamp == 0L
+                && lockedMultiplier.isEmpty();
     }
 
     public Optional<Integer> stockRemaining() {
@@ -162,7 +180,7 @@ public final class MarketplaceOfferRuntimeState {
     }
 
     public boolean isSaleActive() {
-        if (salePercent.isEmpty()) {
+        if (!Config.ENABLE_SALES.get() || salePercent.isEmpty()) {
             return false;
         }
         if (saleEndTimestamp <= 0L) {

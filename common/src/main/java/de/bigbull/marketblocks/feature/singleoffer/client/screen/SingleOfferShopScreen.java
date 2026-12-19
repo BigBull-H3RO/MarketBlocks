@@ -938,11 +938,13 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                     be.getOfferResult(),
                     arrowActive,
                     isLimitBlocked);
+            offerButton.setSaleHighlight(isClientSaleActive(be));
         } else {
             ItemStack p1 = menu.slots.get(0).getItem();
             ItemStack p2 = menu.slots.get(1).getItem();
             Pair<ItemStack, ItemStack> norm = normalizePayments(p1, p2);
             offerButton.update(norm.getFirst(), norm.getSecond(), menu.slots.get(2).getItem(), true);
+            offerButton.setSaleHighlight(false);
         }
         int iconX = leftPos + STATUS_ICON_RECT.x();
         int iconY = topPos + STATUS_ICON_RECT.y();
@@ -984,14 +986,29 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
         return Component.translatable("gui.marketblocks.marketplace.tooltip.unavailable_generic");
     }
 
+    private boolean isClientSaleActive(SingleOfferShopBlockEntity be) {
+        if (!be.isAdminShopEnabled() || !be.hasOffer() || !be.isSaleActive() || be.getSalePercent() == null) {
+            return false;
+        }
+        long saleEndTick = be.getSaleEndGameTick();
+        return saleEndTick <= 0L || be.getLevel() == null || be.getLevel().getGameTime() < saleEndTick;
+    }
+
     private void renderEconomyOverlay(GuiGraphicsExtractor graphics, SingleOfferShopBlockEntity be) {
         OfferLimit limit = be.getOfferLimit();
         int remainingDaily = menu.getRemainingDaily();
         int remainingStock = menu.getRemainingStock();
         int restockSeconds = menu.getRestockSeconds();
+        boolean saleActive = isClientSaleActive(be);
+        Optional<Double> salePercent = saleActive ? Optional.of(be.getSalePercent()) : Optional.empty();
+        Optional<Integer> saleSecondsRemaining = Optional.empty();
+        if (saleActive && be.getSaleEndGameTick() > 0L && be.getLevel() != null) {
+            long remTicks = Math.max(0L, be.getSaleEndGameTick() - be.getLevel().getGameTime());
+            saleSecondsRemaining = Optional.of((int) Math.min(Integer.MAX_VALUE, (remTicks + 19L) / 20L));
+        }
 
         OfferEconomyOverlayRenderer.RenderInput input = new OfferEconomyOverlayRenderer.RenderInput(
-                leftPos + 23,
+                leftPos + 24,
                 topPos + 22,
                 leftPos + 143,
                 topPos + 48,
@@ -1005,7 +1022,10 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
                 remainingStock >= 0 ? Optional.of(remainingStock) : Optional.empty(),
                 limit.stockLimit(),
                 restockSeconds >= 0 ? Optional.of(restockSeconds) : Optional.empty(),
-                limit.restockSeconds());
+                limit.restockSeconds(),
+                saleActive,
+                salePercent,
+                saleSecondsRemaining);
         OfferEconomyOverlayRenderer.render(graphics, font, input, economyHoverRegions);
     }
 
@@ -1128,8 +1148,6 @@ public class SingleOfferShopScreen extends AbstractSingleOfferShopScreen<SingleO
     }
 
     private void renderAdminIcon(GuiGraphicsExtractor graphics, int x, int y) {
-        graphics.fill(x - 1, y - 1, x + 9, y + 9, 0xFF2A2A2A);
-        graphics.fill(x, y, x + 8, y + 8, 0xFF231630);
         AdminModeToggleButton.drawAdminStar(graphics, x, y, true, false);
     }
 

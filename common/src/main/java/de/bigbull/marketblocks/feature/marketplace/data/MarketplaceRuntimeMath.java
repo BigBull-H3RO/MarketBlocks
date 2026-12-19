@@ -16,6 +16,8 @@ public final class MarketplaceRuntimeMath {
     public static final double MAX_DEMAND_LEVEL = 1.0;
     public static final double MIN_TEMPERATURE = 0.0;
     public static final double MAX_TEMPERATURE = 1.0;
+    public static final double MIN_SALE_PERCENT = -99.0;
+    public static final double MAX_SALE_PERCENT = 500.0;
     public static final double DEMAND_PRICE_STEP = 0.10d;
     private static final double DEMAND_PRICE_HYSTERESIS_THRESHOLD = 0.09d;
 
@@ -30,12 +32,20 @@ public final class MarketplaceRuntimeMath {
         return Math.max(1L, System.currentTimeMillis() / 86_400_000L);
     }
 
+    public static double clampSalePercent(double salePercent) {
+        if (!Double.isFinite(salePercent)) {
+            return 0.0;
+        }
+        return Math.max(MIN_SALE_PERCENT, Math.min(MAX_SALE_PERCENT, salePercent));
+    }
+
     // Negative percentages discount the price (-20 -> 0.8x), positive percentages increase it (+50 -> 1.5x).
     public static double computeSaleMultiplier(double salePercent) {
         if (!Double.isFinite(salePercent)) {
             return 1.0d;
         }
-        return Math.max(0.0, 1.0 + (salePercent / 100.0));
+        double clamped = clampSalePercent(salePercent);
+        return Math.max(0.0, 1.0 + (clamped / 100.0));
     }
 
     public static double computeDemandMultiplier(DemandPricing pricing, double demandLevel) {

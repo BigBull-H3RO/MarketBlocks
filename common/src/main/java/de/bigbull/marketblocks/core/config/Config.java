@@ -15,6 +15,8 @@ public class Config {
     public static final TomlConfigValue.BooleanValue ENABLE_TELEPORT;
     public static final TomlConfigValue.BooleanValue TELEPORT_REQUIRES_OP;
     public static final TomlConfigValue.BooleanValue SHOW_SHOP_ID_WITH_NAME;
+    public static final TomlConfigValue.BooleanValue ENABLE_SALES;
+    public static final TomlConfigValue.BooleanValue FREEZE_DYNAMIC_PRICING_DURING_SALE;
 
     public static final TomlConfigValue.BooleanValue ENABLE_XAEROS_COMPAT;
     public static final TomlConfigValue.BooleanValue ENABLE_JOURNEYMAP_COMPAT;
@@ -39,6 +41,14 @@ public class Config {
         SHOW_SHOP_ID_WITH_NAME = builder
                 .comment("If true, shows the auto-generated Shop ID alongside custom shop names (e.g. 'My Shop (#A1F2)'). If false, only shows the custom name.")
                 .define("showShopIdWithName", true);
+        ENABLE_SALES = builder
+                .comment("Enables or disables promotional sales for Marketplace offers and Admin Shops, including the Sales section in the Trade Book (Default: true).")
+                .define("enableSales", true);
+        FREEZE_DYNAMIC_PRICING_DURING_SALE = builder
+                .comment("Controls how dynamic pricing reacts to promotional sales (Default: false).",
+                        "false: Starting a sale resets dynamic pricing to neutral (1.0x) and keeps it paused until the sale ends.",
+                        "true: Dynamic pricing is frozen at its current level during a sale and resumes from that point once the sale ends.")
+                .define("freezeDynamicPricingDuringSale", false);
         builder.pop();
 
         builder.push("Integrations");

@@ -5,9 +5,9 @@ import de.bigbull.marketblocks.feature.trader.client.tradebook.ITradeBookElement
 import de.bigbull.marketblocks.feature.trader.client.tradebook.InteractiveZone;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookLayoutUtils;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.TradeBookRenderContext;
-import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.MarketTopElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.MiscIconElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.RecipeElement;
+import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.SaleEntryElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.ShopEntryElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.TopSellerElement;
 import de.bigbull.marketblocks.feature.trader.client.tradebook.elements.TrendElement;
@@ -56,6 +56,8 @@ public class TradeBookScreen extends Screen {
 
     private final List<Component> originalPages;
     private final Map<String, ShopOfferData> offers;
+    private final long openedAtMillis;
+    private long lastExpiryCheckSecond = -1L;
     private int currentPage = 0;
     private PageButton forwardButton;
     private PageButton backButton;
@@ -75,12 +77,13 @@ public class TradeBookScreen extends Screen {
 
     public TradeBookScreen(List<Component> pages, Map<String, ShopOfferData> offers) {
         super(GameNarrator.NO_TITLE);
-        this.originalPages = pages != null ? List.copyOf(pages) : List.of();
+        this.originalPages = pages != null ? new ArrayList<>(pages) : new ArrayList<>();
         this.offers = offers != null ? Map.copyOf(offers) : Map.of();
+        this.openedAtMillis = Util.getMillis();
 
         elements.add(new ShopEntryElement());
         elements.add(new TopSellerElement());
-        elements.add(new MarketTopElement());
+        elements.add(new SaleEntryElement());
         elements.add(new TrendElement());
         elements.add(new RecipeElement());
         elements.add(new MiscIconElement());
@@ -107,12 +110,101 @@ public class TradeBookScreen extends Screen {
         this.updateButtonVisibility();
     }
 
+    @Override
+    public void tick() {
+        super.tick();
+        long elapsedSeconds = Math.max(0L, (Util.getMillis() - this.openedAtMillis) / 1000L);
+        if (elapsedSeconds == this.lastExpiryCheckSecond) {
+            return;
+        }
+        this.lastExpiryCheckSecond = elapsedSeconds;
+        if (pruneExpiredSales(elapsedSeconds)) {
+            paginate();
+            this.updateButtonVisibility();
+        }
+    }
+
+    private boolean pruneExpiredSales(long elapsedSeconds) {
+        boolean anyRemoved = false;
+        for (int pageIdx = 0; pageIdx < this.originalPages.size(); pageIdx++) {
+            Component page = this.originalPages.get(pageIdx);
+            List<Component> siblings = page.getSiblings();
+            if (siblings.isEmpty()) {
+                continue;
+            }
+            boolean hasAnySaleOnPage = false;
+            boolean pageChanged = false;
+            int firstRemovedPos = -1;
+            List<Component> filtered = new ArrayList<>(siblings.size());
+
+            int i = 0;
+            while (i < siblings.size()) {
+                Component curr = siblings.get(i);
+                String ins = curr.getStyle().getInsertion();
+                if ("BLOCK_START".equals(ins) && i + 1 < siblings.size()) {
+                    Component next = siblings.get(i + 1);
+                    String nextIns = next.getStyle().getInsertion();
+                    if (nextIns != null && nextIns.startsWith("SALE_ENTRY||")) {
+                        int blockEnd = (i + 2 < siblings.size() && "DIVIDER".equals(siblings.get(i + 2).getStyle().getInsertion()))
+                                ? i + 3
+                                : i + 2;
+                        if (SaleEntryElement.isExpired(nextIns, elapsedSeconds)) {
+                            if (firstRemovedPos < 0) {
+                                firstRemovedPos = filtered.size();
+                            }
+                            pageChanged = true;
+                            i = blockEnd;
+                            continue;
+                        }
+                        hasAnySaleOnPage = true;
+                        for (int k = i; k < blockEnd; k++) {
+                            filtered.add(siblings.get(k));
+                        }
+                        i = blockEnd;
+                        continue;
+                    }
+                }
+                if (ins != null && ins.startsWith("SALE_ENTRY||")) {
+                    if (SaleEntryElement.isExpired(ins, elapsedSeconds)) {
+                        if (firstRemovedPos < 0) {
+                            firstRemovedPos = filtered.size();
+                        }
+                        pageChanged = true;
+                        i++;
+                        continue;
+                    }
+                    hasAnySaleOnPage = true;
+                }
+                filtered.add(curr);
+                i++;
+            }
+
+            if (pageChanged) {
+                if (!hasAnySaleOnPage && firstRemovedPos >= 0) {
+                    Component emptyMsg = Component.translatable("gui.marketblocks.trade_book.sales.empty")
+                            .withStyle(style -> style.withColor(ChatFormatting.GRAY)
+                                    .withInsertion("PAGE_SCALE:0.75"));
+                    filtered.add(firstRemovedPos, emptyMsg);
+                    filtered.add(firstRemovedPos + 1, Component.literal("\n"));
+                }
+                MutableComponent rebuilt = page.plainCopy().withStyle(page.getStyle());
+                for (Component child : filtered) {
+                    rebuilt.append(child);
+                }
+                this.originalPages.set(pageIdx, rebuilt);
+                anyRemoved = true;
+            }
+        }
+        return anyRemoved;
+    }
+
     private String extractSectionTitle(String pageText) {
         String[] titles = {
                 Component.translatable("gui.marketblocks.trade_book.my_shops.title").getString(),
                 Component.translatable("gui.marketblocks.trade_book.active.title").getString(),
                 Component.translatable("gui.marketblocks.trade_book.shops.title").getString(),
-                Component.translatable("gui.marketblocks.trade_book.marketplace.title").getString(),
+                Component.translatable("gui.marketblocks.trade_book.trends_sales.title").getString(),
+                Component.translatable("gui.marketblocks.trade_book.sales.title").getString(),
                 Component.translatable("gui.marketblocks.trade_book.trends.title").getString()
         };
         for (String title : titles) {
@@ -338,7 +430,9 @@ public class TradeBookScreen extends Screen {
         int leftPos = (this.width - IMAGE_WIDTH) / 2;
         int topPos = 2;
 
-        TradeBookRenderContext context = new TradeBookRenderContext(this.font, this.offers, this.tooltipRenderers, this.activeZones);
+        long elapsedSeconds = Math.max(0L, (Util.getMillis() - this.openedAtMillis) / 1000L);
+        TradeBookRenderContext context = new TradeBookRenderContext(
+                this.font, this.offers, this.tooltipRenderers, this.activeZones, elapsedSeconds);
 
         if (!this.paginatedLines.isEmpty()) {
             renderPage(guiGraphics, this.currentPage, leftPos + LEFT_PAGE_X, topPos + PAGE_TOP_Y, mouseX, mouseY, context);
@@ -384,9 +478,18 @@ public class TradeBookScreen extends Screen {
             Component sectionLabel = Component.literal(sectionName).withStyle(ChatFormatting.DARK_GRAY,
                     ChatFormatting.BOLD);
             int sectionWidth = this.font.width(sectionLabel);
-            int headerX = textX + (TradeBookLayoutUtils.TEXT_WIDTH - sectionWidth) / 2;
             int headerY = topPos + 14;
-            guiGraphics.text(this.font, sectionLabel, headerX, headerY, 0xFF383838, false);
+            if (sectionWidth > TradeBookLayoutUtils.TEXT_WIDTH) {
+                float headerScale = (float) TradeBookLayoutUtils.TEXT_WIDTH / sectionWidth;
+                guiGraphics.pose().pushMatrix();
+                guiGraphics.pose().translate(textX, headerY + (9 * (1.0f - headerScale)) * 0.5f);
+                guiGraphics.pose().scale(headerScale, headerScale);
+                guiGraphics.text(this.font, sectionLabel, 0, 0, 0xFF383838, false);
+                guiGraphics.pose().popMatrix();
+            } else {
+                int headerX = textX + (TradeBookLayoutUtils.TEXT_WIDTH - sectionWidth) / 2;
+                guiGraphics.text(this.font, sectionLabel, headerX, headerY, 0xFF383838, false);
+            }
             int lineY = headerY + 10;
             guiGraphics.fill(textX + 2, lineY, textX + TradeBookLayoutUtils.TEXT_WIDTH - 2, lineY + 1, 0x44000000);
         }
@@ -406,27 +509,38 @@ public class TradeBookScreen extends Screen {
             for (FormattedCharSequence line : lines) {
                 final int[] currentX = { scaledTextX };
                 final String[] lastProcessedInsertion = { null };
+                final boolean[] centerLine = { false };
                 final int currentLineY = lineY;
 
                 line.accept((index, style, codePoint) -> {
                     String insertion = style.getInsertion();
-                    if (insertion != null && !insertion.equals(lastProcessedInsertion[0])) {
-                        for (ITradeBookElement element : elements) {
-                            if (element.canHandle(insertion)) {
-                                int renderX = element.isInline() ? currentX[0] : scaledTextX;
-                                element.render(guiGraphics, insertion, renderX, currentLineY, mouseX, mouseY, scale, context);
-                                break;
-                            }
+                    if (insertion != null) {
+                        if (insertion.startsWith("CENTER_LINE")) {
+                            centerLine[0] = true;
                         }
-                        lastProcessedInsertion[0] = insertion;
-                    } else if (insertion == null) {
+                        if (!insertion.equals(lastProcessedInsertion[0])) {
+                            for (ITradeBookElement element : elements) {
+                                if (element.canHandle(insertion)) {
+                                    int renderX = element.isInline() ? currentX[0] : scaledTextX;
+                                    element.render(guiGraphics, insertion, renderX, currentLineY, mouseX, mouseY, scale, context);
+                                    break;
+                                }
+                            }
+                            lastProcessedInsertion[0] = insertion;
+                        }
+                    } else {
                         lastProcessedInsertion[0] = null;
                     }
                     currentX[0] += this.font.width(FormattedCharSequence.forward(Character.toString(codePoint), style));
                     return true;
                 });
 
-                guiGraphics.text(this.font, line, scaledTextX, lineY, 0xFF000000, false);
+                int drawX = scaledTextX;
+                if (centerLine[0]) {
+                    int scaledLineWidth = (int) (TradeBookLayoutUtils.TEXT_WIDTH / scale);
+                    drawX = scaledTextX + Math.max(0, (scaledLineWidth - this.font.width(line)) / 2);
+                }
+                guiGraphics.text(this.font, line, drawX, lineY, 0xFF000000, false);
 
                 int extraHeight = getLineExtraHeight(line);
                 lineY += 9 + extraHeight;
