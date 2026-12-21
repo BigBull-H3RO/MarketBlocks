@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-21
+
 ### Added
 - Trends & Sales section in the Trade Book displaying active Marketplace and Admin Shop sales with live countdowns, strikethrough prices, click-to-open Marketplace links, and NPC trends
 - Config option to disable sales globally
